@@ -26,6 +26,7 @@ import { initShare, shareInfo, autoShare, shareNow } from './share.js';
 import { autoInbox, inboxInfo } from './inbox.js';
 import { autoIncome, incomeInfo } from './income.js';
 import { autoWrap, initWrap, readWrapFiles, wrapInfo } from './wrap.js';
+import { autoGlance, initGlance } from './glance.js';
 import { restampByHand } from './model/byhand.js';
 import { restampCorrections, seedCorrections } from './model/corrections.js';
 import { noteGame, restampGame, seedGame } from './model/game.js';
@@ -180,6 +181,8 @@ async function boot() {
   await initShare(location);
   // the nightly wrap (3.10): this device's wrap file follows the record; its subscription is checked at each open
   initWrap();
+  // the glance (3.12): this device's glance file follows the record while glance/on.json is in the private repository
+  initGlance();
 
   registerActions({ ...appActions, ...boardActions, ...scoresheetActions, ...materialActions, ...bookActions, ...analysisActions, ...flowsActions,
     ...settingsActions, ...connectActions, ...moveActions, ...planActions, ...sweepActions, ...txActions, ...dayActions,
@@ -209,6 +212,7 @@ async function boot() {
   autoInbox();
   autoIncome();
   autoWrap();
+  autoGlance();
   registerWorker();
   initUpdate({ isIdle, save: async () => { store.mirror(); await store.flush(); }, poke: schedule });
   // in a browser tab no touch listener is added at all: the page scrolls and bounces exactly as before
@@ -270,6 +274,7 @@ function onVisibility() {
     autoInbox();
     autoIncome();
     autoWrap();
+    autoGlance();
     schedule();
   }
 }

@@ -312,12 +312,12 @@ function pushable() {
   return typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof PushManager !== 'undefined';
 }
 
-function usable() {
+export function usable() {
   const sh = shareInfo();
   return sh.available && sh.on && sh.code !== 'key' && !sh.retryAt && !!store.state && !store.status.readonly;
 }
 
-async function keyFor(gen) {
+export async function keyFor(gen) {
   const key = await loadShareKey();
   if (!isShareKey(key) || gen !== shareGeneration()) throw new ShareError('key');
   return key;

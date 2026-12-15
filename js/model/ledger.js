@@ -47,6 +47,8 @@ const BURN_DAYS = 60;
 /** With less than a week on record the typical outflow is unknown. */
 const BURN_MIN_DAYS = 7;
 const TROUBLE_RUNWAY_DAYS = 7;
+/** How many scheduled paydays after the next one the clock lists (the glance file, 3.12). */
+const LATER_PAYDAYS = 3;
 /** Below this much earned in a month (cents) the kept share is withheld. */
 const RATE_MIN_EARNED = 100;
 /** Days looked ahead for what is due when no payday is known. */
@@ -179,6 +181,9 @@ const MAX_LOAN_AGE_DAYS = 18263;
  * @property {string|null} nextPayday  the next day a pay stream (payStreams) pays; today on the scheduled payday until its deposit
  *                                  lands, and while a scheduled payday has passed with no deposit seen (expected any day); null when
  *                                  no pay stream is left (none, lapsed or ended)
+ * @property {string[]} laterPaydays  the main pay stream's next scheduled paydays after nextPayday, at most 3, on its usual day
+ *                                  (book.usualSchedule); [] when there is no payday. For the glance file (3.12), which counts down
+ *                                  by itself between readings
  * @property {string|null} payAwaited  the scheduled payday BEFORE today whose deposit is not on the record, 'YYYY-MM-DD'; otherwise
  *                                  null. On the scheduled payday itself pay is not late: null (ruling T1)
  * @property {string} dueUntil       the last day of the due window, always set and never before today: the day before nextPayday;
@@ -1660,7 +1665,7 @@ function owesOnCard(core) {
 
 function clockOf(core) {
   const { cash } = core.position();
-  const { nextPayday, payAwaited, following } = paydayOf(core);
+  const { nextPayday, payAwaited, following, schedule } = paydayOf(core);
   // The due window (ruling T1): to the day before the next payday; today alone on the payday itself and
   // for the two grace days after a scheduled payday whose deposit is not on the record; from the third
   // day through the next scheduled payday after today; 14 days with no payday. Never before today.
@@ -1683,6 +1688,7 @@ function clockOf(core) {
     asOf: cashAsOf(core),
     nextPayday,
     payAwaited,
+    laterPaydays: laterPaydaysOf(schedule, nextPayday),
     dueUntil,
     due,
     dueTotal,
@@ -1694,6 +1700,18 @@ function clockOf(core) {
     reserve,
     reserveTarget,
   };
+}
+
+/** The main stream's next LATER_PAYDAYS scheduled paydays after `nextPayday` (none without a payday). */
+function laterPaydaysOf(schedule, nextPayday) {
+  const later = [];
+  let day = nextPayday;
+  while (schedule && isYmd(day) && later.length < LATER_PAYDAYS) {
+    day = nextOccurrence(schedule, day);
+    if (!isYmd(day)) break;
+    later.push(day);
+  }
+  return later;
 }
 
 /** Oldest balance timestamp among the cash accounts the bank reports. */
@@ -1762,19 +1780,19 @@ function paydayOf(core) {
   for (const stream of accruing.length ? accruing : pay) {
     if (!main || dailyOf(stream) > dailyOf(main)) main = stream;
   }
-  if (!main) return { nextPayday: null, payAwaited: null, following: null };
+  if (!main) return { nextPayday: null, payAwaited: null, following: null, schedule: null };
   const deposits = payDays.get(main.id) || [];
   // expected on the day its deposits usually land, not just where the latest one fell (book.usualSchedule)
   const schedule = usualSchedule(main, deposits.map((n) => core.cal.day(n)));
   const following = nextOccurrence(schedule, paidThrough(core, schedule, main, deposits));
-  if (!deposits.length) return { nextPayday: nextOccurrence(schedule, addDays(core.today, -1)), payAwaited: null, following, mainId: main.id };
+  if (!deposits.length) return { nextPayday: nextOccurrence(schedule, addDays(core.today, -1)), payAwaited: null, following, mainId: main.id, schedule };
   const last = lastOccurrence(schedule, core.today);
   const lastN = last === null ? null : core.cal.num(last);
   const slack = CADENCES[main.cadence].days / 2;
   if (lastN !== null && !deposits.some((n) => n > lastN - slack)) {
-    return { nextPayday: core.today, payAwaited: last < core.today ? last : null, following, mainId: main.id };
+    return { nextPayday: core.today, payAwaited: last < core.today ? last : null, following, mainId: main.id, schedule };
   }
-  return { nextPayday: following, payAwaited: null, following, mainId: main.id };
+  return { nextPayday: following, payAwaited: null, following, mainId: main.id, schedule };
 }
 
 /**

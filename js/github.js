@@ -336,9 +336,18 @@ export async function readIncomeText(owner, key, name, doFetch) {
 
 /* ------------------------------------------------------------------------------------- the nightly wrap (3.10) */
 
-/** A file of the nightly wrap: push/<device or vapid>.json or wrap/<device or sent>.json, and nothing else. */
-const REPO_FILE = /^(push|wrap)\/[A-Za-z0-9_-]{1,40}\.json$/;
+/**
+ * A file of the nightly wrap (push/<device or vapid>.json or wrap/<device or sent>.json) or of the glance (3.12:
+ * glance/<device or on>.json), and nothing else.
+ */
+const REPO_FILE = /^(push|wrap|glance)\/[A-Za-z0-9_-]{1,40}\.json$/;
 const REPO_MESSAGE = 'Networth: nightly wrap';
+const GLANCE_MESSAGE = 'Networth: glance';
+
+/** The commit message of a write or removal of one of these files. */
+function messageOf(path) {
+  return path.startsWith('glance/') ? GLANCE_MESSAGE : REPO_MESSAGE;
+}
 /** A write GitHub refused because another device wrote meanwhile starts again from the read, at most this many more times. */
 const REPO_RETRIES = 3;
 
@@ -374,7 +383,7 @@ export async function readRepoFile(owner, key, path, doFetch) {
  */
 export async function writeRepoFile(owner, key, path, text, sha, doFetch) {
   const url = repoFileUrl(owner, path);
-  const payload = { message: REPO_MESSAGE, content: toBase64(text) };
+  const payload = { message: messageOf(path), content: toBase64(text) };
   if (typeof sha === 'string' && SHA.test(sha)) payload.sha = sha;
   const body = await call(owner, key, { method: 'PUT', body: JSON.stringify(payload) }, doFetch, url);
   return { sha: body && body.content && typeof body.content.sha === 'string' ? body.content.sha : null };
@@ -411,7 +420,7 @@ export async function deleteRepoFile(owner, key, path, doFetch) {
     const { sha } = await readRepoFile(owner, key, path, doFetch);
     if (!sha) return false;
     try {
-      await call(owner, key, { method: 'DELETE', body: JSON.stringify({ message: REPO_MESSAGE, sha }) }, doFetch, url);
+      await call(owner, key, { method: 'DELETE', body: JSON.stringify({ message: messageOf(path), sha }) }, doFetch, url);
       return true;
     } catch (err) {
       if (err instanceof ShareError && err.code === 'missing') return false;
