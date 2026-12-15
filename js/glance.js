@@ -5,7 +5,7 @@
  *  - glance/on.json: the one switch, for every device at once. While it is there (format glance-on/1) the devices write
  *    their glance files; without it none does. It is read on open, when the page comes back, and at most every 5 minutes.
  *    No device writes or removes it: the owner's helper does, in the private repository.
- *  - glance/<device>.json (`exportGlance`): written as the wrap file is (wrap.js makeExporter): 2 seconds after a change
+ *  - glance/<device>.json (`exportGlance`): written as the wrap file is (wrap.js makeExporter), but 10 seconds after a change
  *    of the record, only when sharing is on and glance/on.json is there, only when its content changed (the time it was
  *    written is not content), one write at a time. The device id is the wrap's (wrap.js deviceId).
  */
@@ -21,6 +21,8 @@ import { shareGeneration, shareInfo } from './share.js';
 import { deviceId, keyFor, makeExporter, sameContent, usable } from './wrap.js';
 
 const READ_EVERY_MS = 5 * 60 * 1000;
+/** Later than the wrap and the shared round (2 seconds), so that its commit seldom lands on the branch at the same moment. */
+const SPACING_MS = 10000;
 
 const live = {
   /** glance/on.json: undefined until read, then whether it turns the glance on */
@@ -61,6 +63,7 @@ export function glanceFileContent(state, at, device, { sharing, on }) {
 }
 
 const glanceFile = makeExporter({
+  spacingMs: SPACING_MS,
   content: () => glanceFileContent(store.state, nowMs(), deviceId(), { sharing: usable(), on: live.on }),
   write: async (file) => {
     const key = await keyFor(shareGeneration());

@@ -4,8 +4,12 @@
  *
  *   glance/<device>.json  { format: "glance/1", device, writtenAt, dataAt, day, worth, cash, payday }
  *
- * - worth:  { cents, live }       the net-worth figure the Board shows first: the live estimate when one is made
- *                                 (pay or bills accrue, a move is tapped in or a payment marked), else the figure at the bank
+ * - worth:  { cents, perDay, live }  the net-worth figure the Board shows first: the live estimate when one is made
+ *                                 (pay or bills accrue, a move is tapped in or a payment marked), else the figure at the bank.
+ *                                 The live figure rises through the day (4.5), so the file holds it as it stood at the start of
+ *                                 the game day `day` (whole cents) and `perDay`, how much it rises in a day
+ *                                 (0 when it does not): the figure now is cents + perDay × the share of days since. So the
+ *                                 file does not change, and is not written, with each minute that passes
  * - cash:   { cents, approx, lastsTo, trouble }  cash on hand as the clock shows it; `approx` when Cash in hand is part of it
  *                                 and is not exactly the owner's latest count; `lastsTo` the day the runway reaches (day +
  *                                 runway days), null while the runway is not known; `trouble` the clock's own flag
@@ -16,7 +20,7 @@
  * merchant, account name, account id, bank or institution name, payer name or transaction is in it.
  */
 
-import { addDays, isYmd } from './dates.js';
+import { addDays, gameDayStartMs, isYmd } from './dates.js';
 import { makeLedger } from './ledger.js';
 
 export const GLANCE_FORMAT = 'glance/1';
@@ -50,6 +54,11 @@ export function exportGlance(state, nowMs, device, opts = {}) {
   const clock = ledger.clock();
   const today = ledger.today;
   const live = !!(pos.smoothing || pos.provisional > 0 || pos.provisionalIn > 0);
+  const hour = state && state.settings ? state.settings.rolloverHour : null;
+  const rollover = Number.isFinite(hour) && hour >= 0 && hour < 24 ? hour : 0; // ledger rolloverOf
+  const rate = live && Number.isFinite(pos.rate) ? pos.rate : 0;
+  const since = Math.max(0, (nowMs - gameDayStartMs(today, rollover)) / 1000);
+  const daySeconds = Math.max(1, (gameDayStartMs(addDays(today, 1), rollover) - gameDayStartMs(today, rollover)) / 1000);
   const runway = Number.isInteger(clock.runwayDays) && clock.runwayDays >= 0 ? clock.runwayDays : null;
   const next = dayOrNull(clock.nextPayday);
   return {
@@ -58,7 +67,7 @@ export function exportGlance(state, nowMs, device, opts = {}) {
     writtenAt: isoOf(nowMs),
     dataAt: Number.isFinite(pos.dataAt) && pos.dataAt > 0 ? isoOf(pos.dataAt) : null,
     day: today,
-    worth: { cents: cents(live ? pos.live : pos.bank), live },
+    worth: { cents: cents(live ? pos.live - rate * since : pos.bank), perDay: Math.round(rate * daySeconds), live },
     cash: {
       cents: cents(clock.cash),
       approx: !!opts.cashApprox,

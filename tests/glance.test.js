@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { GLANCE_FORMAT, exportGlance, glanceOn } from '../js/model/glance.js';
 import { makeLedger } from '../js/model/ledger.js';
 import { buildDemoState } from '../js/model/demo.js';
-import { addDays, diffDays, isYmd } from '../js/model/dates.js';
+import { addDays, diffDays, gameDayStartMs, isYmd } from '../js/model/dates.js';
 import { repoFileUrl } from '../js/github.js';
 
 const NOW = new Date(2026, 10, 18, 10, 30).getTime();
@@ -25,7 +25,7 @@ test('the file holds the Board figures and nothing else', () => {
   const state = sample();
   const file = exportGlance(state, NOW, DEVICE);
   assert.deepEqual(Object.keys(file).sort(), ['cash', 'dataAt', 'day', 'device', 'format', 'payday', 'worth', 'writtenAt']);
-  assert.deepEqual(Object.keys(file.worth).sort(), ['cents', 'live']);
+  assert.deepEqual(Object.keys(file.worth).sort(), ['cents', 'live', 'perDay']);
   assert.deepEqual(Object.keys(file.cash).sort(), ['approx', 'cents', 'lastsTo', 'trouble']);
   assert.deepEqual(Object.keys(file.payday).sort(), ['awaited', 'later', 'next']);
   assert.equal(file.format, GLANCE_FORMAT);
@@ -38,7 +38,13 @@ test('the file holds the Board figures and nothing else', () => {
   assert.equal(file.day, ledger.today);
   const live = !!(pos.smoothing || pos.provisional > 0 || pos.provisionalIn > 0);
   assert.equal(file.worth.live, live);
-  assert.equal(file.worth.cents, Math.round(live ? pos.live : pos.bank), 'the figure the Board shows first');
+  if (live) {
+    const share = (NOW - gameDayStartMs(file.day, state.settings.rolloverHour)) / (gameDayStartMs(addDays(file.day, 1), state.settings.rolloverHour) - gameDayStartMs(file.day, state.settings.rolloverHour));
+    assert.ok(Math.abs(file.worth.cents + file.worth.perDay * share - pos.live) <= 1, 'the figure the Board shows first, from the start of the day on');
+  } else {
+    assert.equal(file.worth.cents, Math.round(pos.bank));
+    assert.equal(file.worth.perDay, 0);
+  }
   assert.equal(file.cash.cents, Math.round(clock.cash));
   assert.equal(file.cash.trouble, clock.trouble);
   assert.equal(file.payday.next, clock.nextPayday);
@@ -81,10 +87,13 @@ test('no merchant, account name, account id or institution reaches the file', ()
 test('the content changes only with the record and the day, not with the time it is written', () => {
   const state = sample();
   const a = exportGlance(state, NOW, DEVICE);
-  const b = exportGlance(state, NOW + 1000, DEVICE);
-  assert.notEqual(a.writtenAt, b.writtenAt);
+  assert.ok(a.worth.live && a.worth.perDay !== 0, 'the sample accrues: the live figure moves through the day');
   const strip = (f) => ({ ...f, writtenAt: null });
-  assert.deepEqual(strip(a), strip(b));
+  for (const later of [1000, 60 * 1000, 5 * 60 * 1000, 3600 * 1000, 8 * 3600 * 1000]) {
+    const b = exportGlance(state, NOW + later, DEVICE);
+    assert.notEqual(a.writtenAt, b.writtenAt);
+    assert.deepEqual(strip(a), strip(b), later + ' ms later');
+  }
 });
 
 test('no payday: next null, later empty', () => {
