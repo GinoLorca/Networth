@@ -2794,3 +2794,151 @@ test('fixes 6: rivals are mutual: a band crossed on one membership and a billing
     assert.deepEqual({ list: of(r.list), dismissed: of(r.dismissed), perMonth: r.perMonth }, { list: [1399], dismissed: [999], perMonth: 1399 }, (card2First ? 'card 2 id first' : 'card 1 id first') + ': the seat at 13.99 listed');
   }
 });
+
+/* ------------------------------------------------------------ step 3b: the pass-2 race */
+
+test('3b: a line by hand repriced far from the bank\'s charge takes over the line detection made of them once the payee key arrives, as on the device that linked them', async () => {
+  const pair = blankPair('CEDAR BARRE 800-555');
+  const { a, b } = pair;
+  const repo = memory();
+  const bank = merchantOf({ description: 'CEDAR BARRE 800-555' }).mkey;
+  pair.tick();
+  a.update((s) => {
+    const line = makeRecurring({ name: 'Cedar barre', mkey: merchantOf({ description: 'Cedar barre' }).mkey, amount: 4500, cadence: 'monthly', anchor: '2026-11-20', category: 'health', source: 'manual', since: '2026-11-16', locks: ['name', 'category', 'purpose'] });
+    s.recurring.push(line);
+    noteAdded(s, line, pair.now());
+    refresh(s, pair.now());
+  }, { undo: 'added' });
+  await a.round(repo); pair.tick(); await b.round(repo);
+  // A renames its line, not charged, to a name the bank does not print; B is charged first under the name it still shows
+  pair.tick(); sheetSave(a, handOf, { name: 'Willow Pilates' }, pair.now());
+  pair.set(at(2026, 11, 24, 18));
+  pair.charge(b, '2026-11-24', 4500);
+  refresh(b.state, pair.now());
+  assert.ok(entryOf(b.state, handOf(b.state)).p, 'B learned the payee key');
+  // A sets the price far from the bank's: $450 a year; the rename and the price reach B, which sends the key back later
+  pair.tick(); sheetSave(a, handOf, { amount: 45000, cadence: 'annual' }, pair.now());
+  pair.tick(); await a.round(repo); pair.tick(); await b.round(repo);
+  // the bank's second charge reaches A first; B cuts the line; then each device's bank brings the charge it lacked
+  pair.set(at(2026, 12, 21, 18));
+  pair.charge(a, '2026-12-21', 4500);
+  refresh(a.state, pair.now());
+  pair.tick();
+  b.update((s) => { decideLine(s, handOf(s), 'verdict', 'cut', pair.now()); refresh(s, pair.now()); }, { undo: 'cut' });
+  pair.tick();
+  pair.charge(a, '2026-11-24', 4500);
+  pair.charge(b, '2026-12-21', 4500);
+  refresh(a.state, pair.now());
+  refresh(b.state, pair.now());
+  assert.ok(a.state.recurring.some((rec) => rec.source === 'detected' && rec.mkey === bank && rec.active !== false), 'detection made a line of the rows on A, its line by hand off the bank\'s key');
+  assert.equal(b.state.txs.filter((tx) => tx.recurringId === handOf(b.state).id).length, 2, 'B\'s line by hand, on the bank\'s key, holds both charges');
+  for (let k = 0; k < 3; k++) { pair.tick(); await a.round(repo); pair.tick(); await b.round(repo); }
+  for (const [name, d] of [['A', a], ['B', b]]) {
+    const lines = d.state.recurring.filter((rec) => rec.active !== false && rec.byHand !== true && (rec === handOf(d.state) || rec.mkey === bank));
+    assert.deepEqual(lines.map((rec) => [rec.source, rec.name, rec.amount, rec.cadence, heldOf(rec), verdictOf(rec), d.state.txs.filter((tx) => tx.recurringId === rec.id).length]),
+      [['manual', 'Willow Pilates', 45000, 'annual', 'amount+cadence', 'cut', 2]], name + ': one line for the bill, by hand, at the owner\'s price, holding both charges, cut');
+  }
+  assert.deepEqual(stillCharging(a.state).length, stillCharging(b.state).length, 'rule 6 the same on both');
+  await assertQuiet([a, b], repo, 'taken over');
+});
+
+test('3b: a plan of the payee added by hand never takes the other plan detection found before it, whatever day the owner types, and not when that plan is charged again', async () => {
+  const raw = 'BRAMBLEWICK MEDIA 800-555';
+  const bank = merchantOf({ description: raw }).mkey;
+  // the sheet's date is the last charge or the next: typed as a day of the older plan's, as one after the add, or long
+  // past; and a line that carries no `since` on the device that added it (one from a build before the field)
+  for (const [day, since] of [['2026-11-10', '2026-11-16'], ['2026-12-01', '2026-11-16'], ['2026-05-01', '2026-11-16'], ['2026-11-10', null]]) {
+    const typed = day + (since ? '' : ', no since');
+    const pair = blankPair(raw);
+    const { a, b } = pair;
+    const repo = memory();
+    // the payee's $10.99 plan, charged on the 10th from June to November: detection made a line of it on both devices
+    for (const d of [a, b]) {
+      for (const month of ['06', '07', '08', '09', '10', '11']) pair.charge(d, '2026-' + month + '-10', 1099);
+      refresh(d.state, pair.now());
+    }
+    await a.round(repo); pair.tick(); await b.round(repo);
+    // on Nov 16 the owner adds the payee's $2.99 plan by hand, the merchant picked: its entry carries the payee key at once
+    pair.tick();
+    a.update((s) => {
+      const line = makeRecurring({ name: 'Bramblewick Lite', mkey: bank, amount: 299, cadence: 'monthly', anchor: day, category: 'subscriptions', source: 'manual', since, locks: ['name', 'category', 'purpose'] });
+      s.recurring.push(line);
+      noteAdded(s, line, pair.now(), { picked: true });
+      refresh(s, pair.now());
+    }, { undo: 'added' });
+    for (let k = 0; k < 3; k++) { pair.tick(); await a.round(repo); pair.tick(); await b.round(repo); }
+    const lines = (d) => d.state.recurring.filter((rec) => rec.byHand !== true && (rec.source === 'manual' || rec.mkey === bank))
+      .map((rec) => [rec.source, rec.amount, rec.cadence, rec.active, d.state.txs.filter((tx) => tx.recurringId === rec.id).length]).sort();
+    for (const [name, d] of [['A', a], ['B', b]]) {
+      assert.deepEqual(lines(d), [['detected', 1099, 'monthly', true, 6], ['manual', 299, 'monthly', true, 0]], typed + ', ' + name + ': the $10.99 line keeps its six charges, the $2.99 line by hand holds none');
+    }
+    await assertQuiet([a, b], repo, typed);
+    // the older plan is charged again on Dec 10, after the add: it was first charged long before it, so it stays its own line
+    pair.set(at(2026, 12, 10, 18));
+    for (const d of [a, b]) { pair.charge(d, '2026-12-10', 1099); refresh(d.state, pair.now()); }
+    for (let k = 0; k < 2; k++) { pair.tick(); await a.round(repo); pair.tick(); await b.round(repo); }
+    for (const [name, d] of [['A', a], ['B', b]]) {
+      assert.deepEqual(lines(d), [['detected', 1099, 'monthly', true, 7], ['manual', 299, 'monthly', true, 0]], typed + ', ' + name + ': charged again, the $10.99 line holds its seven charges, the $2.99 line by hand still none');
+    }
+    await assertQuiet([a, b], repo, typed + ', charged again');
+  }
+});
+
+test('3b: a line by hand the owner set on another account than the bank\'s charges never takes over the line detection made of them, and refreshes in a row change nothing; set on their account, it takes over a series first charged no earlier than 3 days before it was added', async () => {
+  const raw = 'TEALSTONE STUDIO 800-555';
+  const bank = merchantOf({ description: raw }).mkey;
+  // the bank's first charge is dated 3 days before the add (the line's own series), then 4 days before (another bill)
+  for (const [first, second, own] of [['2026-11-13', '2026-12-13', true], ['2026-11-12', '2026-12-12', false]]) {
+    const pair = blankPair(raw);
+    const { a } = pair;
+    const repo = memory();
+    a.state.accounts.push(makeAccount({ id: 'acc_card2', source: 'bank', type: 'credit_card', ext: { id: 'ext-card-2' }, name: 'Card 2', balance: -1000, basis: 'bank' }));
+    // the bank charges $45 a month on the first card; its first charge is there when the line is added
+    pair.charge(a, first, 4500);
+    refresh(a.state, pair.now());
+    // added on Nov 16, the merchant picked (its entry carries the payee key at once), on the second card, at $80 a month:
+    // far from the bank's price
+    pair.tick();
+    a.update((s) => {
+      const line = makeRecurring({ name: 'Tealstone Studio', mkey: bank, accountId: 'acc_card2', amount: 8000, cadence: 'monthly', anchor: '2026-11-20', category: 'health', source: 'manual', since: '2026-11-16', locks: ['name', 'category', 'purpose'] });
+      s.recurring.push(line);
+      noteAdded(s, line, pair.now(), { picked: true });
+      refresh(s, pair.now());
+    }, { undo: 'added' });
+    await a.round(repo);
+    pair.set(at(2026, 12, 14, 18));
+    pair.charge(a, second, 4500);
+    refresh(a.state, pair.now());
+    pair.tick(); await a.round(repo);
+    assert.equal(entryOf(a.state, handOf(a.state)).p, payeeKey(bank), first + ': the entry carries the bank\'s payee key');
+    const view = (s) => s.recurring.filter((rec) => rec.byHand !== true && (rec.source === 'manual' || rec.mkey === bank))
+      .map((rec) => [rec.id, rec.source, rec.accountId, rec.amount, rec.active, s.txs.filter((tx) => tx.recurringId === rec.id).map((tx) => tx.day).sort()]);
+    const before = view(a.state);
+    assert.deepEqual(before.map((one) => one.slice(1)).sort(), [['detected', 'acc_card', 4500, true, [first, second]], ['manual', 'acc_card2', 8000, true, []]],
+      first + ': no takeover: the line detection made holds the charges of the card they come from, the line by hand none');
+    const writes = repo.writes;
+    for (let k = 1; k <= 3; k++) {
+      pair.tick();
+      const report = refresh(a.state, pair.now());
+      assert.deepEqual(report.recurring.added, [], first + ', refresh ' + k + ': no line made again');
+      assert.deepEqual(view(a.state), before, first + ', refresh ' + k + ': the same lines, holding the same charges');
+      await a.round(repo);
+      assert.equal(repo.writes, writes, first + ', refresh ' + k + ': nothing written');
+    }
+    // the owner sets the line on the card the charges come from: it serves them now
+    pair.tick();
+    a.update((s) => { handOf(s).accountId = 'acc_card'; refresh(s, pair.now()); }, { undo: 'changed' });
+    pair.tick(); await a.round(repo);
+    const want = own ? [['manual', 'acc_card', 4500, true, [first, second]]] : [['detected', 'acc_card', 4500, true, [first, second]], ['manual', 'acc_card', 8000, true, []]];
+    assert.deepEqual(view(a.state).map((one) => one.slice(1)).sort(), want, first + (own
+      ? ': first charged 3 days before the add, the series is the line\'s own: one line, by hand, holding both charges at the bank\'s price'
+      : ': first charged 4 days before the add, it is another bill of the payee: it stays its own line, the line by hand holding none'));
+    const after = view(a.state);
+    for (let k = 1; k <= 2; k++) {
+      pair.tick();
+      refresh(a.state, pair.now());
+      assert.deepEqual(view(a.state), after, first + ', on their account, refresh ' + k + ': the same lines, holding the same charges');
+    }
+    await assertQuiet([a], repo, first + ', on their account');
+  }
+});

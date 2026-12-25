@@ -1469,8 +1469,15 @@ export function applyFlows(state, nowMs) {
 
 /**
  * The lines detection found on the bank's key of a line by hand not charged yet (applyFlows): each running one of that
- * key, near the line by hand's amount, with no lock, not made for an Add and reached by no decision, goes; its charges
- * are let go, for detection to link to the line by hand.
+ * key, near the line by hand's amount or first charged no earlier than 3 days before the line was added (its `since`)
+ * on an account the line serves, with no lock, not made for an Add and reached by no decision, goes; its charges are let
+ * go, for detection to link to the line by hand. A series of the payee that the bank began charging once the line was
+ * there is the line's own, whatever price the owner typed: a device that held the line on that key when the series came
+ * linked it to the line (detect.js pairUp gives a series to the nearest line that serves it, whatever the gap), so one
+ * that made a line of it first lets it go (step 3b, pass-2 race: the price set to $450 a year, the bank charging $45 a
+ * month, one device kept two lines). A series that began before (another bill of the payee) still goes only near the
+ * line's amount, and so does one on an account the line does not serve (detect.js serves: a line that names no account
+ * serves every one): detection would not link its charges to the line, and would make its line again on every refresh.
  * @returns {boolean} true when a line went
  */
 function dropTakenOver(state, copy, hands) {
@@ -1479,13 +1486,17 @@ function dropTakenOver(state, copy, hands) {
     && !(Array.isArray(rec.locks) && rec.locks.length) && typeof rec.madeFor !== 'string';
   if (!state.recurring.some(taken)) return false;
   const recs = state.recurring.filter((rec) => isLine(rec) || isLinked(rec));
-  const { byLine } = decisionsFor(copy, recs, lineHistory(state));
+  const history = lineHistory(state);
+  const { byLine } = decisionsFor(copy, recs, history);
   let dropped = false;
   for (const hand of hands) {
+    const from = isYmd(hand.since) ? addDays(hand.since, -DOM_NEAR) : null;
     for (let i = state.recurring.length - 1; i >= 0; i--) {
       const rec = state.recurring[i];
       if (rec === hand || !taken(rec) || rec.mkey !== hand.mkey || byLine.has(String(rec.id))) continue;
-      if (!near(Math.round(Number(rec.amount) || 0), Math.round(Number(hand.amount) || 0))) continue;
+      const first = listOf(history.charges.get(String(rec.id))).reduce((day, point) => (day === null || point.day < day ? point.day : day), null);
+      const since = from !== null && first !== null && first >= from && (hand.accountId == null || hand.accountId === rec.accountId);
+      if (!since && !near(Math.round(Number(rec.amount) || 0), Math.round(Number(hand.amount) || 0))) continue;
       state.recurring.splice(i, 1);
       for (const tx of listOf(state.txs)) if (isObject(tx) && tx.recurringId === rec.id) tx.recurringId = null;
       dropped = true;
