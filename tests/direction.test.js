@@ -975,16 +975,16 @@ const STREAM_VIEWS = fileURLToPath(new URL('./helpers/render-stream.mjs', import
 /** The Book, the stream sheet, Settings and the Board as rendered under node, and the assessment's notes (helpers/render-stream.mjs). */
 const views = (kase, words, ...flags) => JSON.parse(execFileSync(process.execPath, [STREAM_VIEWS, kase, words, ...flags], { encoding: 'utf8' }));
 const text = (markup) => String(markup || '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-/** The Book's row of the stream paid into the second account, from its name to its typical deposit. */
+/** The Book's row of the stream paid into the second account, from its name to its typical amount. */
 const bookRow = (page) => { const all = text(page.book); const at = all.indexOf('Quillmere Studios'); return all.slice(at, all.indexOf('≈ $1,820.00', at)).trim(); };
-/** The stream sheet's facts, from the typical deposit to the deposits seen. */
-const sheetFacts = (page) => { const all = text(page.sheet); return all.slice(all.indexOf('Typical deposit'), all.indexOf('Deposits seen')).trim(); };
+/** The stream sheet's facts, from the typical amount to the deposits seen. */
+const sheetFacts = (page) => { const all = text(page.sheet); return all.slice(all.indexOf('Typical amount'), all.indexOf('Deposits seen')).trim(); };
 
 test('a paycheck account the owner hid reads as the previous build reads it: its stream is not one that holds no deposit, in the Book and the stream sheet, in both word modes', () => {
   for (const [words, counted] of [['chess', 'Counted as earned day by day, ≈ $130.00 a day'], ['finance', 'Accrued daily, ≈ $130.00 a day']]) {
     const page = views('hidden', words);
     assert.equal(bookRow(page), 'Quillmere Studios Salary · every 2 weeks · last deposit Fri, Nov 13 · Side Checking ' + counted, words + ': the Book row as the previous build shows it');
-    assert.equal(sheetFacts(page), 'Typical deposit ≈ $1,820.00 Last deposit Fri, Nov 13 · yesterday Next expected Fri, Nov 27 · in 13 days', words + ': the sheet as the previous build shows it');
+    assert.equal(sheetFacts(page), 'Typical amount ≈ $1,820.00 Last deposit Fri, Nov 13 · yesterday Next expected Fri, Nov 27 · in 13 days', words + ': the sheet as the previous build shows it');
     assert.doesNotMatch(text(page.sheet), /Nothing is counted until a deposit is on record/);
   }
 });
@@ -1051,5 +1051,25 @@ test('the stream sheet of a stream that holds no deposit says, under the daily-a
     const sheet = text(views('emptied', words).sheet);
     assert.match(sheet, /For regular pay, such as a salary\. Nothing is counted until a deposit is on record\. On\./, words + ': the line, under the switch');
     assert.doesNotMatch(text(views('plain', words).sheet), /Nothing is counted until a deposit is on record/, words + ': not for a stream that holds its deposits');
+  }
+});
+
+test('round 11: after a bonus worded as the payer beside its paychecks, the Book and the stream sheet name the newest deposit as Last deposit, while the payday clock keeps the paycheck\'s day', () => {
+  for (const words of ['chess', 'finance']) {
+    const page = views('plain', words, 'bonus');
+    assert.match(bookRow(page), /last deposit Sat, Nov 14/, words + ': the Book row names the bonus\'s day');
+    assert.match(sheetFacts(page), /Last deposit Sat, Nov 14 · today Next expected Fri, Nov 27/, words + ': the sheet, and the next payday from the paycheck');
+  }
+});
+
+test('step 3b: with a stream\'s anchor on its last payday, Last deposit is still its newest linked deposit, a bonus beside the paychecks included, in the Book and the stream sheet; with no bonus it is the paycheck', () => {
+  for (const words of ['chess', 'finance']) {
+    // 'anchored': the anchor is given as the last paycheck's day (Fri, Nov 13), whatever detection read
+    const page = views('plain', words, 'bonus', 'anchored');
+    assert.match(bookRow(page), /last deposit Sat, Nov 14/, words + ': the Book row names the bonus\'s day, not the anchor');
+    assert.match(sheetFacts(page), /Last deposit Sat, Nov 14 · today/, words + ': the sheet names the bonus\'s day, not the anchor');
+    const plain = views('plain', words, 'anchored');
+    assert.match(bookRow(plain), /last deposit Fri, Nov 13/, words + ': no bonus, the paycheck in the Book');
+    assert.match(sheetFacts(plain), /Last deposit Fri, Nov 13 · yesterday Next expected Fri, Nov 27 · in 13 days/, words + ': no bonus, the paycheck on the sheet');
   }
 });

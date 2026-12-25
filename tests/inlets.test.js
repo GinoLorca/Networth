@@ -515,6 +515,45 @@ test('the pay fix: a regular $150 payer filed to By the job does not accrue and 
   assert.ok(makeLedger(s, NOW).payStreams().some((one) => one.id === stream.id));
 });
 
+test('3b: a payer filed to By the job that skips its payments is no pay that stopped; one filed to Steady pay, one not filed, and one whose accrual is set on by hand are', () => {
+  // $150 every 14 days, the latest 25 days ago: over 1.6 periods, under the 2 that make a stream inactive
+  const make = () => {
+    const s = bankRecord();
+    for (const d of every(addDays(TODAY, -25 - 14 * 8), addDays(TODAY, -25), 14)) row(s, d, 15000, ZELLE_B);
+    refresh(s, NOW);
+    const stream = s.streams.find((one) => one.mkey === txOf(s, ZELLE_B).mkey);
+    assert.ok(stream && stream.active, 'its stream is still active');
+    return { s, id: stream.id, key: merchantKeyOf(stream.mkey), source: makeInlet(s, { name: 'Coaching', kind: 'job' }, NOW, nid()) };
+  };
+  const stopped = ({ s, id }) => makeLedger(s, NOW).position().lapsedPay.filter((one) => one.id === id).map((one) => one.since);
+  const since = [addDays(TODAY, -25)];
+  const plain = make();
+  assert.deepEqual(stopped(plain), since, 'not filed: pay that stopped, as before');
+  const filed = make();
+  fileQueueItem(filed.s, { intoKey: filed.key }, filed.source, NOW + MIN);
+  refresh(filed.s, NOW);
+  assert.ok(filed.s.streams.find((one) => one.id === filed.id).active, 'filed: still an active stream');
+  assert.deepEqual(stopped(filed), [], 'filed to By the job: no pay that stopped');
+  // its source made Steady pay: pay again, and it stopped
+  editInlet(filed.s, filed.source, { kind: 'steady' }, NOW + 2 * MIN);
+  refresh(filed.s, NOW);
+  assert.deepEqual(stopped(filed), since, 'filed to Steady pay: pay that stopped');
+  // By the job again, with the stream's accrual set on by hand: the owner's setting holds, as payStreamsOf reads it
+  editInlet(filed.s, filed.source, { kind: 'job' }, NOW + 3 * MIN);
+  refresh(filed.s, NOW);
+  assert.deepEqual(stopped(filed), [], 'By the job again');
+  const own = filed.s.streams.find((one) => one.id === filed.id);
+  own.accrue = true;
+  own.locks = [...(own.locks || []), 'accrue'];
+  refresh(filed.s, NOW);
+  assert.deepEqual(stopped(filed), since, 'set by hand to count: pay that stopped');
+  // the same lock holding accrual off is no pay
+  const off = filed.s.streams.find((one) => one.id === filed.id);
+  off.accrue = false;
+  refresh(filed.s, NOW);
+  assert.deepEqual(stopped(filed), [], 'set by hand not to count: no pay');
+});
+
 /* ------------------------------------------------------------------ It was money in */
 
 test('"It was money in": a wallet refund filed as income travels, counts on the other device and joins its queue', async () => {
@@ -715,6 +754,50 @@ test('travel: an Undo after another device filed a payer keeps that pay fix (the
   assert.equal(inletsOf(a.state).get(odd).name, 'Side work');
   assert.equal(accrues(a), false, 'the payroll filed to By the job does not accrue again');
   assert.equal(makeLedger(a.state, t).position().live, makeLedger(b.state, t).position().live);
+});
+
+test('travel: an Undo after a device with a shorter bank history joined leaves the pay as it is read now, from the shared first day, not as it was read before (step 3b: the earlier copies run detection when that day moves)', async () => {
+  let t = NOW;
+  // the same payroll, $2,140 every 14 days, on a device that holds 300 days of it and on one that joins with `days`
+  const make = (days) => {
+    const s = bankRecord();
+    s.settings.smoothing = true;
+    const first = addDays(TODAY, -days);
+    row(s, first, -1234, 'CORNER MARKET 0042', { account: 'acc_card' });
+    for (const day of every(addDays(TODAY, -290), TODAY, 14)) if (day >= first) row(s, day, 214000, PAYROLL);
+    refresh(s, NOW);
+    return s;
+  };
+  const reads = (d) => {
+    const ledger = makeLedger(d.state, t);
+    return { streams: d.state.streams.map((one) => [one.name, one.cadence, one.amount, one.accrue, one.active, one.anchor]), live: ledger.position().live, next: ledger.clock().nextPayday };
+  };
+  for (const days of [30, 45]) {
+    t = NOW;
+    const a = deviceOf(make(300), () => t);
+    const repo = memory();
+    await a.round(repo);
+    const alone = reads(a);
+    assert.equal(alone.streams[0][3], true, days + ': alone, the payroll is counted day by day');
+    t += MIN;
+    const side = nid();
+    update(a, (s) => { makeInlet(s, { name: 'Side work', kind: 'job' }, t, side); }, 'added');
+    // a device joins with fewer than three paychecks (30 days), or three (45): every device reads pay from its first day on
+    const b = deviceOf(make(days), () => t);
+    t += MIN; await b.round(repo);
+    t += MIN; await a.round(repo);
+    const joined = reads(a);
+    assert.deepEqual(joined, reads(b), days + ': both devices read the pay alike');
+    if (days === 30) assert.equal(joined.streams[0][3], false, 'two paychecks since the shared first day are no pay yet');
+    t += 3000;
+    const shown = reads(a);
+    assert.ok(a.undo(), days + ': A undoes its new source');
+    assert.equal(inletsOf(a.state).has(side), false, days + ': the source is gone');
+    assert.deepEqual(reads(a), shown, days + ': the pay stays as it was read before the Undo');
+    const next = JSON.parse(JSON.stringify(a.state));
+    refresh(next, t);
+    assert.deepEqual(reads({ state: next }), shown, days + ': and the next run of detection finds nothing to change');
+  }
 });
 
 test('the deposit\'s sheet: Not yet filed is written only where it takes effect', () => {
@@ -1238,17 +1321,19 @@ test('round 4: a payment your other app reported, filed on its own before its de
 });
 
 test('round 4: Restore on a device that holds one of a payroll\'s two streams shows the suggestion on the device that holds both', async () => {
-  // a payroll into checking every 14 days and into savings every 28: B's 45 days hold too few savings deposits for a stream
-  const record = (days) => {
+  // a payroll into checking every 14 days and into savings every 28: B's feed holds no deposit of the savings account,
+  // so it reads one of the two streams. (Step 3b: depth alone no longer does this. Detection reads every payer from
+  // the shared floor, so a 300-day device beside a 45-day one reads the savings stream as the 45-day one does.)
+  const record = (days, savings = true) => {
     const s = bankRecord();
     for (let d = addDays(TODAY, -3); d >= addDays(TODAY, -days); d = addDays(d, -14)) row(s, d, 180000, PAYROLL);
-    for (let d = addDays(TODAY, -3); d >= addDays(TODAY, -days); d = addDays(d, -28)) row(s, d, 30000, PAYROLL, { account: 'acc_sav' });
+    if (savings) for (let d = addDays(TODAY, -3); d >= addDays(TODAY, -days); d = addDays(d, -28)) row(s, d, 30000, PAYROLL, { account: 'acc_sav' });
     refresh(s, NOW);
     return s;
   };
   let t = NOW;
   const a = deviceOf(record(300), () => t);
-  const b = deviceOf(record(45), () => t);
+  const b = deviceOf(record(300, false), () => t);
   const repo = memory();
   await settle([a, b], repo);
   const offerOf = (d) => [...suggestions(d.state, NOW).shown, ...suggestions(d.state, NOW).dismissed].find((one) => one.kind === 'steady');
@@ -1536,18 +1621,20 @@ test('round 5: the Remove confirm\'s count: a source\'s bank deposits apart from
 });
 
 test('round 5: a suggestion restored on a device that reads fewer of its payer\'s streams stays restored after 400 days, on a device that joins then', async (t0) => {
-  // a payroll into checking every 14 days and into savings every 28: B's 45 days hold too few savings deposits for a stream
-  const record = (days) => {
+  // a payroll into checking every 14 days and into savings every 28: B's feed holds no deposit of the savings account,
+  // so it reads one of the two streams. (Step 3b: depth alone no longer does this. Detection reads every payer from
+  // the shared floor, so a 300-day device beside a 45-day one reads the savings stream as the 45-day one does.)
+  const record = (days, savings = true) => {
     const s = bankRecord();
     for (let d = addDays(TODAY, -3); d >= addDays(TODAY, -days); d = addDays(d, -14)) row(s, d, 180000, PAYROLL);
-    for (let d = addDays(TODAY, -3); d >= addDays(TODAY, -days); d = addDays(d, -28)) row(s, d, 30000, PAYROLL, { account: 'acc_sav' });
+    if (savings) for (let d = addDays(TODAY, -3); d >= addDays(TODAY, -days); d = addDays(d, -28)) row(s, d, 30000, PAYROLL, { account: 'acc_sav' });
     refresh(s, NOW);
     return s;
   };
   const DAY = 86400000;
   let t = NOW;
   const a = deviceOf(record(300), () => t);
-  const b = deviceOf(record(45), () => t);
+  const b = deviceOf(record(300, false), () => t);
   const repo = memory();
   await settle([a, b], repo);
   const offerOf = (d) => [...suggestions(d.state, NOW).shown, ...suggestions(d.state, NOW).dismissed].find((one) => one.kind === 'steady');
@@ -1590,7 +1677,7 @@ test('round 5: a suggestion restored on a device that reads fewer of its payer\'
 
 /* ------------------------------------------------------------------ round 6 */
 
-test('round 6, as step 3 reads it (PAYDAYS section 9): a bonus or a correction worded as the payroll is a payday of In and out, as on f414276, filed or not, and none of Day job\'s when filed elsewhere; a paycheck filed on its own to Windfalls is a payday fewer in its source, and All earned and Windfalls show its money', () => {
+test('round 6, as step 3b reads it (PAYDAYS-3B section 9): a bonus or a correction worded as the payroll on a day of its own is money, no payday, filed or not; a paycheck filed on its own to Windfalls is a payday fewer in its source, and All earned and Windfalls show its money', () => {
   const read = (s, days) => {
     const sec = moneyInBySource(s, NOW, days);
     const io = inAndOut(s, NOW, days);
@@ -1607,9 +1694,9 @@ test('round 6, as step 3 reads it (PAYDAYS section 9): a bonus or a correction w
     return { s, job };
   };
   const pay = (s) => makeLedger(s, NOW).payStreams().map((one) => one.id);
-  // B: a $5,000 bonus worded as the payroll, 10 days ago: a payday of In and out, filed or not (f414276's +$1,933.33 /
-  // +$2,900, PAYDAYS section 4 item 1, step 3b's); filed elsewhere it is no payday of Day job, which reads ±$0 and counts
-  // it in another row; kept in Day job, Day job reads In and out's figure
+  // B: a $5,000 bonus worded as the payroll, 10 days ago, on a day of its own: no payday anywhere, filed or not; its
+  // money shows in In and out and All earned (+$5,000 beside 2/2 and 6/7), and in the row that holds it: left in Day
+  // job, Day job reads +$5,000; filed elsewhere, Day job reads ±$0 with nothing in other rows (it is no payday there)
   for (const kind of ['oneoff', 'job', null]) {
     const { s, job } = make(500000);
     const bonus = txOf(s, PAYROLL, addDays(TODAY, -10));
@@ -1619,32 +1706,33 @@ test('round 6, as step 3 reads it (PAYDAYS section 9): a bonus or a correction w
     for (const days of [30, 90]) {
       const r = read(s, days);
       const label = (kind || 'kept in Day job') + ' ' + days;
-      assert.equal(r.io, days === 30 ? 193333 : 290000, label + ': In and out f414276\'s +$1,933.33 / +$2,900');
-      assert.deepEqual([r.paydays.now, r.paydays.before], days === 30 ? [3, 2] : [7, 7], label + ': the bonus is a payday of In and out');
-      assert.equal(r.earned, r.io, label + ': All earned the same');
-      assert.equal(r.row(job).paydays.now, days === 30 ? (kind ? 2 : 3) : (kind ? 6 : 7), label + ': Day job\'s own paydays');
-      assert.equal(r.row(job).change, kind ? 0 : r.io, label + ': Day job ±$0 with its paychecks alike, or In and out\'s figure holding the bonus');
+      assert.equal(r.io, 500000, label + ': In and out +$5,000, the bonus as money');
+      assert.deepEqual([r.paydays.now, r.paydays.before], days === 30 ? [2, 2] : [6, 7], label + ': the bonus is no payday of In and out');
+      assert.equal(r.earned, 500000, label + ': All earned +$5,000');
+      assert.equal(r.row(job).paydays.now, days === 30 ? 2 : 6, label + ': nor of Day job');
+      assert.equal(r.row(job).change, kind ? 0 : 500000, label + ': Day job ±$0 with its paychecks alike, or +$5,000 holding the bonus');
       if (kind === 'job') assert.equal(r.row(other).change, 500000, label + ': By the job takes it, deposit for deposit');
-      assert.equal(r.row(job).paydays.elsewhere, kind ? 1 : 0, label + ': the bonus filed elsewhere is a payday in another row');
+      assert.equal(r.row(job).paydays.elsewhere, 0, label + ': a bonus elsewhere is no payday elsewhere');
     }
   }
   // the payroll left unfiled: In and out the same
   {
     const { s } = make(500000, false);
-    for (const days of [30, 90]) assert.equal(read(s, days).io, days === 30 ? 193333 : 290000, days + ': payroll unfiled, In and out the same');
+    for (const days of [30, 90]) assert.equal(read(s, days).io, 500000, days + ': payroll unfiled, In and out +$5,000');
   }
-  // C: a $150 correction worded as the payroll, filed on its own to Windfalls: In and out f414276's -$1,300 / -$1,950,
-  // Windfalls +$150, All earned -$1,450 / -$2,100, Day job ±$0 with the correction in another row
+  // C: a $150 correction worded as the payroll, on a day of its own, filed on its own to Windfalls: no payday; In and
+  // out +$150, Windfalls +$150, All earned ±$0, Day job ±$0 with the same paydays as In and out
   {
     const { s, job } = make(15000);
     assert.ok(fileDeposit(s, txOf(s, PAYROLL, addDays(TODAY, -10)).id, WINDFALL, 'one', NOW + 2 * MIN));
     for (const days of [30, 90]) {
       const r = read(s, days);
-      assert.equal(r.io, days === 30 ? -130000 : -195000, days + ': In and out -$1,300 / -$1,950');
+      assert.equal(r.io, 15000, days + ': In and out +$150');
       assert.equal(r.wind, 15000, days + ': Windfalls +$150');
-      assert.equal(r.earned, days === 30 ? -145000 : -210000, days + ': All earned -$1,450 / -$2,100');
+      assert.equal(r.earned, 0, days + ': All earned ±$0');
       assert.equal(r.row(job).change, 0, days + ': Day job ±$0');
-      assert.equal(r.paydays.now, r.row(job).paydays.now + r.row(job).paydays.elsewhere, days + ': In and out\'s paydays are Day job\'s and the one in another row');
+      assert.equal(r.paydays.now, r.row(job).paydays.now, days + ': In and out and Day job count the same paydays');
+      assert.equal(r.row(job).paydays.elsewhere, 0, days + ': the correction is no payday in another row');
     }
   }
   // A: a regular paycheck, 20 days ago, filed This deposit only to Windfalls: In and out ±$0; Windfalls +$2,100 and All

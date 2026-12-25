@@ -116,10 +116,13 @@ test('a message too large for a push service, or keys that are not a subscriptio
   assert.throws(() => encrypt(Buffer.from('x'), { ...keys, p256dh: b64url(Buffer.alloc(65, 7)) }), /p256dh/);
 });
 
+/** The 32 bytes of a pair's private key: node leaves leading zeros out, about once in 256 keys. */
+const secretOf = (pair) => Buffer.concat([Buffer.alloc(32), pair.getPrivateKey()]).subarray(-32);
+
 test('VAPID: an ES256 token for the push service’s origin, under 24 hours, that verifies with the public key', () => {
   const pair = createECDH('prime256v1');
   pair.generateKeys();
-  const secret = b64url(pair.getPrivateKey());
+  const secret = b64url(secretOf(pair));
   assert.equal(secret.length, 43, 'the secret holds the 32-byte private scalar: 43 characters');
   const { privateKey, publicKey } = vapidKeys(secret);
   assert.equal(publicKey, b64url(pair.getPublicKey()));

@@ -53,9 +53,11 @@ after(() => server.close());
 
 /* ----------------------------------------------------------------------------------------- the data folder */
 
+/** The 32 bytes of a pair's private key: node leaves leading zeros out, about once in 256 keys. */
+const secretOf = (pair) => Buffer.concat([Buffer.alloc(32), pair.getPrivateKey()]).subarray(-32);
 const vapid = createECDH('prime256v1');
 vapid.generateKeys();
-const VAPID_PRIVATE_KEY = b64url(vapid.getPrivateKey());
+const VAPID_PRIVATE_KEY = b64url(secretOf(vapid));
 const VAPID_PUBLIC_KEY = b64url(vapid.getPublicKey());
 
 function receiver() {
@@ -297,7 +299,7 @@ test('the night job: no key, or a key that is not the devices’ key, sends noth
     assert.equal(received.length, 0);
     const other = createECDH('prime256v1');
     other.generateKeys();
-    const wrong = await run(dir, { VAPID_PRIVATE_KEY: b64url(other.getPrivateKey()) });
+    const wrong = await run(dir, { VAPID_PRIVATE_KEY: b64url(secretOf(other)) });
     assert.equal(wrong.code, 1, 'a key that is not the devices’ key fails the run');
     assert.equal(received.length, 0);
     const sent = JSON.parse(readFileSync(join(dir, 'wrap/sent.json'), 'utf8'));
@@ -682,7 +684,7 @@ test('the night job: a night key that does not parse, or is not the published on
     assert.deepEqual(sent.last.problems, [{ device: null, status: 'key' }], 'the devices can show the problem');
     const other = createECDH('prime256v1');
     other.generateKeys();
-    const wrong = await run(dir, { VAPID_PRIVATE_KEY: b64url(other.getPrivateKey()) });
+    const wrong = await run(dir, { VAPID_PRIVATE_KEY: b64url(secretOf(other)) });
     assert.equal(wrong.code, 1, wrong.out + wrong.err);
     assert.equal(received.length, 0);
     sent = JSON.parse(readFileSync(join(dir, 'wrap/sent.json'), 'utf8'));
@@ -808,11 +810,20 @@ test('the workflow saves sent.json on a runner that has no git identity, while a
   const step = yml.slice(yml.indexOf('- name: Keep what was sent'));
   const script = step.slice(step.indexOf('run: |') + 'run: |'.length).split('\n').filter((line) => line.startsWith('          ')).map((line) => line.slice(10)).join('\n');
   const dir = mkdtempSync(join(tmpdir(), 'wrap-keep-'));
-  const sh = (cmd, cwd, env = {}) => execFileSync('bash', ['-e', '-c', cmd], { cwd, env: { ...process.env, HOME: join(dir, 'home'), GIT_CONFIG_NOSYSTEM: '1', ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  // a repository this run was started for (GIT_DIR, GIT_WORK_TREE and the like) is none of this test's: git here works in
+  // the test's own folder alone. A decoy stands in for one, and nothing of the test may reach it
+  const mine = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+  const sh = (cmd, cwd, env = {}) => execFileSync('bash', ['-e', '-c', cmd], { cwd, env: { ...mine(), HOME: join(dir, 'home'), GIT_CONFIG_NOSYSTEM: '1', ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const was = process.env.GIT_DIR;
   try {
     mkdirSync(join(dir, 'home'));
     writeFileSync(join(dir, 'home', '.gitconfig'), '[user]\n\tuseConfigOnly = true\n[init]\n\tdefaultBranch = main\n'); // no guessing, as on the runner
     const who = '-c user.name=dev -c user.email=dev@example.com';
+    const decoy = join(dir, 'decoy');
+    sh('git init -q decoy && cd decoy && echo mine > note.txt && git add -A && git ' + who + ' commit -q -m "The decoy"', dir);
+    const decoyState = () => sh('git log --all --format="%H %s"; git status --short; git config --list --local; git remote -v', decoy);
+    const before = decoyState();
+    process.env.GIT_DIR = join(decoy, '.git');
     sh('git init -q --bare origin.git', dir);
     sh('git clone -q origin.git seed && cd seed && mkdir wrap && echo "{}" > wrap/a.json && git add -A && git ' + who + ' commit -q -m seed && git push -q origin HEAD:main', dir);
     sh('git clone -q origin.git data', dir);
@@ -823,7 +834,10 @@ test('the workflow saves sent.json on a runner that has no git identity, while a
     const saved = sh('git --git-dir=origin.git log main --format="%an|%s" -- wrap/sent.json', dir).trim();
     assert.match(saved, /^github-actions\[bot\]\|Update$/m, 'sent.json reached the repository');
     assert.match(sh('git --git-dir=origin.git log main --format=%s', dir), /device/, 'and the device’s write is kept');
+    assert.equal(decoyState(), before, 'the repository the run was started for is as it was');
   } finally {
+    if (was === undefined) delete process.env.GIT_DIR;
+    else process.env.GIT_DIR = was;
     rmSync(dir, { recursive: true, force: true });
   }
 });

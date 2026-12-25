@@ -26,7 +26,7 @@
  * The UI refuses a 41st line added by hand.
  */
 
-import { html, cx, attrs } from '../ui/dom.js';
+import { html, cx, attrs, oneLine } from '../ui/dom.js';
 import { store } from '../store.js';
 import { closeSheet } from '../router.js';
 import { context, toast } from '../runtime.js';
@@ -132,12 +132,12 @@ function facts(ctx, rec) {
   const account = rec.accountId ? ctx.d.account(rec.accountId) : null;
   return html`<ul class="rows bks-facts">
     ${rec.active
-      ? html`<li class="row"><span class="row-label">Next expected</span><span class="row-value" data-cover-keep>${next ? fmtDate(next, 'dowshort') + ' · ' + relDay(next, ctx.today) : 'not known'}</span></li>
-          <li class="row"><span class="row-label">Committed a year</span><span class="row-value fig est"><span class="approx">≈</span>${fmt(annualCost(rec))} <small>${fmt(Math.round(dailyCost(rec)))} a day</small></span></li>`
+      ? html`<li class="row"><span class="row-label">Next expected</span><span class="row-value" data-cover-keep>${next ? oneLine(fmtDate(next, 'dowshort')) + ' · ' + oneLine(relDay(next, ctx.today)) : 'not known'}</span></li>
+          <li class="row"><span class="row-label">Committed a year</span><span class="row-value fig est"><span class="approx">≈</span>${fmt(annualCost(rec))} <small>${oneLine(fmt(Math.round(dailyCost(rec))) + ' a day')}</small></span></li>`
       : html`<li class="row"><span class="row-label">Standing</span><span class="row-value" data-cover-keep>${hasLock(rec, 'active') ? phrase('recurring.removed', ctx.words) : 'ended: not charged for a period and a half'}</span></li>`}
     ${rec.active || count || !rec.anchor
-      ? html`<li class="row"><span class="row-label">Charges seen</span><span class="row-value" data-cover-keep>${count ? count + ', the last on ' + fmtDate(last, 'medium') : 'none yet from the bank'}</span></li>`
-      : html`<li class="row"><span class="row-label">Last charged</span><span class="row-value" data-cover-keep>${fmtDate(rec.anchor, 'medium')} · ${relDay(rec.anchor, ctx.today)}</span></li>`}
+      ? html`<li class="row"><span class="row-label">Charges seen</span><span class="row-value" data-cover-keep>${count ? count + ', the last on ' + oneLine(fmtDate(last, 'medium')) : 'none yet from the bank'}</span></li>`
+      : html`<li class="row"><span class="row-label">Last charged</span><span class="row-value" data-cover-keep>${oneLine(fmtDate(rec.anchor, 'medium'))} · ${oneLine(relDay(rec.anchor, ctx.today))}</span></li>`}
     ${rec.source === 'manual' ? '' : html`<li class="row"><span class="row-label">Charged to</span><span class="row-value" data-cover-keep>${account ? accountLabel(account, ctx.words) : 'not known'}</span></li>`}
   </ul>`;
 }
@@ -177,21 +177,21 @@ function payStanding(ctx, rec) {
   const rows = payRows(ctx, rec.id);
   const ym = monthOf(ctx.today);
   const row = rows.find((one) => monthOf(one.day) === ym) || rows[rows.length - 1] || null;
-  const short = (day) => (isYmd(day) ? fmtDate(day, 'short') : 'a day not on record');
+  const short = (day) => (isYmd(day) ? oneLine(fmtDate(day, 'short')) : 'a day not on record');
   let standing = 'switched off: not on the list, not counted as due';
   if (rec.active) {
     const next = nextOccurrence(rec, addDays(ctx.today, -1));
-    standing = !row ? (next ? 'first due ' + fmtDate(next, 'dowshort') : 'no day on its schedule yet')
+    standing = !row ? (next ? 'first due ' + oneLine(fmtDate(next, 'dowshort')) : 'no day on its schedule yet')
       : row.status === 'bank' ? 'paid at the bank ' + short(row.paidDay)
         : row.status === 'pending' ? 'pending at the bank since ' + short(row.paidDay)
           : row.status === 'hand' ? 'ticked ' + short(row.paidDay)
             : row.status === 'overdue' ? 'overdue since ' + short(row.day)
-              : 'due ' + fmtDate(row.day, 'dowshort') + ' · ' + relDay(row.day, ctx.today);
+              : 'due ' + oneLine(fmtDate(row.day, 'dowshort')) + ' · ' + oneLine(relDay(row.day, ctx.today));
   }
   const { count, last } = chargesOf(ctx.state, rec.id);
   return html`<ul class="rows bks-facts">
     <li class="row"><span class="row-label">${fmtMonth(ym, 'name')}</span><span class="row-value" data-cover-keep>${standing}</span></li>
-    <li class="row"><span class="row-label">Seen at the bank</span><span class="row-value" data-cover-keep>${count ? plural(count, 'payment') + ', the last on ' + fmtDate(last, 'medium') : 'none yet'}</span></li>
+    <li class="row"><span class="row-label">Seen at the bank</span><span class="row-value" data-cover-keep>${count ? oneLine(plural(count, 'payment')) + ', the last on ' + oneLine(fmtDate(last, 'medium')) : 'none yet'}</span></li>
   </ul>`;
 }
 

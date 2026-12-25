@@ -22,7 +22,7 @@ import {
 } from './corrections.js';
 import { applyPrefs, exportPrefs, isBlankPrefs, mergePrefs, noteSeenPrefs, prefsDiffer, prefsUnseen, readPrefs } from './prefs.js';
 import { applyGame, arrivedGame, exportGame, gameDiffers, hearServer, hearsServer, isBlankGame, mergeGame, readGame } from './game.js';
-import { arrivedFlows, boundFlows, exportFlows, flowsDiffer, heldRemovals, isBlankFlows, isNotPay, mergeFlows, notPayKeys, readFlows, readFlowsWhole, takeCells, takeFlows } from './flowsection.js';
+import { arrivedFlows, boundFlows, exportFlows, floorOf, flowsDiffer, heldRemovals, isBlankFlows, isNotPay, mergeFlows, notPayKeys, readFlows, readFlowsWhole, takeCells, takeFlows } from './flowsection.js';
 
 const VERSION = 1;
 const APP = 'networth';
@@ -495,17 +495,21 @@ export async function roundShared(device, transport, clock) {
       const all = merged;
       // the earlier copies run detection when corrections arrived, and when what arrived changes which streams are pay in
       // that copy (the pay fix, flowsection.notPayKeys: a payer's, an app's or a catch-all key's filings, a source's kind
-      // or removal, the income pairs), so an Undo never puts back an accrual that another device's filing ended. Any other
-      // arrival (a name, a goal, a tag, Leave it, a filing that changes no pay) runs none: the set costs about a
-      // millisecond to read, a run of detection about fifty (round 7, review 3)
+      // or removal, the income pairs), so an Undo never puts back an accrual that another device's filing ended. They run
+      // it too when what arrived moves the copy's shared floor (a device with a shorter history joined): the payday rule
+      // reads every payer from the floor (detect.detectStreams), so an Undo never puts back pay read from the old one
+      // (step 3b). Any other arrival (a name, a goal, a tag, Leave it, a filing that changes no pay) runs none: the set
+      // costs about a millisecond to read, a run of detection about fifty (round 7, review 3)
       device.update(
         (s) => { if (applyShared(s, all, now).changed) refresh(s, now); },
         (s) => {
           // round 11: what the copy reads as no pay (its streams that isNotPay marks), not the set's keys: a payer filed to
           // a source that is not Steady pay adds its key whether or not it was pay, and such a filing changes no stream
           const payBefore = arrived.flows || arrived.income ? notPayStreams(s) : null;
+          const floorBefore = arrived.flows ? floorOf(s) : null;
           const corrected = applyShared(s, mergeShared(exportShared(s, now, WHOLE), arrived), now).corrected;
-          if (corrected || (payBefore !== null && payBefore !== notPayStreams(s))) refresh(s, now);
+          const moved = !!arrived.flows && floorOf(s) !== floorBefore;
+          if (corrected || moved || (payBefore !== null && payBefore !== notPayStreams(s))) refresh(s, now);
         },
       );
       changed = true;

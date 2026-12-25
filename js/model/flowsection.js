@@ -1476,8 +1476,10 @@ export function applyFlows(state, nowMs) {
  * linked it to the line (detect.js pairUp gives a series to the nearest line that serves it, whatever the gap), so one
  * that made a line of it first lets it go (step 3b, pass-2 race: the price set to $450 a year, the bank charging $45 a
  * month, one device kept two lines). A series that began before (another bill of the payee) still goes only near the
- * line's amount, and so does one on an account the line does not serve (detect.js serves: a line that names no account
- * serves every one): detection would not link its charges to the line, and would make its line again on every refresh.
+ * line's amount, and so does one this device cannot tell from it (beganHere: a device that joined with a short bank
+ * history holds the payee's older plan from a later charge on), and one on an account the line does not serve (detect.js
+ * serves: a line that names no account serves every one): detection would not link its charges to the line, and would
+ * make its line again on every refresh.
  * @returns {boolean} true when a line went
  */
 function dropTakenOver(state, copy, hands) {
@@ -1495,7 +1497,7 @@ function dropTakenOver(state, copy, hands) {
       const rec = state.recurring[i];
       if (rec === hand || !taken(rec) || rec.mkey !== hand.mkey || byLine.has(String(rec.id))) continue;
       const first = listOf(history.charges.get(String(rec.id))).reduce((day, point) => (day === null || point.day < day ? point.day : day), null);
-      const since = from !== null && first !== null && first >= from && (hand.accountId == null || hand.accountId === rec.accountId);
+      const since = from !== null && first !== null && first >= from && (hand.accountId == null || hand.accountId === rec.accountId) && beganHere(state, rec, first);
       if (!since && !near(Math.round(Number(rec.amount) || 0), Math.round(Number(hand.amount) || 0))) continue;
       state.recurring.splice(i, 1);
       for (const tx of listOf(state.txs)) if (isObject(tx) && tx.recurringId === rec.id) tx.recurringId = null;
@@ -1503,6 +1505,17 @@ function dropTakenOver(state, copy, hands) {
     }
   }
   return dropped;
+}
+
+/**
+ * Whether this device's rows show that a line's series began with the first charge it holds of it: the bank's rows of that
+ * account reach back a period of the line, and 3 days, before that charge. Without them the series may be older than the
+ * device's history.
+ */
+function beganHere(state, rec, first) {
+  if (!Object.hasOwn(CADENCES, rec.cadence)) return false;
+  const reach = addDays(first, -Math.ceil(CADENCES[rec.cadence].days) - DOM_NEAR);
+  return listOf(state.txs).some((tx) => isObject(tx) && tx.source !== 'manual' && tx.accountId === rec.accountId && isYmd(tx.day) && tx.day <= reach);
 }
 
 function addLock(rec, field) {

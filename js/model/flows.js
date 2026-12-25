@@ -8,6 +8,8 @@
  *   windowsOf(today, days, firstDay)    the period and the window of the same length just before it
  *   inflow(state, from, to, nowMs)      the one counting rule of money in (DESIGN G.2)
  *   inAndOut(state, nowMs, days)        money out, money in, their changes, paydays like with like, "filed by you"
+ *   isPaydayDeposit(paydays, tx), isNewPay(stream, read, floor, from)   the payday rule's reading of a deposit, and
+ *                                       whether a pay stream is new in a period (the Steady pay rows read them too)
  *   isCatchAll(tx), isFiled(...)        which moves file one at a time; which the owner filed
  *   moveQueue(state, nowMs)             the moves to file: posted spends and refunds of 90 days the owner has not filed
  *   fileItem(state, item, category, at, nowMs)   one tap: the transaction sheet's own save sequence
@@ -150,21 +152,61 @@ export function inflow(state, fromDay, toDay, nowMs, opts) {
   return { ...found, unposted: found.rows.some(({ tx, how }) => how === 'bank' && tx.pending) };
 }
 
+/** A new pay stream's first payday comes at least this many of its periods after the shared floor (the ledger's pay cap). */
+const NEW_PAY_PERIODS = 1.6;
+
 /**
- * The paydays in a window's money in, source by source: for each pay stream, the days with a deposit linked to it and
- * what those deposits bring. Two payers paid on one day are two paydays, one of each.
- * @returns {Map<string, { count: number, cents: number }>}
+ * Whether a bank deposit linked to a pay stream is one of its paydays, by the payday rule (payrule.js, as the ledger
+ * read it: `ledger.paydays()`). Every other deposit of the stream is money: it counts in money in, never as a payday
+ * nor in the mean a payday. A deposit of a stream the rule did not read is a payday, as before the rule.
+ * @param {Map<string, { paydays: Set<string> }>} paydays  ledger.paydays()
  */
-function paydaysOf(rows, payIds) {
+export function isPaydayDeposit(paydays, tx) {
+  const read = paydays ? paydays.get(tx.streamId) : null;
+  return !read || read.paydays.has(tx.id);
+}
+
+/**
+ * Whether a pay stream is new in the period that begins on `from` (PAYDAYS-3B, the owner's choice O2): its first
+ * payday on or after the shared floor falls inside the period, at least 1.6 of its periods after the floor. A stream
+ * that paid before the period, since the floor, is not new (a monthly stream with no payday in a window is the
+ * calendar; one that stopped and came back compares like with like), and one first paid within 1.6 periods of the
+ * floor may have paid before it. None of a new stream's paydays is left out of the change.
+ * @param {object} stream  a pay stream (its cadence)
+ * @param {{ firstPayday: string|null }|undefined} read  the stream's reading in ledger.paydays()
+ * @param {string|null} floor  the shared floor (flowsection.floorOf)
+ * @param {string} from  the period's first day
+ */
+export function isNewPay(stream, read, floor, from) {
+  if (!read || !isYmd(read.firstPayday) || !isYmd(floor) || read.firstPayday < from) return false;
+  const cadence = stream && Object.hasOwn(CADENCES, stream.cadence) ? CADENCES[stream.cadence] : null;
+  return !!cadence && diffDays(floor, read.firstPayday) >= NEW_PAY_PERIODS * cadence.days;
+}
+
+/**
+ * The paydays in a window's money in, stream by stream: for each pay stream with a deposit linked to it in the
+ * window, the days with a payday deposit of it (`count`: one payday a day), what all its deposits bring (`cents`:
+ * its money in, paydays or not) and what its payday deposits bring (`paid`: `paid` over `count` is its mean a
+ * payday). Two payers paid on one day are two paydays, one of each.
+ * @param {{ tx: object, how: string }[]} rows  ledger.moneyIn's
+ * @param {Set<string>} payIds  the pay streams' ids
+ * @param {Map} paydays  ledger.paydays()
+ * @returns {Map<string, { count: number, cents: number, paid: number }>}
+ */
+function paydaysOf(rows, payIds, paydays) {
   const byStream = new Map();
   for (const { tx, how } of rows) {
     if (how !== 'bank' || tx.streamId == null || !payIds.has(tx.streamId)) continue;
-    const one = byStream.get(tx.streamId) || { days: new Set(), cents: 0 };
-    one.days.add(tx.day);
-    one.cents += Math.round(tx.amount);
+    const one = byStream.get(tx.streamId) || { days: new Set(), cents: 0, paid: 0 };
+    const cents = Math.round(tx.amount);
+    one.cents += cents;
+    if (isPaydayDeposit(paydays, tx)) {
+      one.days.add(tx.day);
+      one.paid += cents;
+    }
     byStream.set(tx.streamId, one);
   }
-  return new Map([...byStream].map(([id, one]) => [id, { count: one.days.size, cents: one.cents }]));
+  return new Map([...byStream].map(([id, one]) => [id, { count: one.days.size, cents: one.cents, paid: one.paid }]));
 }
 
 function countOf(paydays) {
@@ -233,22 +275,29 @@ function filedShareOf(state, ledger, fromDay, toDay) {
 
 /**
  * In and out for a period: money out (the period's spending) and money in (inflow), each with its change against the
- * window before when the record covers it. Paydays are compared like with like, source by source (DESIGN section 5):
+ * window before when the record covers it. Paydays are compared like with like, stream by stream (DESIGN section 5):
  * when a pay stream has more paydays in the period than in the window before, or fewer, the change of money in leaves
  * that stream's difference out (its extra count times its mean a payday in this window, or in the window before when
- * this one holds none). One payer's extra payday never cancels another's missing one. Until sources exist, a payday is
- * a deposit linked to a detected pay stream.
+ * this one holds none). One payer's extra payday never cancels another's missing one.
+ * A payday is a day with a deposit the payday rule reads as one (payrule.js, through `ledger.paydays()`: one payday a
+ * pay period of a pay stream, ledger.payStreams()); every other deposit linked to the stream is money, in the change
+ * and outside the mean a payday (a bonus, a correction or a refund worded as the payroll). A pay stream new in the
+ * period (isNewPay) leaves none of its paydays out, so a new job's first paychecks show in the change (`fresh`).
  * @returns {object}  paydays: { now, before, extra, left, streams: [{ id, name, now, before, extra, left }] }, the
- *   counts summed over the streams, `extra` the sum of their extras, `streams` the ones paid in either window
+ *   counts summed over the streams, `extra` the sum of their extras, `streams` the ones paid in either window. A stream
+ *   new in the period also carries `fresh: true` (its `left` is 0); a stream of a payer that has pay streams in two
+ *   accounts also carries its `accountId`, which tells them apart in a caption. Neither key is there otherwise.
  */
 export function inAndOut(state, nowMs, days, opts) {
   const ledger = ledgerOf(state, nowMs, opts);
-  const w = windowsOf(ledger.today, days, floorOf(state));
+  const floor = floorOf(state);
+  const w = windowsOf(ledger.today, days, floor);
   const out = spentIn(ledger, w.from, w.to);
   const moneyIn = inflow(state, w.from, w.to, nowMs, { ledger });
   const pay = ledger.payStreams();
   const payIds = new Set(pay.map((stream) => stream.id));
-  const payNow = paydaysOf(moneyIn.rows, payIds);
+  const paydays = ledger.paydays();
+  const payNow = paydaysOf(moneyIn.rows, payIds, paydays);
   const result = {
     window: w,
     out: { cents: out.cents, est: out.unposted, before: null, change: null },
@@ -259,8 +308,15 @@ export function inAndOut(state, nowMs, days, opts) {
   if (!w.comparable) return result;
   const outBefore = spentIn(ledger, w.prevFrom, w.prevTo);
   const inBefore = inflow(state, w.prevFrom, w.prevTo, nowMs, { ledger });
-  const payBefore = paydaysOf(inBefore.rows, payIds);
-  const none = { count: 0, cents: 0 };
+  const payBefore = paydaysOf(inBefore.rows, payIds, paydays);
+  // the payers that pay into more than one account: the accounts their pay streams are paid into, by payer key
+  const accountsOf = new Map();
+  for (const stream of pay) {
+    if (typeof stream.mkey !== 'string' || !stream.mkey || stream.accountId == null) continue;
+    if (!accountsOf.has(stream.mkey)) accountsOf.set(stream.mkey, new Set());
+    accountsOf.get(stream.mkey).add(stream.accountId);
+  }
+  const none = { count: 0, cents: 0, paid: 0 };
   const streams = [];
   let leftCents = 0;
   for (const stream of pay) {
@@ -268,10 +324,15 @@ export function inAndOut(state, nowMs, days, opts) {
     const was = payBefore.get(stream.id) || none;
     if (!now.count && !was.count) continue;
     const extra = now.count - was.count;
-    const mean = now.count > 0 ? now.cents / now.count : was.cents / was.count;
-    const left = Math.round(extra * mean);
+    // new pay: none of its paydays is left out
+    const fresh = isNewPay(stream, paydays.get(stream.id), floor, w.from);
+    const mean = now.count > 0 ? now.paid / now.count : was.paid / was.count;
+    const left = fresh ? 0 : Math.round(extra * mean);
     leftCents += left;
-    streams.push({ id: stream.id, name: typeof stream.name === 'string' ? stream.name : '', now: now.count, before: was.count, extra, left });
+    const one = { id: stream.id, name: typeof stream.name === 'string' ? stream.name : '', now: now.count, before: was.count, extra, left };
+    if (fresh) one.fresh = true;
+    if (accountsOf.has(stream.mkey) && accountsOf.get(stream.mkey).size > 1 && stream.accountId != null) one.accountId = stream.accountId;
+    streams.push(one);
   }
   result.out.before = outBefore.cents;
   result.out.change = out.cents - outBefore.cents;

@@ -256,6 +256,9 @@ export function changeOf(ctx, row, days) {
   return html`<span class="fl-chg">${amt(row.change, { signed: true, est: row.est, decimals: 0 })}</span>`;
 }
 
+/** "1 payday", "3 paydays": a count of paydays, as In and out's captions and the Steady pay rows say it. */
+export const paydayCount = (n, words) => (n === 1 ? say('inlets.paydays.one', words) : say('inlets.paydays.now', words, { n }));
+
 /** The line under a source: paydays, money per session, or its 12 months on record. */
 export function whyOf(ctx, row, days) {
   const parts = [];
@@ -267,15 +270,17 @@ export function whyOf(ctx, row, days) {
   } else if (YEAR_KINDS.includes(row.kind)) {
     parts.push(sayHtml('inlets.year', ctx.words, { amount: amt(row.year.cents, { est: row.year.est, decimals: 0 }), n: keep(row.year.paid), m: keep(row.year.months), month: keep(since) }));
   } else if (row.paydays) {
-    // its own paydays, as In and out compares them (PAYDAYS (e)); its paydays of the period that sit only in other rows are
-    // counted apart (a paycheck filed elsewhere is a payday fewer here)
+    // its own paydays, as In and out compares them (PAYDAYS (e)); the paydays of new pay (`fresh`) are all in the change
+    // and named apart; its paydays of the period that sit only in other rows are counted apart (a paycheck filed
+    // elsewhere is a payday fewer here)
     // round 10: the row's own phrases, "1 payday" for one, a missing payday named so, and no sentence's end before " · "
     const p = row.paydays;
-    const paydays = p.now === 1 ? say('inlets.paydays.one', ctx.words) : say('inlets.paydays.now', ctx.words, { n: p.now });
+    const paydays = paydayCount(p.now, ctx.words);
     if (p.before == null) { if (p.now) parts.push(paydays); }
     else if (p.mixed) parts.push(say('inlets.paydays.mixed', ctx.words, { paydays, before: p.before, days }));
     else if (!p.extra) { if (p.now || p.before) parts.push(say('inlets.paydays.same', ctx.words, { paydays, days })); }
     else parts.push(say('inlets.paydays.' + (p.extra > 0 ? 'more' : 'fewer') + (Math.abs(p.extra) === 1 ? '.one' : '.many'), ctx.words, { paydays, before: p.before, days, extra: Math.abs(p.extra) }));
+    if (p.fresh) parts.push(say(p.fresh === 1 ? 'inlets.paydays.new.one' : 'inlets.paydays.new.many', ctx.words, { n: p.fresh }));
     if (p.elsewhere) parts.push(say(p.elsewhere === 1 ? 'inlets.paydays.elsewhere.one' : 'inlets.paydays.elsewhere.many', ctx.words, { n: p.elsewhere }));
   }
   if (row.oneAtATime) parts.push(say('inlets.oneAtATime', ctx.words));

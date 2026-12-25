@@ -377,6 +377,50 @@ test('accrual is turned off for a stream with a deposit matched to a reported pa
   assert.equal(streamOf().accrue, true);
 });
 
+/** One payer's deposits in a record, each `ago` days before today: [id, cents, ago]. */
+function payerRecord(raw, name, deposits) {
+  const s = baseState();
+  s.settings.smoothing = true;
+  s.income = { sources: {}, firstReadAt: null, shared: { since: NOW - 180 * DAY_MS, payers: {}, items: {}, cash: null } };
+  for (const [id, cents, ago] of deposits) s.txs.push(bankIn(id, cents, addDays(TODAY, -ago), { raw, merchant: name, mkey: name.toLowerCase() }));
+  refresh(s, NOW);
+  return s;
+}
+const streamOfRow = (s, id) => s.streams.find((st) => st.id === s.txs.find((tx) => tx.id === id).streamId);
+
+test('3b: an expense refund through a payroll that equals payments waiting in the other app leaves the payroll counted day by day: only a payday that confirms a payment turns accrual off', () => {
+  // $2,480 every 14 days, the latest 12 days ago, and a refund 5 days ago: the other app's payments pair with it by its cents
+  const payroll = Array.from({ length: 10 }, (_, k) => ['tx_roll' + k, 248000, 12 + 14 * k]);
+  for (const [refund, waiting] of [[12000, [[9, 12000]]], [15000, [[9, 6000], [8, 9000]]]]) {
+    const s = payerRecord('LANTERN MILL PAYROLL PPD ID: 3141', 'Lantern Mill Payroll', [...payroll, ['tx_refund', refund, 5]]);
+    const pay = () => { const ledger = makeLedger(s, NOW); return [streamOfRow(s, 'tx_roll0').accrue, ledger.position().receivable, ledger.clock().nextPayday]; };
+    const before = pay();
+    assert.equal(before[0], true, 'the payroll is counted day by day');
+    assert.ok(before[1] > 200000, 'with 12 days of pay earned');
+    read(s, waiting.map(([ago, cents], i) => item('w' + i, 'p-avery', cents, Date.parse(addDays(TODAY, -ago) + 'T17:00:00Z'))));
+    refresh(s, NOW);
+    assert.ok(movesOf(s).length === waiting.length && movesOf(s).every((tx) => tx.matchId === 'tx_refund'), 'the payments paired with the refund');
+    assert.deepEqual(pay(), before, 'the pay earned and the next payday are as they were');
+  }
+});
+
+test('3b: a payer whose payments do come through the other app is counted on arrival as before, whether that app holds every payment, the last three or only the newest, with or without an extra one', () => {
+  for (const [step, cents] of [[7, 18000], [14, 24000]]) {
+    for (const extra of [false, true]) {
+      for (const held of [10, 3, 1]) {
+        const deposits = Array.from({ length: 10 }, (_, k) => ['tx_paid' + k, cents, 2 + step * k]);
+        const s = payerRecord('ZELLE FROM A PAYER', 'A Payer', extra ? [...deposits, ['tx_extra', 9000, 5]] : deposits);
+        const what = 'every ' + step + ' days, the app holding ' + held + (extra ? ', with an extra payment' : '');
+        assert.equal(streamOfRow(s, 'tx_paid0').accrue, true, what + ': counted day by day before the app reports them');
+        read(s, deposits.slice(0, held).map(([id, amount, ago]) => item('m-' + id, 'p-avery', amount, Date.parse(addDays(TODAY, -ago) + 'T17:00:00Z'))));
+        refresh(s, NOW);
+        assert.equal(movesOf(s).filter((tx) => tx.matchId).length, held, what + ': paired');
+        assert.equal(streamOfRow(s, 'tx_paid0').accrue, false, what + ': counted on arrival');
+      }
+    }
+  }
+});
+
 /* ------------------------------------------------------------- questions */
 
 test('questions: one per payer with ask payments; late after 96 h; wait until', () => {

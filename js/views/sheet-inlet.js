@@ -9,7 +9,7 @@
  *          inlet.remove (the confirm) · inlet.remove-cancel
  */
 
-import { html, attrs, cx } from '../ui/dom.js';
+import { html, attrs, cx, oneLine } from '../ui/dom.js';
 import { store } from '../store.js';
 import { closeSheet, onRoute } from '../router.js';
 import { context, toast } from '../runtime.js';
@@ -78,7 +78,7 @@ export function render(ctx, params) {
     <h2 class="sheet-title">${inlet ? inlet.name : sayHtml('inlet.sheet.new', ctx.words)}</h2>
     ${inlet ? html`<ul class="rows bks-facts">
       <li class="row"><span class="row-label">${sayHtml('inlet.money', ctx.words)}</span><span class="${cx('row-value fig', year && year.est && 'est')}">${year ? html`${year.est ? html`<span class="approx">≈</span>` : ''}${fmt(year.cents)}` : '—'}</span></li>
-      <li class="row"><span class="row-label">${sayHtml('inlet.filings', ctx.words)}</span><span class="row-value" data-cover-keep>${filings === 1 ? phrase('inlet.filings.countOne', ctx.words) : say('inlet.filings.count', ctx.words, { n: filings })}</span></li>
+      <li class="row"><span class="row-label">${sayHtml('inlet.filings', ctx.words)}</span><span class="row-value" data-cover-keep>${(filings === 1 ? phrase('inlet.filings.countOne', ctx.words) : say('inlet.filings.count', ctx.words, { n: filings })).replace(/^\d+ \S+/, oneLine)}</span></li>
     </ul>` : ''}
 
     <label class="field">

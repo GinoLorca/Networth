@@ -17,7 +17,7 @@
  * The entry and stream sheets live in sheet-recurring.js and sheet-stream.js.
  */
 
-import { html, cx } from '../ui/dom.js';
+import { html, cx, oneLine } from '../ui/dom.js';
 import { store } from '../store.js';
 import { context, toast } from '../runtime.js';
 import { openSheet } from '../router.js';
@@ -32,6 +32,7 @@ import { moveGlyph, timeTroubleGlyph } from '../ui/glyphs.js';
 import { sayHtml } from '../ui/say.js';
 import { phrase, say } from '../model/words.js';
 import { money } from './parts.js';
+import { stoppedWords } from './sheet-stream.js';
 
 const UPCOMING_DAYS = 30;
 const RENEWAL_DAYS = 120;
@@ -64,10 +65,14 @@ function cadenceText(key) {
 }
 
 /** A figure inside a sentence: roman from the bank, italic with the sign when computed; covered by cover mode. */
-/** "No deposit from {name} since {date}." for each pay stream that stopped (ledger: lapsedPay); '' when none did. */
+/**
+ * "No regular deposit from {name} since {date}." for each pay stream that stopped (ledger: lapsedPay); '' when none did. The day
+ * is its last payday's, which the lapse is counted from: a later deposit that is no paycheck (a last lump) is still its
+ * row's "last deposit".
+ */
 function lapsedNote(ctx) {
   const lapsed = Array.isArray(ctx.d.position.lapsedPay) ? ctx.d.position.lapsedPay.filter((item) => item && typeof item === 'object') : [];
-  return lapsed.map((item) => 'No deposit from ' + (item.name || 'a regular payer') + ' since ' + (isYmd(item.since) ? fmtDate(item.since, 'short') : 'a day not on record') + '.').join(' ');
+  return lapsed.map((item) => 'No regular deposit from ' + (item.name || 'a payer') + ' since ' + (isYmd(item.since) ? oneLine(fmtDate(item.since, 'short')) : 'a day not on record') + '.').join(' ');
 }
 
 function inFig(cents, est) {
@@ -533,21 +538,25 @@ function accrues(stream) {
   return !!stream.accrue && !!stream.active && !!CADENCES[stream.cadence];
 }
 
-function streamRow(ctx, m, stream, emptied) {
+function streamRow(ctx, m, stream, emptied, newest, stopped) {
   const kind = STREAM_KINDS[stream.kind] ? STREAM_KINDS[stream.kind].label : 'Other income';
   const regular = !!CADENCES[stream.cadence];
   const account = accountName(ctx, stream.accountId);
   const daily = regular ? Math.round(stream.amount / CADENCES[stream.cadence].days) : 0;
   // a stream that holds no linked deposit gives no pay (ledger isScheduled): none on record, nothing counted
   const held = !emptied.has(stream.id);
-  const counted = ctx.d.position.smoothing && accrues(stream) && held;
-  const last = !held ? ' · no deposit on record' : stream.anchor ? ' · last deposit ' + fmtDate(stream.anchor, 'dowshort') : '';
+  // nor is a stream counted day by day once its paychecks stopped (ledger lapsedPay): the line under the rows says so
+  const daybyday = accrues(stream) && held && !stopped;
+  const counted = ctx.d.position.smoothing && daybyday;
+  // the newest linked deposit's day, a bonus beside the paychecks included (the anchor is the last payday)
+  const lastDay = (newest && newest.get(stream.id)) || stream.anchor;
+  const last = !held ? ' · no deposit on record' : lastDay ? ' · last deposit ' + fmtDate(lastDay, 'dowshort') : '';
   return html`<li data-key="${stream.id}"><button class="row" type="button" data-action="book.open" data-sheet="stream" data-id="${stream.id}">
     <span class="row-label">${stream.name || 'Unnamed stream'}
-      <em class="row-note">${kind} · ${regular ? cadenceText(stream.cadence) : 'irregular'}${last}${account ? ' · ' + account : ''}${stream.active ? '' : ' · not seen lately'}</em>
+      <em class="row-note">${kind} · ${regular ? cadenceText(stream.cadence) : 'irregular'}${last}${account ? ' · ' + account : ''}${stream.active ? '' : ' · ' + stoppedWords(stream, lastDay, ctx.today)}</em>
       <em class="row-note bk-counted">${counted
         ? sayHtml('book.stream.counted', ctx.words, { amount: inFig(daily, true) })
-        : accrues(stream) && held
+        : daybyday
           ? sayHtml('book.stream.set', ctx.words)
           : sayHtml('book.stream.arrives', ctx.words)}</em>
     </span>
@@ -572,7 +581,7 @@ function countingPassage(ctx, m) {
     return html`<p class="title title-s title-i">${sayHtml('book.count.earned', w)}</p>
       <div class="prose bk-prose">
         <p>${position.receivables.length === 1 ? html`${main.name} is` : html`${plural(position.receivables.length, 'stream')} are`}${sayHtml('book.count.daily', w, { amount: inFig(Math.round(payDaily), true) })}
-          so the figure rises a little daily and does not jump on payday. ${sayHtml('book.count.since', w, { amount: inFig(Math.round(position.receivable), true), since: position.receivables.length === 1 ? fmtDate(main.since, 'dowshort') : html`each one’s last deposit, the earliest on ${fmtDate(earliest, 'dowshort')},` })}
+          so the figure rises a little daily and does not jump on payday. ${sayHtml(position.receivables.length === 1 ? 'book.count.since' : 'book.count.sinceEach', w, { amount: inFig(Math.round(position.receivable), true), since: fmtDate(earliest, 'dowshort') })}
           the live figure carries it in italics until the deposit lands.</p>
         <p>${sayHtml('book.count.bills', w)} ${inFig(Math.round(billDaily), true)} a day comes off, so rent day is not a fall.
           ${others ? html`The other ${plural(others, 'stream')} ${others === 1 ? 'is' : 'are'} counted on the day ${others === 1 ? 'it arrives' : 'they arrive'}.` : ''}
@@ -604,15 +613,21 @@ function incomeBands(ctx, m) {
   const streams = ctx.state.streams.slice().sort((a, b) => Number(accrues(b)) - Number(accrues(a)) || Number(b.active) - Number(a.active) || b.amount - a.amount);
   const lapsed = (Array.isArray(ctx.d.position.lapsedPay) ? ctx.d.position.lapsedPay : []).filter((item) => item && typeof item === 'object');
   const emptied = emptiedStreams(ctx.state);
+  // each stream's newest linked deposit up to today (the stream sheet's lastDepositOf, in one pass)
+  const newest = new Map();
+  for (const tx of ctx.state.txs) {
+    if (tx.streamId == null || tx.matchId || tx.flow !== 'in' || typeof tx.day !== 'string' || tx.day > ctx.today) continue;
+    if (!newest.has(tx.streamId) || tx.day > newest.get(tx.streamId)) newest.set(tx.streamId, tx.day);
+  }
   return html`<section class="band">
       <div class="sec-head">
         <h2 class="lab"><b>Income</b><i class="sep"></i>${streams.length ? plural(streams.length, 'stream') : 'streams'}</h2>
-        <span class="lab">typical deposit</span>
+        <span class="lab">typical amount</span>
       </div>
       ${streams.length
-        ? html`<ul class="rows bk-streams">${streams.map((stream) => streamRow(ctx, m, stream, emptied))}</ul>
-          ${lapsed.map((item) => html`<p class="cap bk-foot" data-key="${'lapsed-' + item.id}">No deposit from ${item.name || 'a regular payer'} since ${isYmd(item.since) ? fmtDate(item.since, 'short') : 'a day not on record'}; ${(streams.find((s) => s && s.id === item.id) || {}).accrue === false ? 'it no longer sets the payday' : say('book.lapsed.earned', ctx.words)}.</p>`)}
-          <p class="cap bk-foot">A stream is a payer seen at least twice. Each deposit shown is the typical amount, in italics: not a figure the bank has reported for the next one.</p>`
+        ? html`<ul class="rows bk-streams">${streams.map((stream) => streamRow(ctx, m, stream, emptied, newest, lapsed.some((item) => item.id === stream.id)))}</ul>
+          ${lapsed.map((item) => html`<p class="cap bk-foot" data-key="${'lapsed-' + item.id}">No regular deposit from ${item.name || 'a payer'} since ${isYmd(item.since) ? oneLine(fmtDate(item.since, 'short')) : 'a day not on record'}; ${(streams.find((s) => s && s.id === item.id) || {}).accrue === false ? 'it no longer sets the payday' : say('book.lapsed.earned', ctx.words)}.</p>`)}
+          <p class="cap bk-foot">A stream is a payer seen at least twice. Each amount shown is the typical one, in italics: not a figure the bank has reported for the next deposit.</p>`
         : html`<p class="cap bk-quiet">No pay has been found in ${historyPhrase(ctx)}. A payer is listed after its second deposit, and a paycheck is recognized after its third.</p>`}
     </section>
     <section class="band bk-counting">

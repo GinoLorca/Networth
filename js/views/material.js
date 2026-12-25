@@ -14,7 +14,7 @@
  * under Liabilities. This view has no actions of its own: rows and buttons use app.sheet.
  */
 
-import { html, cx } from '../ui/dom.js';
+import { html, cx, oneLine } from '../ui/dom.js';
 import { fmt, fmtSigned, fmtPct, toneBand } from '../model/money.js';
 import { fmtDate, fmtMonth, fmtTime, gameDay, diffDays, isYmd, monthOf, parts as ymdParts } from '../model/dates.js';
 import { ACCOUNT_TYPES, accountLabel } from '../model/schema.js';
@@ -205,7 +205,8 @@ function head(ctx, m) {
   const covered = ctx.state.settings.cover;
   const age = ageNote(ctx, p.dataAt);
   const pay = payCounting(ctx);
-  // ledger: an accruing stream with no deposit for more than 1.6 periods has lapsed and is no longer counted
+  // ledger: a pay stream with no paycheck for more than 1.6 periods has lapsed and is no longer counted (a later deposit
+  // that is no paycheck does not bring it back)
   const lapsed = (Array.isArray(p.lapsedPay) ? p.lapsedPay : []).filter((item) => item && typeof item === 'object');
   const bankEst = m.estAssets || m.estDebts;
   const liveEst = bankEst || p.smoothing || m.provisional > 0 || m.provisionalIn > 0;
@@ -216,7 +217,7 @@ function head(ctx, m) {
   const smoothNote = p.smoothing
     ? sayHtml('material.smooth.note', ctx.words, { income: inlineMoney(m.receivable, { est: true, signed: true }), sep: tapped ? ',' : ' and', bills: inlineMoney(-m.payable, { est: true, signed: true }), tapped: tapped ? html` and ${tapped}` : '' })
     : lapsed.length
-      // T4: a stream whose deposits stopped is named below; "counted when it arrives" is said only when none has
+      // T4: a stream whose paychecks stopped is named below; "counted when it arrives" is said only when none has
       ? html`Nothing accrues, so ${same}`
       : pay === 'off'
       ? sayHtml('material.arrives', ctx.words, { same })
@@ -246,7 +247,7 @@ function head(ctx, m) {
         <p class="mat-worth-item">
           <span class="lab"><b>${sayHtml('material.smoothed', ctx.words)}</b></span>
           ${figure(m.live, liveEst)}
-          <span class="cap">${smoothNote}${p.smoothing && lapsed.length ? '.' : ''}${lapsed.map((item) => html` No deposit from ${item.name || 'a regular payer'} since ${isYmd(item.since) ? shortDay(ctx, item.since) : 'a day not on record'}.`)}</span>
+          <span class="cap">${smoothNote}${p.smoothing && lapsed.length ? '.' : ''}${lapsed.map((item) => html` No regular deposit from ${item.name || 'a payer'} since ${isYmd(item.since) ? oneLine(shortDay(ctx, item.since)) : 'a day not on record'}.`)}</span>
         </p>
       </div>
     </section>

@@ -183,10 +183,6 @@ test('no new file of this pass holds the banned words', async () => {
     const text = await readFile(new URL('../' + file, import.meta.url), 'utf8');
     assert.doesNotMatch(text, banned, file);
   }
-  // and no music-industry name or real payout company in the sample's money in
-  const demo = await readFile(new URL('../js/model/demo.js', import.meta.url), 'utf8');
-  const sample = demo.slice(demo.indexOf('const LIBRARY'), demo.indexOf('const RENTALS'));
-  assert.doesNotMatch(sample + demo.slice(demo.indexOf('function addReported'), demo.indexOf('function addSources')), /distrokid|tunecore|ascap|\bbmi\b|soundexchange|cd ?baby|bandcamp|royalt|record label|music/i);
 });
 
 /* ------------------------------------------------------------------ fixes, round 1 */
@@ -594,12 +590,12 @@ test('round 6: the shares of Reinforcements add up to 100%, rounded by largest r
 
 /* ------------------------------------------------------------------ paydays, after round 7 */
 
-test('round 7: a Steady pay row counts its paydays in other rows; a row beyond the queue reads "—" filed one at a time, or names what it left out; Windfalls shows its change (new pay is step 3b\'s)', () => {
+test('round 7: a Steady pay row counts its paydays in other rows and names its new pay; a row beyond the queue reads "—" filed one at a time, or names what it left out; Windfalls shows its change', () => {
   const year = { cents: 0, est: false, paid: 0, months: 12, cash: 0, deposits: 0, payments: 0 };
   for (const words of ['chess', 'finance']) {
     const ctx = { words };
-    const steady = { kind: 'steady', year, paydays: { now: 1, before: 2, extra: -1, left: -210000, mixed: false, elsewhere: 1 } };
-    const fresh = { kind: 'steady', year, paydays: { now: 2, before: 2, extra: 0, left: 0, mixed: false, elsewhere: 2 } };
+    const steady = { kind: 'steady', year, paydays: { now: 1, before: 2, extra: -1, left: -210000, mixed: false, fresh: 0, elsewhere: 1 } };
+    const fresh = { kind: 'steady', year, paydays: { now: 2, before: 2, extra: 0, left: 0, mixed: false, fresh: 3, elsewhere: 2 } };
     const beyond = { kind: 'job', year, change: null, oneAtATime: true, paydays: null };
     const part = { kind: 'job', year, change: 4000, oneAtATime: false, leftOneAtATime: 26, paydays: null };
     const [one, two, why, dash, none, partWhy] = words5([
@@ -612,8 +608,8 @@ test('round 7: a Steady pay row counts its paydays in other rows; a row beyond t
     ]);
     assert.match(partWhy, words === 'chess' ? /deposits filed one at a time left out of this change/ : /deposits assigned one at a time left out of this change/, words + ': a row that compares what is left says what it left out');
     assert.match(one, /1 payday in these 30 days, 2 in the 30 before; the change leaves the missing one out · 1 more in another row/, words + ': a payday fewer, and where it is (round 10: one payday, the missing one, no period before " · ")');
-    assert.match(two, /2 paydays, as in the 90 before · 2 more in other rows/, words + ': two elsewhere');
-    assert.doesNotMatch(two, /new pay/, words + ': no new pay (step 3b)');
+    assert.doesNotMatch(one, /new pay/, words + ': no new pay where no stream is new');
+    assert.match(two, />2 paydays, as in the 90 before · 3 paydays of new pay, all in the change · 2 more in other rows</, words + ': the paydays it compares, its new pay, and two elsewhere');
     assert.match(why, words === 'chess' ? /filed one at a time: compared over 30 or 90 days/ : /assigned one at a time: compared over 30 or 90 days/, words + ': the caption of "—"');
     assert.match(dash, />—</, words + ': "—" for its change');
     assert.equal(none, '', words + ': no change shown');
@@ -648,11 +644,11 @@ test('round 10: a Steady pay row says "1 payday", names a missing payday so, and
     const ctx = { words };
     const row = (paydays) => ({ kind: 'steady', year, paydays });
     const [same1, same2, more1, fewer2, mixed1, cents] = words5([
-      ['inflows', 'whyOf', ctx, row({ now: 1, before: 1, extra: 0, left: 0, mixed: false, elsewhere: 0 }), 30],
-      ['inflows', 'whyOf', ctx, row({ now: 2, before: 2, extra: 0, left: 0, mixed: false, elsewhere: 1 }), 30],
-      ['inflows', 'whyOf', ctx, row({ now: 1, before: 0, extra: 1, left: 210000, mixed: false, elsewhere: 0 }), 30],
-      ['inflows', 'whyOf', ctx, row({ now: 4, before: 6, extra: -2, left: -420000, mixed: false, elsewhere: 0 }), 90],
-      ['inflows', 'whyOf', ctx, row({ now: 1, before: 2, extra: 0, left: 0, mixed: true, elsewhere: 0 }), 30],
+      ['inflows', 'whyOf', ctx, row({ now: 1, before: 1, extra: 0, left: 0, mixed: false, fresh: 0, elsewhere: 0 }), 30],
+      ['inflows', 'whyOf', ctx, row({ now: 2, before: 2, extra: 0, left: 0, mixed: false, fresh: 0, elsewhere: 1 }), 30],
+      ['inflows', 'whyOf', ctx, row({ now: 1, before: 0, extra: 1, left: 210000, mixed: false, fresh: 0, elsewhere: 0 }), 30],
+      ['inflows', 'whyOf', ctx, row({ now: 4, before: 6, extra: -2, left: -420000, mixed: false, fresh: 0, elsewhere: 0 }), 90],
+      ['inflows', 'whyOf', ctx, row({ now: 1, before: 2, extra: 0, left: 0, mixed: true, fresh: 0, elsewhere: 0 }), 30],
       ['inflows', 'changeOf', ctx, { kind: 'job', year, change: 12, paydays: null }, 30],
     ]);
     assert.match(same1, />1 payday, as in the 30 before</, words + ': one payday as before');

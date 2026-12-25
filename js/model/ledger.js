@@ -1,7 +1,8 @@
 /**
  * The engine: positions, accruals, daily closes, rounds, edge and the clock.
  * See ARCHITECTURE.md section 4 — it is the specification; this file implements it exactly.
- * Pure. Imports: schema, dates, money, book, loans. Must NOT import detect, cards, assess or forecast.
+ * Pure. Imports: schema, dates, money, book, loans, flowsection (the pay fix, the shared floor) and payrule (the
+ * payday rule). Must NOT import detect, cards, assess or forecast.
  *
  * Performance: every function may be called several times per render with the same state.
  * Build shared indexes once per (state, nowMs) call chain — e.g. a WeakMap keyed by the state
@@ -19,7 +20,8 @@ import {
 import { roundCents } from './money.js';
 import { BILL_LAPSE_PERIODS, byHandStandingOf, byHandUnpaid, earlyDays, lastOccurrence, nextOccurrence, occurrences, runsByHand, upcoming, usualSchedule } from './book.js';
 import { dailyInterest, loanValueOn } from './loans.js';
-import { isNotPay, notPayKeys } from './flowsection.js';
+import { floorOf, isNotPay, notPayKeys } from './flowsection.js';
+import { streamPaydays } from './payrule.js';
 
 const EPOCH = '1970-01-01';
 const HOUR_MS = 3600000;
@@ -107,8 +109,8 @@ const MAX_LOAN_AGE_DAYS = 18263;
  * @property {'fresh'|'aging'|'old'|'none'} freshness   fresh: synced within 36 h; aging: within 72 h; old: older; none: never
  * @property {{ id: string, name: string, amount: number, since: string, daily: number }[]} receivables  one per accruing stream
  * @property {{ id: string, name: string, amount: number, since: string, daily: number }[]} payables     one per accruing Book entry
- * @property {{ id: string, name: string, since: string }[]} lapsedPay   scheduled streams, counted day by day or on arrival (ruling T4), with no deposit for more than 1.6 pay
- *                                  periods: their receivable is released and they no longer supply a payday; `since` is the last deposit's day
+ * @property {{ id: string, name: string, since: string }[]} lapsedPay   scheduled streams, counted day by day or on arrival (ruling T4), with no payday for more than 1.6 pay
+ *                                  periods: their receivable is released and they no longer supply a payday; `since` is the last payday's day
  */
 
 /**
@@ -235,6 +237,13 @@ export function makeLedger(state, nowMs) {
     edge: () => edgeOf(core),
     clock: () => clockOf(core),
     payStreams: () => payStreamsOf(core),
+    /**
+     * The payday rule's reading of every stream with linked bank deposits, as of this ledger's game day (payrule.js):
+     * stream id -> { paydays: the ids of its deposits on or after the shared floor that are a payday, ... }. Every other
+     * deposit it read is money. The pay clock and the pay earned (the index's `payDays`), In and out and the Steady
+     * pay rows read this one reading. Shared: read it, never change it.
+     */
+    paydays: () => core.paydays(),
     /** The id of the pay stream that sets the payday (paydayOf's main: the accruing one that brings in most per day), or null. */
     payMain: () => paydayOf(core).mainId || null,
     nextPayOf: (streamId) => nextPayOf(core, streamId),
@@ -406,6 +415,10 @@ function makeCore(state, nowMs) {
   core.accounts = once(() => readAccounts(doc));
   core.data = once(() => readDataAge(core));
   core.knownFrom = once(() => readKnownFrom(core));
+  // the payday rule, read once a ledger at its game day, from the shared floor (payrule.streamPaydays)
+  core.floor = once(() => floorOf(doc));
+  core.floorN = once(() => cal.num(core.floor()));
+  core.paydays = once(() => streamPaydays(doc, today, core.floor()));
   core.index = once(() => buildIndex(core));
   core.bankNow = once(() => sumOf([...core.accounts().values()], (holder) => (holder.bank && !holder.hidden ? bankNowOf(core, holder) : 0)));
   core.manual = once(() => buildManual(core));
@@ -573,14 +586,16 @@ function accountValueAt(core, accountId, day) {
 /**
  * One pass over the transactions. Per day: the moves that count and what they add up to. Per bank
  * account: the effect of each day, for running balances backward. Per stream and Book entry: the
- * days their deposits and charges landed, which is where accruals reset.
+ * days their paydays and charges landed, which is where accruals reset. A stream's paydays are the
+ * payday rule's (core.paydays, read once a ledger): a deposit it reads as money is income received
+ * on its day and no payday, so it never restarts the pay earned nor moves the clock.
  */
 function buildIndex(core) {
   const index = {
     buckets: new Map(),       // day number -> bucket
     effects: new Map(),       // bank account id -> Map(day number -> signed cents), hidden accounts too
     pendingNow: new Map(),    // bank account id -> signed cents of its counted pending rows
-    payDays: new Map(),       // stream id -> day numbers of its deposits
+    payDays: new Map(),       // stream id -> day numbers of its paydays (isPaydayRow: the payday rule's)
     charges: new Map(),       // Book entry id -> day numbers of its charges
     settled: new Map(),       // Book entry id -> day numbers of every outflow linked to it: its charges, and the
                               // payments or transfers between the owner's accounts that settle it (the clock's test)
@@ -783,12 +798,25 @@ function indexBankRow(core, index, tx, n, holder) {
   if (effect < 0 && holder.group === 'cash' && tx.kind !== 'transfer') bucket.cashOut += amount;
   if (tx.kind === 'income') {
     bucket.income += effect;
-    if (effect > 0 && tx.streamId != null) pushTo(index.payDays, tx.streamId, n);
+    if (effect > 0 && tx.streamId != null && isPaydayRow(core, tx, n)) pushTo(index.payDays, tx.streamId, n);
   } else if (tx.kind === 'spend' || tx.kind === 'refund') {
     tallySpend(core, index, bucket, tx, n, -effect);
   } else if ((tx.kind === 'payment' || tx.kind === 'transfer') && effect < 0 && tx.recurringId != null) {
     tallyBookPayment(index, bucket, tx, n, amount);
   }
+}
+
+/**
+ * Whether a deposit linked to a stream is one of its paydays (payrule.js, read at this ledger's game day). The rule
+ * reads the deposits from the shared floor to the game day: a deposit before the floor (a deeper device's own, for
+ * its own history curve) or after this ledger's game day is in no reading, and is a payday as before the rule, and so
+ * is one of a stream the rule did not read.
+ */
+function isPaydayRow(core, tx, n) {
+  const floorN = core.floorN();
+  if (n > core.todayN || (floorN !== null && n < floorN)) return true;
+  const read = core.paydays().get(tx.streamId);
+  return !read || read.paydays.has(tx.id);
 }
 
 /** A spend (outflow > 0) or a refund (outflow < 0): Book charge or spending, and the daily game. */
@@ -1429,7 +1457,9 @@ function daySecondsOf(core) {
 
 /**
  * Streams whose deposits stopped: past the lapse with no deposit seen (ruling: pay that stops). Every
- * scheduled stream is listed, counted day by day or on arrival (ruling T4); `since` is its last deposit day.
+ * scheduled stream is listed, counted day by day or on arrival (ruling T4); `since` is its last payday (payrule.js).
+ * A payer the owner said is not salary is none of them, as payStreamsOf leaves it out: a client who skips a week is no
+ * pay that stopped (step 3b).
  */
 function lapsedPayOf(core, items, point) {
   const lapsed = [];
@@ -1453,7 +1483,13 @@ function lapsedPayOf(core, items, point) {
     for (const n of deposits) if (n > latest) latest = n;
     lapsed.push({ id: stream.id, name: nameOf(stream), since: core.cal.day(latest) });
   }
-  return lapsed;
+  if (!lapsed.length) return lapsed;
+  if (!core.notPay) core.notPay = notPayKeys(core.doc);
+  const streams = new Map(listOf(core.doc.streams).filter(isObject).map((stream) => [stream.id, stream]));
+  return lapsed.filter((item) => {
+    const stream = streams.get(item.id);
+    return !(isNotPay(core.notPay, stream) && !(Array.isArray(stream.locks) && stream.locks.includes('accrue') && !!stream.accrue));
+  });
 }
 
 /** Now-values of the visible accounts by group; what is owned and what is owed, account by account. */

@@ -31,7 +31,7 @@ import { context, toast } from '../runtime.js';
 import { navigate, setParams } from '../router.js';
 import { fmt, fmtSigned, fmtPct, fmtPlain } from '../model/money.js';
 import { diffDays, fmtDate, nowMs } from '../model/dates.js';
-import { CADENCES, CATEGORIES, categoryLabel, klassLabel } from '../model/schema.js';
+import { CADENCES, CATEGORIES, accountLabel, categoryLabel, klassLabel } from '../model/schema.js';
 import { correctionReach } from '../model/classify.js';
 import { PERIODS, STRAY, UNFILED, bookBills, fileItem, inAndOut, leaks, moveQueue, periodOf, repertoire, whereItWent } from '../model/flows.js';
 import { closeNotice, decideLine, decisionsFor, lineHistory, storedFlows } from '../model/flowsection.js';
@@ -41,7 +41,7 @@ import { money } from './parts.js';
 import { sayHtml } from '../ui/say.js';
 import { phrase, say } from '../model/words.js';
 import { depositQueue, figOne, isWalletRefund, lookOf, moneyInBySource, suggestions } from '../model/inlets.js';
-import { devSection, inList, inSection } from './inflows.js';
+import { devSection, inList, inSection, paydayCount } from './inflows.js';
 
 /** Items of the queue shown before "+ All n" (from 720px; under it, once opened). */
 const QUEUE_FIRST = 3;
@@ -109,6 +109,37 @@ function head(ctx, days, w) {
 
 /* ------------------------------------------------------------- in and out */
 
+/**
+ * The captions of In and out's paydays like with like, stream by stream: one for each pay stream whose count differs,
+ * named when there are several. A payer with pay streams in two accounts is named by account, so the same name never
+ * reads twice; new pay (`fresh`: the stream's first payday falls inside the period) says that the change counts every
+ * one of its paydays. A payday fewer is "the missing one", as in the Steady pay rows of the same page.
+ * @param {object} paydays  inAndOut's `paydays`: { before, streams: [{ name, now, before, extra, fresh?, accountId? }] }:
+ *   `fresh: true` only on a stream new in the period, `accountId` only on the streams of a payer with pay streams in two
+ *   accounts; neither key is there otherwise (a plain record's In and out is the older builds', key for key)
+ * @param {number} days
+ * @param {string} words  the word mode
+ * @param {object[]} accounts  the record's accounts
+ * @returns {string[]}
+ */
+export function paydayCaptions(paydays, days, words, accounts) {
+  if (!paydays || paydays.before == null) return [];
+  const several = paydays.streams.length > 1;
+  const seen = new Map();
+  for (const one of paydays.streams) seen.set(one.name, (seen.get(one.name) || 0) + 1);
+  const byId = new Map((Array.isArray(accounts) ? accounts : []).map((account) => [account.id, account]));
+  const nameOf = (one) => (seen.get(one.name) > 1 && byId.has(one.accountId)
+    ? say('flows.paydays.account', words, { name: one.name, account: accountLabel(byId.get(one.accountId), words) })
+    : one.name);
+  return paydays.streams.filter((one) => one.extra !== 0).map((one) => {
+    const text = one.fresh
+      ? say(one.now === 1 ? 'flows.paydays.new.one' : 'flows.paydays.new.many', words, { now: one.now, days })
+      : say('flows.paydays.' + (one.extra > 0 ? 'more' : 'fewer') + (Math.abs(one.extra) === 1 ? '.one' : '.many'), words,
+        { paydays: paydayCount(one.now, words), before: one.before, days, extra: Math.abs(one.extra) });
+    return several && one.name ? nameOf(one) + ': ' + text : text;
+  });
+}
+
 function inOutSection(ctx, io, days) {
   const out = io.out;
   const inn = io.in;
@@ -119,16 +150,11 @@ function inOutSection(ctx, io, days) {
   if (change) inNotes.push(change);
   if (inn.pencil > 0) inNotes.push(sayHtml('flows.in.pencil', ctx.words, { amount: amt(inn.pencil, { est: true }) }));
   if (inn.cash > 0) inNotes.push(sayHtml('flows.in.cash', ctx.words, { amount: amt(inn.cash) }));
-  // paydays like with like, source by source: a caption for each pay stream whose count differs, named when there are
-  // several; "n paydays in each" only when every stream has as many as in the window before
+  // paydays like with like, source by source (paydayCaptions); "n paydays in each" only when every stream has as many
+  // as in the window before
   const p = io.paydays;
-  const differ = p.before != null ? p.streams.filter((one) => one.extra !== 0) : [];
-  if (p.before != null && p.now > 0 && !differ.length) inNotes.push(say('flows.paydays.same', ctx.words, { n: p.now }));
-  const several = p.streams.length > 1;
-  const paydayNotes = differ.map((one) => {
-    const text = say(Math.abs(one.extra) === 1 ? 'flows.paydays.differ.one' : 'flows.paydays.differ.many', ctx.words, { now: one.now, before: one.before, days, extra: Math.abs(one.extra) });
-    return several && one.name ? one.name + ': ' + text : text;
-  });
+  if (p.before != null && p.now > 0 && !p.streams.some((one) => one.extra !== 0)) inNotes.push(say('flows.paydays.same', ctx.words, { paydays: paydayCount(p.now, ctx.words) }));
+  const paydayNotes = paydayCaptions(p, days, ctx.words, ctx.state.accounts);
   const join = (parts) => parts.map((part, i) => html`${i ? ' · ' : ''}${part}`);
   return html`<section class="band fl-io" aria-labelledby="fl-io-h">
     <div class="sec-head">

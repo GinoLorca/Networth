@@ -661,7 +661,7 @@ test('notes: no sweep before the match, once it is recorded, or under $5', () =>
 
 test('notes: a business purchase whose return check is due', () => {
   const state = quiet();
-  const purchase = spend('acc_chk', '2026-03-03', 48000, 'gear', { purpose: 'studio', payback: { by: '2026-06-01', via: 'lessons', outcome: null } });
+  const purchase = spend('acc_chk', '2026-03-03', 48000, 'gear', { purpose: 'studio', payback: { by: '2026-06-01', via: 'two sessions a month', outcome: null } });
   state.txs.push(purchase);
   const note = noteOf(state, 'payback');
   assert.equal(note.key, 'payback:' + purchase.id);
@@ -1032,7 +1032,7 @@ function busy() {
     book('rec_new', '2026-05-05', 1599), book('rec_new', '2026-06-05', 1599),
     book('rec_price', '2026-04-03', 999), book('rec_price', '2026-05-03', 999), book('rec_price', '2026-06-03', 1299),
     spend('acc_card', '2026-05-28', 5812, 'fees_interest'),
-    spend('acc_chk', '2026-03-03', 48000, 'gear', { purpose: 'studio', payback: { by: '2026-06-01', via: 'lessons', outcome: null } }),
+    spend('acc_chk', '2026-03-03', 48000, 'gear', { purpose: 'studio', payback: { by: '2026-06-01', via: 'two sessions a month', outcome: null } }),
     spend('acc_chk', '2026-06-08', 450, 'cafe', { at: at(2026, 6, 8, 8) }),
     spend('acc_chk', '2026-06-08', 650, 'cafe', { at: at(2026, 6, 8, 13), review: true }),
   );
@@ -1356,7 +1356,7 @@ test('notes: a Book charge past its day with no charge posted', () => {
   assert.equal(noteOf(state, 'overdue'), null);
 });
 
-test('notes: pay that stopped is named with the day of its last deposit, and is not called missing', () => {
+test('notes: pay that stopped is named with the day of its last paycheck, and is not called missing', () => {
   const state = board();
   state.settings.smoothing = true;
   state.streams[0].accrue = true;
@@ -1366,7 +1366,7 @@ test('notes: pay that stopped is named with the day of its last deposit, and is 
   const note = noteOf(state, 'pay-lapsed');
   assert.equal(note.key, 'pay-lapsed:str_pay');
   assert.equal(note.priority, 85);
-  assert.equal(note.text, 'No deposit from Northwind Payroll since Mar 25. 77 days on, its pay is no longer counted.');
+  assert.equal(note.text, 'No regular deposit from Northwind Payroll since Mar 25. 77 days on, its pay is no longer counted.');
   assertVoice(note.text);
   assert.equal(noteOf(state, 'no-pay'), null);
 });
@@ -1379,7 +1379,7 @@ test('T4: a stream counted on arrival whose deposits stopped is named, and Mater
   for (const tx of state.txs.slice(-2)) tx.streamId = 'str_pay';
   const note = noteOf(state, 'pay-lapsed');
   assert.equal(note.key, 'pay-lapsed:str_pay');
-  assert.equal(note.text, 'No deposit from Northwind Payroll since Mar 25. 77 days on, its payday is no longer expected.');
+  assert.equal(note.text, 'No regular deposit from Northwind Payroll since Mar 25. 77 days on, its payday is no longer expected.');
   assertVoice(note.text);
   assert.equal(noteOf(state, 'no-pay'), null);
   assert.ok(!assess(state, NOW).material.sentence.includes('counted when it arrives'), assess(state, NOW).material.sentence);

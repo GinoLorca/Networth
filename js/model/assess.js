@@ -160,7 +160,7 @@ export function assess(state, nowMs, opts) {
  *  - bank data is old (position freshness 'aging' / 'old') — never suppressed
  *  - a shortfall before payday: "$212.40 on the clock, ≈$640.00 due before Fri Jun 12." (what has not posted carries ≈, ruling T2)
  *  - a Book charge past its day that has not posted (clock.due[].overdue)
- *  - pay that stopped: "No deposit from {name} since {date}." (position.lapsedPay; streams counted on arrival too, ruling T4)
+ *  - pay that stopped: "No regular deposit from {name} since {date}." (position.lapsedPay; streams counted on arrival too, ruling T4)
  *  - a sweep is open: "Last week you kept $47 against habit. Move it to the card."
  *  - a business purchase's return check is due
  *  - new in the Book / a price change / an entry that seems to have ended
@@ -607,13 +607,16 @@ function overdueNote(view) {
   ], cta);
 }
 
-/** Pay that stopped: a scheduled stream (counted day by day or on arrival, ruling T4) with no deposit for more than 1.6 pay periods is no longer counted. */
+/**
+ * Pay that stopped: a scheduled stream (counted day by day or on arrival, ruling T4) with no paycheck for more than 1.6 pay
+ * periods is no longer counted. The day is its last payday's: a later deposit that is no paycheck does not move it.
+ */
 function lapsedPayNotes(view) {
   const lapsed = listOf(view.ledger.position().lapsedPay).filter((item) => isObject(item) && isYmd(item.since));
   // A stream counted on arrival has no pay counted day by day: what stops for it is the payday (ruling T4).
   const onArrival = new Set(listOf(view.doc.streams).filter((stream) => isObject(stream) && !stream.accrue).map((stream) => stream.id));
   return lapsed.map((item) => note('pay-lapsed:' + item.id, 85, [
-    'No deposit from ' + item.name + ' since ' + fmtDate(item.since, 'short') + '.',
+    'No regular deposit from ' + item.name + ' since ' + fmtDate(item.since, 'short') + '.',
     countOf(Math.max(0, diffDays(item.since, view.today)), 'day') + ' on, '
       + (onArrival.has(item.id) ? 'its payday is no longer expected.' : 'its pay is no longer counted.'),
   ], go(phrase('assess.cta.book', view.words), '#/book')));

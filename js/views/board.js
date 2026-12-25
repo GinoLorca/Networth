@@ -23,7 +23,7 @@
  * sheet or another screen through the app-level actions (app.sheet, app.move) or a plain link.
  */
 
-import { html, cx, attrs } from '../ui/dom.js';
+import { html, cx, attrs, oneLine } from '../ui/dom.js';
 import { store } from '../store.js';
 import { openSheet } from '../router.js';
 import { context, toast } from '../runtime.js';
@@ -252,7 +252,8 @@ function heroCaption(ctx, v) {
           : html` No regular pay is detected ${on}, so pay and bills count on the day they post.`;
     return html`<p class="cap board-compo">As the bank reported it ${reported}${byHand}.${plain}</p>${lapsedLines(v, ctx.words)}`;
   }
-  const main = pos.receivables.slice().sort((a, b) => b.daily - a.daily)[0];
+  // the pay earned is each pay stream's since its own last paycheck: the day is the earliest of them, as the Book says it
+  const earliest = pos.receivables.reduce((day, item) => (day === null || item.since < day ? item.since : day), null);
   const held = pos.smoothing && pos.rate === 0 && pos.freshness !== 'fresh';
   // Cash in hand is part of the sum but not at the bank: listed apart whenever it is shown, as the clock says (3.7)
   const hand = inHand(ctx);
@@ -266,7 +267,7 @@ function heroCaption(ctx, v) {
   const liveC = Number.isFinite(pos.live) ? Math.floor(pos.live) : null;
   const payC = liveC != null ? bankC + recvC - provC + provInC - liveC : Math.round(pos.payable);
   if (pos.smoothing) {
-    bits.push(html`<span class="nowrap">${sayHtml('board.payEarned', ctx.words, { since: main ? ' since ' + fmtDate(main.since, 'short') : '', amount: money(recvC, { est: true, signed: true }) })}</span>`);
+    bits.push(html`<span class="nowrap">${sayHtml('board.payEarned', ctx.words, { since: earliest ? ' since ' + fmtDate(earliest, 'short') : '', amount: money(recvC, { est: true, signed: true }) })}</span>`);
     bits.push(html`<span class="nowrap">${sayHtml('board.billsUsed', ctx.words, { amount: money(-payC, { est: true, signed: true }) })}</span>`);
   }
   if (provC > 0) {
@@ -297,15 +298,19 @@ function inHand(ctx) {
   return Math.round(ctx.d.valueOf(account) || 0);
 }
 
-/** A pay stream whose deposits stopped (ledger: lapsedPay): one line each, under the composition. */
 /** Whether a stream is counted day by day (accrue): only then does a stop end "pay counted as earned". */
 function countedDayByDay(v, id) {
   const stream = (v.streams || []).find((s) => s && s.id === id);
   return !stream || stream.accrue !== false;
 }
 
+/**
+ * A pay stream whose paychecks stopped (ledger: lapsedPay): one line each, under the composition, with the day of its last
+ * paycheck, which the lapse is counted from (a later deposit that is no paycheck does not move it). "No regular deposit",
+ * as the Book's row and the stream's sheet say it: true beside a later lump, and of a client as of a payroll.
+ */
 function lapsedLines(v, words) {
-  return v.lapsed.map((item) => html`<p class="cap board-lapsed" data-key="${'lapsed-' + item.id}">No deposit from ${item.name || 'a regular payer'} since ${isYmd(item.since) ? fmtDate(item.since, 'short') : 'a day not on record'}; ${countedDayByDay(v, item.id) ? say('board.lapsed.earned', words) : 'its payday is no longer expected'}.</p>`);
+  return v.lapsed.map((item) => html`<p class="cap board-lapsed" data-key="${'lapsed-' + item.id}">No regular deposit from ${item.name || 'a payer'} since ${isYmd(item.since) ? oneLine(fmtDate(item.since, 'short')) : 'a day not on record'}; ${countedDayByDay(v, item.id) ? say('board.lapsed.earned', words) : 'its payday is no longer expected'}.</p>`);
 }
 
 /** What yesterday's change was made of: earned · bills · spent. */

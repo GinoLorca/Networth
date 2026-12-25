@@ -159,9 +159,12 @@
 .bk-prose .btn-link { margin-top: 2px; }
 
 /* ------------------------------------------------- the entry and stream sheets */
-.bks-facts .row { min-height: 0; padding: 7px 0 6px; }
-.bks-facts .row-label { font-size: .90625rem; color: var(--ink-2); }
+/* a long value (an account's name, "no regular deposit since …") wraps beside its label: the label keeps its words whole,
+   its two on one line, and never breaks letter by letter; a value's own word breaks only when it is wider than its line */
+.bks-facts .row { grid-template-columns: minmax(min-content, 1fr) auto; min-height: 0; padding: 7px 0 6px; }
+.bks-facts .row-label { min-width: 6.4em; overflow-wrap: normal; font-size: .90625rem; color: var(--ink-2); }
 .bks-facts .row-value { font-size: .96875rem; white-space: normal; }
+.bks-facts .row-value:not(.fig) { overflow-wrap: anywhere; }
 .bks-facts .row-value.fig { font-size: 1.0625rem; }
 .bks-switch { border-top: var(--rule-hair); border-bottom: var(--rule-hair); }
 .bks-switch .switch-text { display: block; padding: 8px 0; font-size: .96875rem; line-height: 1.3; }

@@ -2,7 +2,8 @@
  * Everything Networth works out for itself from the bank feed: the Book (recurring bills),
  * income streams, the habit baseline, sweeps.
  * See ARCHITECTURE.md sections 3.2 (step 5), 4.7, 4.8 and 6.
- * Pure (mutates only the state it is given). Imports: schema, dates, money, classify, book, ledger.
+ * Pure (mutates only the state it is given). Imports: schema, dates, money, classify, book, ledger, payrule (the cadence fit
+ * and the payday rule, which pay streams are read by).
  */
 
 import { ACCOUNT_TYPES, CADENCES, CATEGORIES, PURPOSES, klassOf, makeRecurring, makeStream } from './schema.js';
@@ -14,7 +15,8 @@ import { runsByHand } from './book.js';
 import { claimByHand, payeeKey, unpaidByPayee } from './byhand.js';
 import { incomeClaimedRows, rebuildIncome } from './income.js';
 import { applyCorrections } from './corrections.js';
-import { applyFlows, isNotPay, notPayKeys } from './flowsection.js';
+import { applyFlows, floorOf, isNotPay, notPayKeys } from './flowsection.js';
+import { FIT_OCCURRENCES, FIT_SHARE, MAX_TEXT, PAYROLL_WORDS, fitCadence, readStream } from './payrule.js';
 
 /*
  * How the specification is read where it leaves a choice (each is implemented where it is named):
@@ -39,17 +41,6 @@ import { applyFlows, isNotPay, notPayKeys } from './flowsection.js';
 
 /* --------------------------------------------------------------- constants */
 
-/** The interval windows of ARCHITECTURE 6 in days, shortest cadence first. */
-const CADENCE_WINDOWS = [
-  ['weekly', 6, 8],
-  ['biweekly', 12, 16],
-  ['semimonthly', 13, 17],
-  ['monthly', 27, 33],
-  ['quarterly', 85, 97],
-  ['semiannual', 175, 190],
-  ['annual', 350, 380],
-];
-
 const BILL_MIN_OCCURRENCES = { weekly: 4, biweekly: 4, semimonthly: 4, monthly: 3, quarterly: 2, semiannual: 2, annual: 2 };
 /** Two monthly charges are enough when their amounts are equal to the cent. */
 const EQUAL_MONTHLY_OCCURRENCES = 2;
@@ -62,16 +53,6 @@ const STEADY_ONLY_CADENCES = new Set(['weekly', 'biweekly', 'semimonthly']);
 const MONTHLY_OR_SHORTER = new Set(['weekly', 'biweekly', 'semimonthly', 'monthly']);
 const PAY_MIN_OCCURRENCES = 3;
 const STREAM_MIN_DEPOSITS = 2;
-
-/** A pattern is read from the newest occurrences only (a year of monthly charges), so an old habit ages out. */
-const FIT_OCCURRENCES = 13;
-/**
- * The share that makes a pattern: of intervals inside a cadence's window, of a variable bill's amounts
- * near the one before, of deposits near the usual amount.
- */
-const FIT_SHARE = 0.75;
-/** An interval longer than this many usual intervals is a break in the pattern, not part of its rhythm. */
-const BREAK_FACTOR = 1.5;
 
 const STEADY_SHARE = 0.10;
 const STEADY_FLOOR = 200;
@@ -95,9 +76,6 @@ const MIN_ACCRUING_PAY = 10000;
 const ESSENTIAL_CATEGORIES = new Set(['housing', 'utilities', 'insurance', 'phone_internet', 'debt_service']);
 const LOAN_CATEGORY = 'debt_service';
 const PAYCHECK_RULE = 'builtin:paycheck';
-const PAYROLL_WORDS = /payroll|payrll|direct dep|\bdir dep\b|dirdep|salary|net pay|paycheck/i;
-/** Longest stretch of bank text searched for pay wording. */
-const MAX_TEXT = 300;
 /** Words too common in loan names to tell one loan from another. */
 const VAGUE_WORDS = new Set(['loan', 'loans', 'payment', 'pymt', 'pmt', 'bank', 'the', 'and', 'inc', 'llc', 'account', 'financial', 'finance']);
 const MIN_WORD = 3;
@@ -191,6 +169,9 @@ export function detectRecurring(state, nowMs) {
  * regular credit under $100 accrues only when it is worded as pay (interest is regular too), a payer
  * worded as pay is a 'salary' even before it is regular, and another payer whose deposits are tagged
  * coaching or studio is a stream of the coaching kind or the 'creative' kind rather than 'other'.
+ * The cadence, the steadiness, the amount and the anchor are read from the payer's paydays (payrule.js: one payday a
+ * pay period, read from its deposits on or after the shared floor, as of this refresh's game day), so a bonus or a
+ * correction worded as the payroll never ends its stream, and the anchor is its last payday.
  * @param {object} state  (mutated)
  * @param {number} nowMs
  * @returns {{ added: string[], updated: string[] }}
@@ -204,6 +185,8 @@ export function detectStreams(state, nowMs) {
   const taken = new Set();
   const claims = new Map();
   const notPay = notPayKeys(state);
+  // the payday rule reads every payer from the shared floor to this refresh's game day (payrule.js): read once
+  const reading = { floor: floorOf(state), today: ctx.today };
 
   for (const rows of groupRows(ctx.rows.filter((tx) => isDeposit(ctx, tx)))) {
     const stream = payerOf(known, taken, rows[0]);
@@ -211,7 +194,7 @@ export function detectStreams(state, nowMs) {
     if (stream ? isDismissed(stream) : rows.length < STREAM_MIN_DEPOSITS) continue;
     // a stream the owner said is not salary never accrues (G.7.2, PAYDAYS (b): by payee key and account); a setting
     // made by hand still wins
-    const pay = payProfile(rows, ctx.reported, isNotPay(notPay, rows[0]));
+    const pay = payProfile(rows, ctx.reported, isNotPay(notPay, rows[0]), paydaysRead(rows, reading));
     if (stream) {
       if (refreshStream(ctx, stream, pay)) report.updated.push(stream.id);
       claim(claims, rows, stream.id);
@@ -463,36 +446,6 @@ function median(values) {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-}
-
-/** The usual interval: the mean of those that are not breaks in the pattern. */
-function usualInterval(intervals) {
-  const limit = BREAK_FACTOR * median(intervals);
-  const usual = intervals.filter((gap) => gap <= limit);
-  return usual.reduce((total, gap) => total + gap, 0) / usual.length;
-}
-
-/**
- * The cadence the newest occurrences fit, with the share of their intervals inside its window.
- * @param {string[]} days  ascending
- * @param {(cadence: string) => number|null} minimumFor  occurrences a cadence needs; null rules it out
- * @returns {{ cadence: string, regularity: number, minimum: number }|null}
- */
-function fitCadence(days, minimumFor) {
-  const recent = days.slice(-FIT_OCCURRENCES);
-  const intervals = recent.slice(1).map((day, i) => diffDays(recent[i], day));
-  if (!intervals.length) return null;
-  const usual = usualInterval(intervals);
-  let best = null;
-  for (const [cadence, shortest, longest] of CADENCE_WINDOWS) {
-    const minimum = minimumFor(cadence);
-    if (minimum === null || days.length < minimum) continue;
-    const regularity = intervals.filter((gap) => gap >= shortest && gap <= longest).length / intervals.length;
-    if (regularity < FIT_SHARE) continue;
-    const distance = Math.abs(usual - CADENCES[cadence].days);
-    if (!best || distance < best.distance) best = { cadence, regularity, minimum, distance };
-  }
-  return best && { cadence: best.cadence, regularity: best.regularity, minimum: best.minimum };
 }
 
 function isNear(amount, reference, share) {
@@ -862,33 +815,89 @@ function kindFor(purpose) {
   return purpose === 'studio' ? 'creative' : 'other';
 }
 
+/** detectStreams' readings of the payday rule, kept: payer and account -> { key, read } (paydaysRead). */
+const READS = new Map();
+/** The payers whose readings are kept: past it the memo starts again. */
+const READS_MAX = 512;
+
+/**
+ * The payday rule's reading of one payer's deposits on one account (payrule.readStream), kept: a reading is a pure
+ * function of the floor, the game day and each deposit's id, day and amount from the floor on, so it is made again
+ * only when one of them changes. Detection runs after every merge, every filing and on every Undo copy of a sharing
+ * round, on deposits that change a few times a month: those runs read the rule once.
+ * @param {object[]} rows  the payer's deposits on one account, oldest first
+ * @param {{ floor: string|null, today: string }} reading
+ * @returns {object}  shared: read it, never change it
+ */
+function paydaysRead(rows, reading) {
+  const { floor, today } = reading;
+  let key = floor + '|' + today;
+  for (const row of rows) if (floor === null || row.day >= floor) key += '|' + row.id + ' ' + row.day + ' ' + row.amount;
+  const slot = rows[0].accountId + '|' + rows[0].mkey;
+  let kept = READS.get(slot);
+  if (!kept || kept.key !== key) {
+    if (READS.size >= READS_MAX && !kept) READS.clear();
+    kept = { key, read: readStream(rows, reading) };
+    READS.set(slot, kept);
+  }
+  return kept.read;
+}
+
 /**
  * What a payer's deposits amount to as a stream. Regular cadence and stable amounts are what make it
  * accrue; pay wording (or a deposit of $100 or more) is what tells regular pay from regular interest.
+ * The cadence, the steadiness, the amount and the anchor are those of its paydays (`read`, payrule.readStream on these
+ * rows from the shared floor): the cadence its paydays' days fit, the amounts of its payday deposits, and its last
+ * payday as the anchor, which the lapse is measured from. A deposit the rule reads as money (a bonus, a correction, a
+ * lump after the pay stopped) stays the payer's and stays linked, and moves none of them. A payday paid in parts (two
+ * payday deposits on one day, which the rule reads only for a payer that pays in parts) is one payday at its whole
+ * amount. A payer with no deposit on or after the floor is read from all its rows, as before the rule (a deeper
+ * device's own history).
+ * @param {object[]} rows  the payer's deposits on one account, oldest first
+ * @param {Set<string>|null} reported  the bank rows a reported payment claims
+ * @param {boolean} notPay  the owner said this payer is not salary
+ * @param {{ paydays: Set<string>, fit: object|null, lastPayday: string|null }} read
  */
-function payProfile(rows, reported, notPay) {
-  const recent = rows.slice(-FIT_OCCURRENCES);
-  const amounts = recent.map((row) => row.amount);
+function payProfile(rows, reported, notPay, read) {
+  const ruled = !!read && read.paydays.size > 0;
+  const deposits = ruled ? rows.filter((row) => read.paydays.has(row.id)) : rows;
+  // where the paydays fit a cadence, the payday deposits of one day are one payday (its parts); else each deposit is
+  // read on its own, as before the rule
+  const paid = ruled && read.fit ? wholePaydays(deposits) : deposits;
+  const amounts = paid.slice(-FIT_OCCURRENCES).map((row) => row.amount);
   const usual = median(amounts);
   const steady = amounts.filter((amount) => Math.abs(amount - usual) <= PAY_SHARE * usual).length / amounts.length >= FIT_SHARE;
-  const fit = fitCadence(rows.map((row) => row.day), (cadence) => (MONTHLY_OR_SHORTER.has(cadence) ? PAY_MIN_OCCURRENCES : null));
+  const fit = ruled ? read.fit : fitCadence(rows.map((row) => row.day), (cadence) => (MONTHLY_OR_SHORTER.has(cadence) ? PAY_MIN_OCCURRENCES : null));
   const regular = !!fit && steady;
   const latest = rows[rows.length - 1];
-  const payroll = recent.some(isPayroll);
-  const amount = regular ? typicalAmount(rows) : roundCents(usual);
+  const payroll = rows.slice(-FIT_OCCURRENCES).some(isPayroll);
+  const amount = regular ? typicalAmount(paid) : roundCents(usual);
   // a deposit that confirms a payment another app reported is counted when it is marked, so its stream
-  // is counted on arrival and never day by day (unless the owner locked `accrue` on)
-  const confirmed = !!reported && rows.some((row) => reported.has(row.id));
+  // is counted on arrival and never day by day (unless the owner locked `accrue` on). Only a payday says so: a deposit
+  // the rule reads as money (an expense refund through a payroll) can pair with a payment waiting in that app by its
+  // cents alone, and moves none of the stream's facts
+  const confirmed = !!reported && deposits.some((row) => reported.has(row.id));
   const accrue = regular && (payroll || amount >= MIN_ACCRUING_PAY) && !confirmed && !notPay;
   return {
     name: nameOf(latest),
     kind: accrue || payroll ? 'salary' : kindFor(latest.purpose),
     cadence: fit ? fit.cadence : null,
-    anchor: latest.day,
+    anchor: paid[paid.length - 1].day,
     amount,
     accrue,
     confidence: confidenceOf(rows.length, PAY_MIN_OCCURRENCES, fit ? fit.regularity : 0, steady),
   };
+}
+
+/** The paydays of some payday deposits, oldest first: the deposits of one day are one payday, which brings what they bring together. */
+function wholePaydays(deposits) {
+  const paydays = [];
+  for (const row of deposits) {
+    const last = paydays[paydays.length - 1];
+    if (last && last.day === row.day) last.amount += row.amount;
+    else paydays.push({ day: row.day, amount: row.amount });
+  }
+  return paydays;
 }
 
 /**

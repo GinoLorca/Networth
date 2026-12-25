@@ -2802,6 +2802,8 @@ test('3b: a line by hand repriced far from the bank\'s charge takes over the lin
   const { a, b } = pair;
   const repo = memory();
   const bank = merchantOf({ description: 'CEDAR BARRE 800-555' }).mkey;
+  // each device's bank reaches back past the add: its rows show that the series began after it
+  for (const d of [a, b]) charges(d.state, 'CORNER MARKET 0042', 1234, ['2026-10-02']);
   pair.tick();
   a.update((s) => {
     const line = makeRecurring({ name: 'Cedar barre', mkey: merchantOf({ description: 'Cedar barre' }).mkey, amount: 4500, cadence: 'monthly', anchor: '2026-11-20', category: 'health', source: 'manual', since: '2026-11-16', locks: ['name', 'category', 'purpose'] });
@@ -2893,7 +2895,9 @@ test('3b: a line by hand the owner set on another account than the bank\'s charg
     const { a } = pair;
     const repo = memory();
     a.state.accounts.push(makeAccount({ id: 'acc_card2', source: 'bank', type: 'credit_card', ext: { id: 'ext-card-2' }, name: 'Card 2', balance: -1000, basis: 'bank' }));
-    // the bank charges $45 a month on the first card; its first charge is there when the line is added
+    // the bank charges $45 a month on the first card; its first charge is there when the line is added, and so are the
+    // card's rows from over a month before that charge: they show that the series began with it
+    charges(a.state, 'CORNER MARKET 0042', 1234, ['2026-10-02']);
     pair.charge(a, first, 4500);
     refresh(a.state, pair.now());
     // added on Nov 16, the merchant picked (its entry carries the payee key at once), on the second card, at $80 a month:
@@ -2940,5 +2944,52 @@ test('3b: a line by hand the owner set on another account than the bank\'s charg
       assert.deepEqual(view(a.state), after, first + ', on their account, refresh ' + k + ': the same lines, holding the same charges');
     }
     await assertQuiet([a], repo, first + ', on their account');
+  }
+});
+
+test('3b: a device that joins with a short bank history keeps the payee\'s older plan apart from the plan added by hand, as the others do, when its bank comes before its sharing key; in the other order detection gives the older plan to the line by hand, as it did before this step', async () => {
+  const raw = 'FOXGLOVE MEDIA 800-555';
+  const bank = merchantOf({ description: raw }).mkey;
+  for (const order of ['the bank, then the key', 'the key, then the bank']) {
+    const pair = blankPair(raw);
+    const { a, b } = pair;
+    const repo = memory();
+    // the payee's $10.99 plan, charged on the 10th since June, on the devices that share already
+    for (const d of [a, b]) {
+      charges(d.state, 'CORNER MARKET 0042', 1234, ['2026-05-02']);
+      for (const month of ['06', '07', '08', '09', '10', '11']) pair.charge(d, '2026-' + month + '-10', 1099);
+      refresh(d.state, pair.now());
+    }
+    await a.round(repo); pair.tick(); await b.round(repo);
+    // on Nov 16 the owner adds the payee's $2.99 plan by hand, the merchant picked: the bank never charges it
+    pair.tick();
+    a.update((s) => {
+      const line = makeRecurring({ name: 'Foxglove Lite', mkey: bank, amount: 299, cadence: 'monthly', anchor: '2026-12-01', category: 'subscriptions', source: 'manual', since: '2026-11-16', locks: ['name', 'category', 'purpose'] });
+      s.recurring.push(line);
+      noteAdded(s, line, pair.now(), { picked: true });
+      refresh(s, pair.now());
+    }, { undo: 'added' });
+    for (let k = 0; k < 2; k++) { pair.tick(); await a.round(repo); pair.tick(); await b.round(repo); }
+    // on Feb 20 a third device joins: its bank gives the rows from Nov 24 on, so each of the older plan's charges it holds
+    // comes after the add
+    const later = ['2026-12-10', '2027-01-10', '2027-02-10'];
+    pair.set(at(2027, 2, 20));
+    for (const d of [a, b]) { for (const day of later) pair.charge(d, day, 1099); refresh(d.state, pair.now()); }
+    for (let k = 0; k < 2; k++) { pair.tick(); await a.round(repo); pair.tick(); await b.round(repo); }
+    const c = deviceOf(blankPair(raw).a.state, pair.now);
+    const bankRows = () => { charges(c.state, 'CORNER MARKET 0042', 1234, ['2026-11-24']); for (const day of later) pair.charge(c, day, 1099); refresh(c.state, pair.now()); };
+    if (order === 'the bank, then the key') bankRows();
+    pair.tick(); await c.round(repo);
+    if (order === 'the key, then the bank') { pair.tick(); bankRows(); }
+    for (let k = 0; k < 3; k++) for (const d of [a, b, c]) { pair.tick(); await d.round(repo); }
+    const lines = (d) => d.state.recurring.filter((rec) => rec.byHand !== true && (rec.source === 'manual' || rec.mkey === bank))
+      .map((rec) => [rec.source, rec.name, rec.amount, rec.cadence, rec.active, d.state.txs.filter((tx) => tx.recurringId === rec.id).length]).sort();
+    const two = (held) => [['detected', 'Foxglove Media', 1099, 'monthly', true, held], ['manual', 'Foxglove Lite', 299, 'monthly', true, 0]];
+    assert.deepEqual(lines(a), two(9), order + ', A: both plans');
+    assert.deepEqual(lines(b), two(9), order + ', B: both plans');
+    // with the key first the line by hand is on the payee before the bank's first row, and detection gives a series to the
+    // nearest line that serves it, whatever the gap (detect.js pairUp): a known limit, older than this step
+    assert.deepEqual(lines(c), order === 'the bank, then the key' ? two(3) : [['manual', 'Foxglove Lite', 1099, 'monthly', true, 3]], order + ', the device that joined');
+    await assertQuiet([a, b, c], repo, order);
   }
 });

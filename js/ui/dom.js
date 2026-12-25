@@ -88,6 +88,11 @@ export function when(cond, a, b = '') {
   return cond ? (typeof a === 'function' ? a() : a) : (typeof b === 'function' ? b() : b);
 }
 
+/** Text kept on one line, its spaces no-break ones: a number and its unit ("in 9 days"), a date ("Sat, Jan 2"). */
+export function oneLine(text) {
+  return String(text).replace(/ /g, '\u00a0');
+}
+
 /* ------------------------------------------------------------------ morph */
 
 function keyOf(node) {

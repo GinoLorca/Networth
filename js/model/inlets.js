@@ -39,7 +39,7 @@ import {
 } from './flowsection.js';
 import { refresh } from './detect.js';
 import { ACCOUNT_TYPES } from './schema.js';
-import { inAndOut, windowsOf } from './flows.js';
+import { inAndOut, isNewPay, isPaydayDeposit, windowsOf } from './flows.js';
 
 // G.3's reader lives in flowsection.js (the pay fix reads it there, PAYDAYS section 7); its callers keep this module
 export { CATCH_ALL_IN, LEAVE, WINDFALL, appKey, filingAbove, filingOf, inletsOf, isCatchAllIn, isReal, keysOf, latestReal, lookOf, paymentKey };
@@ -190,63 +190,80 @@ function centsOf(rows) {
 }
 
 /**
- * The paydays in some money-in rows, stream by stream, as f414276's In and out reads them (flows.js, whose own copy is
- * private, PAYDAYS (c)): for each pay stream, the days with a bank deposit linked to it and what those deposits bring.
- * Two payers paid on one day are two paydays, one of each. A Steady pay source reads the rows filed to it (PAYDAYS (e)).
- * @returns {Map<string, { count: number, cents: number, days: Set<string> }>}
+ * The paydays in some money-in rows, stream by stream, as In and out reads them (flows.js, whose own copy is private,
+ * PAYDAYS (c)): for each pay stream with a bank deposit linked to it in the rows, the days with a payday deposit of it
+ * (the payday rule's, ledger.paydays()), what all its deposits bring and what its payday deposits bring (`paid` over
+ * `count` is its mean a payday). Two payers paid on one day are two paydays, one of each. A Steady pay source reads the
+ * rows filed to it (PAYDAYS (e)).
+ * @returns {Map<string, { count: number, cents: number, paid: number, days: Set<string> }>}
  */
-function paydaysOf(rows, payIds) {
+function paydaysOf(rows, payIds, paydays) {
   const byStream = new Map();
   for (const { tx, how } of rows) {
     if (how !== 'bank' || tx.streamId == null || !payIds.has(tx.streamId)) continue;
-    const one = byStream.get(tx.streamId) || { days: new Set(), cents: 0 };
-    one.days.add(tx.day);
-    one.cents += Math.round(tx.amount);
+    const one = byStream.get(tx.streamId) || { days: new Set(), cents: 0, paid: 0 };
+    const cents = Math.round(tx.amount);
+    one.cents += cents;
+    if (isPaydayDeposit(paydays, tx)) {
+      one.days.add(tx.day);
+      one.paid += cents;
+    }
     byStream.set(tx.streamId, one);
   }
-  return new Map([...byStream].map(([id, one]) => [id, { count: one.days.size, cents: one.cents, days: one.days }]));
+  return new Map([...byStream].map(([id, one]) => [id, { count: one.days.size, cents: one.cents, paid: one.paid, days: one.days }]));
 }
 
 /**
- * Paydays like with like (DESIGN 5), stream by stream, with f414276's In and out arithmetic: a stream with more paydays
- * than in the window before, or fewer, leaves its difference out of the change (the extra count times its mean a payday
- * in this window, or in the window before when this one holds none).
- * @returns {{ id, now, before, extra, left }[]}  the streams paid in either window, in `ids`' order
+ * Paydays like with like (DESIGN 5), stream by stream, with In and out's arithmetic: a stream with more paydays than in
+ * the window before, or fewer, leaves its difference out of the change (the extra count times its mean a payday in this
+ * window, or in the window before when this one holds none; the mean of its payday deposits). A stream new in the
+ * period (`fresh`, flows.isNewPay) leaves nothing out.
+ * @param {Set<string>} fresh  the pay streams new in the period
+ * @returns {{ id, now, before, extra, left, fresh }[]}  the streams with a payday in either window, in `ids`' order
  */
-function likeWithLike(now, before, ids) {
-  const none = { count: 0, cents: 0 };
+function likeWithLike(now, before, ids, fresh) {
+  const none = { count: 0, cents: 0, paid: 0 };
   const out = [];
   for (const id of ids) {
     const a = now.get(id) || none;
     const b = before.get(id) || none;
     if (!a.count && !b.count) continue;
     const extra = a.count - b.count;
-    const mean = a.count > 0 ? a.cents / a.count : b.cents / b.count;
-    out.push({ id, now: a.count, before: b.count, extra, left: Math.round(extra * mean) });
+    const isNew = fresh.has(id);
+    const mean = a.count > 0 ? a.paid / a.count : b.paid / b.count;
+    out.push({ id, now: a.count, before: b.count, extra, left: isNew ? 0 : Math.round(extra * mean), fresh: isNew });
   }
   return out;
 }
 
 /**
  * Paydays like with like on a row's own rows (PAYDAYS (e)): In and out's arithmetic on the bank deposits the row holds,
- * over In and out's pay set, stream by stream. `now`, `before` and `extra` count the streams the change compares;
- * `mixed` when one stream has more paydays than before and another fewer (the counts alone would read "as before");
- * `days`, by stream, the days of the period that are paydays here (the row's "in other rows" reads them).
+ * over In and out's pay set and the payday rule's paydays, stream by stream. `now`, `before` and `extra` count the
+ * streams the change compares; `fresh` the paydays of the streams new in the period (none left out, and none in those
+ * counts); `mixed` when one stream has more paydays than before and another fewer (the counts alone would read "as
+ * before"); `days`, by stream, the days of the period that are paydays here (the row's "in other rows" reads them).
+ * `streams`: the pay streams with a payday here, in either window.
+ * @param {{ order: string[], ids: Set<string>, paydays: Map, fresh: Set<string> }} pay
  */
 function rowPaydays(rows, wasRows, pay) {
-  const a = paydaysOf(rows, pay.ids);
+  const a = paydaysOf(rows, pay.ids, pay.paydays);
   const days = new Map([...a].map(([id, one]) => [id, one.days]));
   if (!wasRows) {
     let n = 0;
     for (const one of a.values()) n += one.count;
-    return { streams: [...a.keys()], days, paydays: n ? { now: n, before: null, extra: 0, left: 0, mixed: false } : null, left: 0 };
+    const streams = [...a].filter(([, one]) => one.count > 0).map(([id]) => id);
+    return { streams, days, paydays: n ? { now: n, before: null, extra: 0, left: 0, mixed: false, fresh: 0 } : null, left: 0 };
   }
-  const ll = likeWithLike(a, paydaysOf(wasRows, pay.ids), pay.order);
-  const out = { now: 0, before: 0, extra: 0, left: 0, mixed: false };
+  const ll = likeWithLike(a, paydaysOf(wasRows, pay.ids, pay.paydays), pay.order, pay.fresh);
+  const out = { now: 0, before: 0, extra: 0, left: 0, mixed: false, fresh: 0 };
   let more = false;
   let fewer = false;
   for (const one of ll) {
     out.left += one.left;
+    if (one.fresh) {
+      out.fresh += one.now;
+      continue;
+    }
     out.now += one.now;
     out.before += one.before;
     out.extra += one.extra;
@@ -261,9 +278,11 @@ function rowPaydays(rows, wasRows, pay) {
  * The money-in section for a period (DESIGN 4 and 5, G.1 to G.6; PAYDAYS (d) and (e)): each source with money in the 12
  * months on record, its money in the period, its share of what was earned (Windfalls outside every share), and its
  * change against the window before when the record covers it.
- * - A Steady pay source runs In and out's like with like (f414276's) on the bank deposits filed to it, stream by stream,
- *   over In and out's pay set (a payday of the row is a day with a deposit of a pay stream filed to it), and counts the
- *   paydays of its streams in the period that sit only in other rows (`elsewhere`). By the job: its money's change, deposit for deposit.
+ * - A Steady pay source runs In and out's like with like on the bank deposits filed to it, stream by stream, over In and
+ *   out's pay set (a payday of the row is a day with a payday deposit of a pay stream filed to it: the payday rule's,
+ *   payrule.js; a bonus or a correction worded as the payroll is money in the row that holds it), counts the paydays of
+ *   its new pay apart (`fresh`: none left out), and counts the paydays of its streams in the period that sit only in
+ *   other rows (`elsewhere`). By the job: its money's change, deposit for deposit.
  *   Back-end and One-off are read over 12 months instead ("on record, paid in n of m months").
  * - Beyond the queue (the window before begins before queueFrom: always at 365 days), a Steady pay or By the job row
  *   leaves out of its change, in both windows, the deposits filed on their own, which the year before never was asked
@@ -290,18 +309,21 @@ export function moneyInBySource(state, nowMs, days, opts) {
   const year = attribute(look, ledger.moneyIn(frame.from, frame.to).rows);
   const onRecord = frame.firstOnRecord ? frame.months.filter((ym) => ym >= frame.firstOnRecord).length : 0;
   const monthsPaid = (one) => new Set(one.rows.map((row) => monthOf(row.tx.day))).size;
-  // In and out's pay set, in its order (PAYDAYS (b), (c)): the rows compare their paydays as it does
-  const order = ledger.payStreams().map((stream) => stream.id);
-  const pay = { order, ids: new Set(order) };
+  // In and out's pay set, in its order (PAYDAYS (b), (c)), its paydays (the payday rule's, read once a ledger) and its
+  // new pay of the period: the rows compare their paydays as it does
+  const payStreams = ledger.payStreams();
+  const order = payStreams.map((stream) => stream.id);
+  const pay = { order, ids: new Set(order), paydays: ledger.paydays(), fresh: new Set() };
+  for (const stream of payStreams) if (isNewPay(stream, pay.paydays.get(stream.id), floor, w.from)) pay.fresh.add(stream.id);
   // the window before lies beyond the queue's reach (always at 365 days): its deposits filed one at a time never were
   const beyond = !!before && w.prevFrom < queueFrom(ledger.today, floor);
   const compared = (rows) => (beyond ? rows.filter((row) => row.filing.how !== 'deposit') : rows);
-  // the period's paydays of each pay stream (days with a deposit linked to it, as In and out counts them), by the row
+  // the period's paydays of each pay stream (days with a payday deposit of it, as In and out counts them), by the row
   // that holds them (a source's id, 'unfiled' or 'windfalls'): stream id -> row id -> its days
   const holders = new Map();
   const hold = (id, one) => {
     for (const { tx, how } of one.rows) {
-      if (how !== 'bank' || tx.streamId == null || !pay.ids.has(tx.streamId)) continue;
+      if (how !== 'bank' || tx.streamId == null || !pay.ids.has(tx.streamId) || !isPaydayDeposit(pay.paydays, tx)) continue;
       if (!holders.has(tx.streamId)) holders.set(tx.streamId, new Map());
       const byRow = holders.get(tx.streamId);
       if (!byRow.has(id)) byRow.set(id, new Set());
@@ -348,7 +370,8 @@ export function moneyInBySource(state, nowMs, days, opts) {
     let paydays = read ? read.paydays : null;
     if (steady) {
       // its streams' paydays of the period that sit only in other rows (a paycheck filed elsewhere is a payday fewer here):
-      // the days of each stream's deposits in other rows that are no payday here
+      // the days of each stream's payday deposits in other rows that are no payday here (a bonus or a correction filed
+      // elsewhere is money there, and is not counted)
       let elsewhere = 0;
       for (const id of read.streams) {
         const mine = read.days.get(id) || new Set();
@@ -356,7 +379,7 @@ export function moneyInBySource(state, nowMs, days, opts) {
         for (const [holder, days] of holders.get(id) || []) if (holder !== inlet.id) for (const day of days) if (!mine.has(day)) others.add(day);
         elsewhere += others.size;
       }
-      if (elsewhere) paydays = { ...(paydays || { now: 0, before: wasRows ? 0 : null, extra: 0, left: 0, mixed: false }), elsewhere };
+      if (elsewhere) paydays = { ...(paydays || { now: 0, before: wasRows ? 0 : null, extra: 0, left: 0, mixed: false, fresh: 0 }), elsewhere };
       else if (paydays) paydays = { ...paydays, elsewhere: 0 };
     }
     // beyond the queue a row holding only deposits filed one at a time has nothing to compare
