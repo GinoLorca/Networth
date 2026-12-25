@@ -47,6 +47,23 @@
 @media (min-width: 720px) {
   .bk-total-fig .fig-xl { font-size: 4.5rem; }
 }
+/* Beside the page's other column the three have less room each than a long figure for a year: equal while they fit, then
+   the longest takes what it needs from the others, then a second row. A label never asks for more room than its figure. */
+@media (min-width: 1024px) {
+  .bk-total-tally { display: flex; flex-wrap: wrap; }
+  .bk-total-tally > .tally-item { flex: 1 0 0; min-width: max-content; }
+  .bk-total-tally .lab { width: 0; min-width: 100%; }
+}
+@media (min-width: 1100px) {
+  .bk-total-tally > .tally-item { padding-right: 14px; }
+  .bk-total-tally > .tally-item:first-child { flex-basis: 33px; } /* the others' padding and hairline, so the three stay equal */
+}
+@media (min-width: 1100px) and (max-width: 1279px) {
+  .bk-total-tally > .tally-item { padding-right: 10px; }
+  .bk-total-tally > .tally-item + .tally-item { padding-left: 14px; }
+  .bk-total-tally > .tally-item:first-child { flex-basis: 25px; }
+  .bk-total-tally .fig { font-size: calc(var(--t-fig) * 1.15); }
+}
 @media (min-width: 1100px) {
   .bk-total-fig { margin-bottom: 22px; }
   .bk-total-fig .fig-xl { font-size: min(5.6vw, 5rem); }

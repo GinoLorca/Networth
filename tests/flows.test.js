@@ -641,7 +641,7 @@ test('the sheet’s own Save and the queue’s own one tap, run through the stor
 
 test('every word of the new face is in the vocabulary in both modes, with the same placeholders', async () => {
   const keys = new Set();
-  for (const file of ['views/flows.js', 'views/board.js', 'views/sheet-tx.js']) {
+  for (const file of ['views/flows.js', 'views/flowplan.js', 'views/board.js', 'views/sheet-tx.js']) {
     const text = await readFile(new URL('../js/' + file, import.meta.url), 'utf8');
     for (const m of text.matchAll(/\b(?:say|sayHtml|phrase)\('((?:flows|page|board|tx)\.[A-Za-z.]+)'/g)) keys.add(m[1]);
   }
@@ -685,7 +685,9 @@ test('no public file this pass made or changed holds the words the owner’s own
   // the files this pass made hold none of them at all
   const fresh = ['js/model/flows.js', 'js/views/flows.js', 'css/views/flows.css', 'tests/flows.test.js', 'tests/helpers/flows-save.mjs', 'js/model/flowsection.js', 'tests/flowsection.test.js',
     'js/model/inlets.js', 'js/views/inflows.js', 'js/views/sheet-inlet.js', 'tests/inlets.test.js', 'tests/inlets-views.test.js', 'tests/helpers/inlets-fixture.mjs',
-    'tests/paydays.test.js', 'tests/paydays-fuzz.test.js', 'tests/helpers/sheet-inlet-focus.mjs', 'tests/helpers/render-flows.mjs'];
+    'tests/paydays.test.js', 'tests/paydays-fuzz.test.js', 'tests/helpers/sheet-inlet-focus.mjs', 'tests/helpers/render-flows.mjs',
+    'js/model/flowplan.js', 'js/views/flowplan.js', 'tests/flowplan.test.js', 'tests/flowplan-views.test.js', 'tests/helpers/plan-states.mjs', 'tests/helpers/plan-states.txt',
+    'tests/helpers/plan-text.mjs', 'tests/helpers/plan-actions.mjs', 'tests/helpers/render-plan.mjs'];
   for (const file of fresh) {
     const text = await readFile(new URL(file, root), 'utf8');
     assert.doesNotMatch(text, banned, file);

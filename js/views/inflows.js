@@ -422,7 +422,7 @@ export function unfiledNote(words, unfiled, shown, queued = 0) {
 export function inSection(ctx, sec, offers, fig, queued = 1) {
   const days = sec.window.days;
   const head = html`<div class="sec-head">
-      <h2 class="lab" id="fl-in-h"><b>${sayHtml('inlets.h', ctx.words)}</b><i class="sep"></i>${sayHtml('inlets.note', ctx.words)}</h2>
+      <h2 class="lab" id="fl-in-h" tabindex="-1"><b>${sayHtml('inlets.h', ctx.words)}</b><i class="sep"></i>${sayHtml('inlets.note', ctx.words)}</h2>
       <span class="lab">${say('flows.io.last', ctx.words, { days })}</span>
     </div>`;
   // Windfalls shows while it holds money, or its change does not read ±$0 (money there only in the window before), so All

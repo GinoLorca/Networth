@@ -16,6 +16,8 @@
  * travels, so the key never changes with a rename, a price edit or a cadence change, and content matching never applies
  * to such a line (its facts carry the fingerprint of the same text in place of a payee's). Its entry learns the bank's
  * payee key (`p`) when a device links a charge to it, so every device links that payee's charges to it whatever its name.
+ * A payment the owner sends travels in the file's own list of those (3.4); its verdict alone is here, in the same way,
+ * under 'l' + hash13('h|' + the payment's id).
  * Any other line's key is 'l' + 13 hex digits of the hash of its payee key's fingerprint, cadence, price band (floor of
  * log 1.2 of the cents) and billing day, so two devices that decide on one line usually write one key. Its facts (p, cad,
  * amt, dom) are the line's at the moment of the decision; two copies that differ (two amounts in one band) keep the
@@ -39,7 +41,8 @@
  * On the device `share.flows` holds the copy (every cell made or taken in). The owner's actions write it in the same
  * store update as the record (`decideLine`, `noteTarget`, `noteAdded`), stamped `max(round(now), at + 2)` above every
  * cell they replace; an Undo restamps (`restampFlows`). `applyFlows` brings the record to the copy after detection.
- * The first load seeds the copy at stamp 0 from the record (`seedFlows`).
+ * The first load seeds the copy at stamp 0 from the record (`seedFlows`), and every opening brings the record to it
+ * (`openFlows`).
  *
  * Pure: no clock (every stamp is handed in), no DOM, no storage. Imports: schema, dates, byhand, classify, corrections (G.3's
  * reader of the filings, which the pay fix reads: `notPayKeys`).
@@ -157,7 +160,8 @@ function domSpan(cadence) {
   return cadence === 'weekly' || cadence === 'biweekly' ? 7 : cadence === 'semimonthly' ? 15 : cadence === 'annual' ? 366 : 31;
 }
 
-function domGap(cadence, a, b) {
+/** Days between two billing days of a cadence, the short way round. */
+export function domGap(cadence, a, b) {
   const span = domSpan(cadence);
   const gap = Math.abs(a - b) % span;
   return Math.min(gap, span - gap);
@@ -207,19 +211,32 @@ export function addedLineKey(id) {
 }
 
 /**
- * The facts written beside a decision on a line added by hand: its cadence, amount and billing day, and in place of a
- * payee's fingerprint the fingerprint of the key's own text, so the entry names itself as a line by hand's (its key
+ * The key of the verdict on a payment the owner sends: 'l' + hash13('h|' + its id). The payment travels under that id, so
+ * the key is the same on every device, and no edit of the payment moves it. Its facts name it as a line by hand's do, so
+ * a build that knows no such key keeps the entry and lets it wait.
+ * @param {string} id  the payment's id
+ */
+export function sentLineKey(id) {
+  return 'l' + hash13('h|' + id);
+}
+
+/**
+ * The facts written beside a decision on a line with a key of its own: its cadence, amount and billing day, and in place
+ * of a payee's fingerprint the fingerprint of the key's own text, so the entry names itself as such a line's (its key
  * reads 'l' and the same 13 hex digits) and no device reaches a payee's line through it, nor makes a line from its rows.
  */
-function addedLineFacts(rec) {
+function ownFacts(text, rec) {
   return {
-    p: 'p' + hash13('a|' + rec.added), cad: rec.cadence,
+    p: 'p' + hash13(text), cad: rec.cadence,
     amt: Math.min(AMOUNT_MAX, Math.max(1, Math.round(Number(rec.amount) || 0))), dom: domOf(rec.cadence, rec.anchor),
   };
 }
 
-/** Whether a decision's key is a line by hand's own (addedLineKey): its facts name it. */
-function isAddedLineKey(key, entry) {
+const addedLineFacts = (rec) => ownFacts('a|' + rec.added, rec);
+const sentLineFacts = (rec) => ownFacts('h|' + rec.id, rec);
+
+/** Whether a decision's key is a line's own (addedLineKey, sentLineKey): its facts name it. */
+function isOwnLineKey(key, entry) {
   return isObject(entry) && typeof entry.p === 'string' && key.slice(1) === entry.p.slice(1);
 }
 
@@ -838,9 +855,20 @@ function todayOf(state, nowMs) {
   return gameDay(Number.isFinite(nowMs) ? nowMs : 0, hour);
 }
 
-/** A Book line the owner keeps a decision on: not a payment they send (those travel as payments by hand). */
+/** A Book line the owner keeps a decision on: not a payment they send (those travel as payments by hand; isSentLine). */
 function isLine(rec) {
   return isObject(rec) && typeof rec.id === 'string' && rec.byHand !== true && typeof rec.mkey === 'string' && rec.mkey !== '' && Object.hasOwn(CADENCES, rec.cadence);
+}
+
+/** A payment the owner sends: only its verdict is kept here, under its own key (sentLineKey). */
+function isSentLine(rec) {
+  return isObject(rec) && rec.byHand === true && isString(rec.id) && Object.hasOwn(CADENCES, rec.cadence);
+}
+
+/** The verdict a line holds, as a cell at 0 (a cut with the seeding day, `today`), or null for none. */
+function verdictSeed(rec, today) {
+  if (!VERDICTS.includes(rec.verdict)) return null;
+  return rec.verdict === 'cut' ? { v: 'cut', at: 0, day: today } : { v: rec.verdict, at: 0 };
 }
 
 function hasLock(rec, field) {
@@ -869,8 +897,8 @@ function addedValueOf(rec, p) {
 /**
  * The section seeded from what the record holds, every cell at 0: each verdict (a cut with the seeding day), each line
  * the owner took out of the Book (`active: false`) or put back in it (`active: true`; a dismissal wins a tie, as false
- * sorts first), each target, each line added by hand (not a payment by hand) under its content id, and the first day of
- * this device's record.
+ * sorts first), each target, each line added by hand (not a payment by hand, whose verdict alone is seeded) under its
+ * content id, and the first day of this device's record.
  * @param {object} state
  * @param {number} nowMs  the seeding moment (only its day is used, for a cut)
  * @returns {object}
@@ -885,7 +913,12 @@ export function seedsOf(state, nowMs) {
   // lines
   const { ranks } = matchAll({}, listOf(doc.recurring).filter(isLine), lineHistory(doc));
   for (const rec of listOf(doc.recurring)) {
-    if (!isObject(rec) || rec.byHand === true) continue;
+    if (!isObject(rec)) continue;
+    if (rec.byHand === true) {
+      const verdict = isSentLine(rec) && verdictSeed(rec, today);
+      if (verdict) out.lines[sentLineKey(rec.id)] = { ...sentLineFacts(rec), verdict };
+      continue;
+    }
     if (isAddedLine(rec)) {
       // a line whose key is not its name's (the bank's own, kept while the line was charged) seeds the key's
       // fingerprint, so no device moves the line to its name's key, away from the bank's charges
@@ -894,7 +927,7 @@ export function seedsOf(state, nowMs) {
       if (value) out.added[keys.get(rec)] = { v: value, at: 0 };
     }
     if (!isLine(rec) && !isAddedLine(rec)) continue;
-    const verdict = VERDICTS.includes(rec.verdict) ? rec.verdict : null;
+    const verdict = verdictSeed(rec, today);
     // the owner's word on whether the line recurs: taken out of the Book, or put back in it (both locked)
     const said = hasLock(rec, 'active') && typeof rec.active === 'boolean';
     if (!verdict && !said) continue;
@@ -913,7 +946,7 @@ export function seedsOf(state, nowMs) {
       facts = found.facts;
     }
     const entry = out.lines[key] || { ...facts };
-    if (verdict) entry.verdict = laterCell(entry.verdict || null, verdict === 'cut' ? { v: 'cut', at: 0, day: today } : { v: verdict, at: 0 });
+    if (verdict) entry.verdict = laterCell(entry.verdict || null, verdict);
     if (said) entry.active = laterCell(entry.active || null, { v: rec.active, at: 0 });
     out.lines[key] = entry;
   }
@@ -947,6 +980,58 @@ export function seedFlows(state, nowMs) {
   storeCopy(state, seeds);
   state.share.flowsSeeds = tidy({ lines: seeds.lines, added: seeds.added, targets: seeds.targets });
   return true;
+}
+
+/**
+ * A record is opened (at boot, saved by another window, put back from a backup), before the owner can change anything: its
+ * copy is made when it has none, and the record is brought to it, so what an earlier version left out of the copy (the
+ * verdict on a payment the owner sends) is in it before the first tap, and no Undo step lacks it.
+ * @param {object} state  (mutated)
+ * @param {number} nowMs
+ */
+export function openFlows(state, nowMs) {
+  if (!seedFlows(state, nowMs) && hasCopy(state)) {
+    // a verdict of this device's own that another device's took the place of while this one could not read it (both
+    // seeds): kept with the seeds, so the page says so once
+    const copy = storedFlows(state);
+    for (const [key, entry] of sentSeeds(state, nowMs)) {
+      const held = (own(copy.lines, key) || {}).verdict;
+      if (held && held.at === 0 && cellValue(held) !== cellValue(entry.verdict)) keepSeed(state, key, entry);
+    }
+    noticeFlows(state);
+  }
+  applyFlows(state, nowMs);
+}
+
+/** The verdicts the record holds on payments the owner sends, each as an entry of its own key with a cell at 0: [key, entry]. */
+function sentSeeds(doc, nowMs) {
+  const today = todayOf(doc, nowMs);
+  return listOf(doc.recurring).filter(isSentLine)
+    .map((rec) => [sentLineKey(rec.id), { ...sentLineFacts(rec), verdict: verdictSeed(rec, today) }]).filter(([, entry]) => entry.verdict);
+}
+
+/**
+ * A section with the verdicts of its record's payments that it has no cell for (given before such verdicts travelled, and
+ * kept on the device alone), as the first run makes the others': at 0, so a decision made since, here or on another
+ * device, stands. A cut that `other` (the same record later) dates keeps that day.
+ * @returns {object} `section` itself when none is missing
+ */
+function withSent(doc, section, nowMs, other) {
+  let lines = null;
+  for (const [key, entry] of sentSeeds(doc, nowMs)) {
+    if ((own(section.lines, key) || {}).verdict) continue;
+    const later = other && (own(other.lines, key) || {}).verdict;
+    lines = lines || { ...section.lines };
+    lines[key] = later && later.at === 0 && cellValue(later) === cellValue(entry.verdict) ? { ...entry, verdict: later } : entry;
+  }
+  return lines ? { ...section, lines } : section;
+}
+
+/** Keep a verdict taken up after the first run with this device's seeds: another device's may still take its place (noticeFlows). */
+function keepSeed(state, key, entry) {
+  const seeds = isObject(state.share.flowsSeeds) ? state.share.flowsSeeds : {};
+  if (own(seeds.lines, key)) return;
+  state.share.flowsSeeds = tidy({ ...seeds, lines: { ...seeds.lines, [key]: entry } });
 }
 
 /* ------------------------------------------------------------------ matching decisions to lines */
@@ -984,6 +1069,11 @@ export function lineHistory(state) {
     accounts.set(account.id, ext);
   }
   return { charges, accounts };
+}
+
+/** Out of the Book by the owner's word, not by a lapse. */
+function isTakenOut(rec) {
+  return rec.active === false && hasLock(rec, 'active');
 }
 
 /** A key's content: what its hash reads (payee, cadence, price band, billing day). */
@@ -1045,6 +1135,8 @@ function matchAll(lines, recs, history) {
       if (isLinked(rec)) byOwnKey.set(addedLineKey(rec.added), String(rec.id));
       continue;
     }
+    // and so are a payment's the owner sends
+    if (isSentLine(rec)) { byOwnKey.set(sentLineKey(rec.id), String(rec.id)); continue; }
     if (typeof rec.mkey !== 'string' || !rec.mkey || !Object.hasOwn(CADENCES, rec.cadence)) continue;
     const p = payeeKey(rec.mkey);
     if (!byP.has(p)) byP.set(p, []);
@@ -1052,10 +1144,11 @@ function matchAll(lines, recs, history) {
     // change the old card's ended line keeps its charges), then the account's bank id and the line's own key
     const anchor = isYmd(rec.anchor) ? -diffDays('2000-01-01', rec.anchor) : Infinity;
     const found = lineFacts(rec);
+    // ended by the bank: a line the owner took out of the Book has not ended, and its own decision is what took it out
     const option = {
-      rec, amount: Math.round(Number(rec.amount) || 0), ended: rec.active === false ? 1 : 0, anchor,
+      rec, amount: Math.round(Number(rec.amount) || 0), ended: rec.active === false && !isTakenOut(rec) ? 1 : 0, anchor,
       account: String(accounts.get(rec.accountId) || rec.accountId || ''), own: found ? found.key : '', facts: found ? found.facts : null,
-      points: charges.get(String(rec.id)) || [], rank: 0,
+      points: charges.get(String(rec.id)) || [], rank: 0, outBy: isTakenOut(rec) && Array.isArray(rec.outBy) ? rec.outBy : [],
     };
     byP.get(p).push(option);
   }
@@ -1140,8 +1233,8 @@ function matchAll(lines, recs, history) {
   const groups = new Map();
   for (const key of Object.keys(lines || {})) {
     if (byOwnKey.has(key)) { out.set(key, { id: byOwnKey.get(key), gap: 0 }); continue; }
-    // a line by hand's key that this device holds no line for (its entry not made here yet, or removed): it waits
-    if (isAddedLineKey(key, lines[key])) continue;
+    // a line's own key that this device holds no line for (its entry or its payment not made here yet, or removed): it waits
+    if (isOwnLineKey(key, lines[key])) continue;
     const content = contentOf(lines[key]);
     if (!groups.has(content)) groups.set(content, []);
     groups.get(content).push(key);
@@ -1153,8 +1246,12 @@ function matchAll(lines, recs, history) {
       const entry = lines[key];
       // the key's rank, worked out only when a line of its cadence is in reach (up to 64 hashes)
       let keyRank = key === base ? 0 : null;
+      const found = [];
       for (const option of byP.get(entry.p) || []) {
-        const reach = reachOf(entry, option);
+        // the line this very decision took out holds it here, whatever either line has been charged since (`outBy`), until
+        // another line took it over
+        const held = option.outBy.includes(key) && !option.ended;
+        const reach = held ? { gap: 0, day: 0 } : reachOf(entry, option);
         if (!reach) continue;
         // a key goes to the line of its own rank among the rivals, whatever that line's price or billing day now
         const same = option.rec.cadence === entry.cad;
@@ -1162,11 +1259,13 @@ function matchAll(lines, recs, history) {
         const rankGap = same ? Math.abs(keyRank - option.rank) : 0;
         // the same cadence first, then the nearest price; at an equal price a line still running before an ended one
         // (after a card change, whatever the new card's billing day: the account is ignored), then the billing day
-        pairs.push({
+        found.push({
           key, option, reach,
-          score: [same ? 0 : 1, reach.gap, option.ended, reach.day > DOM_NEAR ? 1 : 0, reach.day, rankGap, option.anchor, option.account, option.own, String(option.rec.id), key],
+          score: [held ? 0 : 1, same ? 0 : 1, reach.gap, option.ended, reach.day > DOM_NEAR ? 1 : 0, reach.day, rankGap, option.anchor, option.account, option.own, 0, String(option.rec.id), key],
         });
       }
+      if (found.length > 1) settleTwins(found, !!entry.active && cellValue(entry.active) === false);
+      pairs.push(...found);
     }
     pairs.sort((a, b) => (lessThan(a.score, b.score) ? -1 : lessThan(b.score, a.score) ? 1 : 0));
     const taken = new Set();
@@ -1180,10 +1279,29 @@ function matchAll(lines, recs, history) {
 }
 
 /**
+ * Two lines of one account, cadence, price band and billing day, one of them taken out of the Book: the bank's charges of
+ * both are with the one left in it, so nothing they say tells the two apart any more. Both count as near as the nearer
+ * one, and a decision that took a line out is on the one that is out, any other on the one that is in: it stays where it
+ * was made, whichever holds the charges.
+ */
+function settleTwins(found, takesOut) {
+  const groups = new Map();
+  for (const one of found) {
+    const like = [one.score[0], one.score[1], one.option.ended, one.option.account, one.option.own].join('|');
+    groups.set(like, [...(groups.get(like) || []), one]);
+  }
+  for (const twins of groups.values()) {
+    if (twins.length < 2 || !twins.some((one) => isTakenOut(one.option.rec))) continue;
+    const best = twins.reduce((a, b) => (lessThan(b.score, a.score) ? b : a)).score;
+    for (const one of twins) one.score = [...best.slice(0, -3), isTakenOut(one.option.rec) === takesOut ? 0 : 1, ...one.score.slice(-2)];
+  }
+}
+
+/**
  * Which local line each decision reaches: a line added by hand its own key's alone (addedLineKey); any other, one of the
- * same payee key at a price near the decision's (`reachOf`), the account aside; of those, one of the same cadence
- * first, then the nearest price, then a line still running (not ended, not superseded), then a billing day within 3,
- * then the nearest billing day,
+ * same payee key at a price near the decision's (`reachOf`), the account aside; of those, the line this very decision
+ * took out of the Book first, whatever its price by now (`outBy`), then one of the same cadence, then the nearest price,
+ * then a line still running (not ended, not superseded), then a billing day within 3, then the nearest billing day,
  * then the line of the key's rank among its rivals, the latest anchor, the account's bank id, the line's own key and
  * last its id. Keys of one content take one line each. A decision no line matches waits.
  * @param {object} lines  key -> entry (a section's `lines`)
@@ -1259,6 +1377,43 @@ export function cellValue(cell) {
 /* ------------------------------------------------------------------ the record follows the copy */
 
 /**
+ * No decision takes the line out any more: detection's own reading of it, unlocked. Detection ends only a line it found whose
+ * cadence, amount, name and anchor the owner left alone, and never a line made for a confirmed subscription (detect.js
+ * settleEntry): a line the owner made or holds stays in the Book.
+ */
+function letBack(rec, today) {
+  rec.locks = rec.locks.filter((field) => field !== 'active');
+  rec.active = !(rec.source === 'detected' && typeof rec.madeFor !== 'string' && !OWNER_HELD.some((field) => hasLock(rec, field)) && lapsed(rec, today));
+}
+
+/** The bank was read on this device since the decision was made: every charge it was made on is known here. */
+const readSince = (state, cell) => isObject(state.sync) && state.sync.lastOk >= cell.at;
+
+/**
+ * The first reading of the bank after another device took a line out, here with older facts (applyFlows, `outEarly`): it is
+ * made with the payee's lines that are out back in the Book. On older facts a decision may be on another of the payee's lines
+ * than the one it was made on, and a line that is out takes no charges; once each line has its own, each decision finds its
+ * line again.
+ * @param {object} state  (mutated)
+ * @param {number} nowMs
+ * @returns {boolean} true when there was one, so the rows are read once more
+ */
+export function letEarlyBack(state, nowMs) {
+  const held = hasCopy(state) ? listOf(state.recurring).filter((rec) => isObject(rec) && rec.outBy !== undefined) : [];
+  if (!held.some((rec) => rec.outEarly)) return false;
+  const lines = sectionOf(state.share.flows).lines || {};
+  const known = (key) => !lines[key] || !lines[key].active || readSince(state, lines[key].active);
+  const payees = new Set(held.filter((rec) => rec.outEarly && listOf(rec.outBy).every(known)).map((rec) => rec.mkey));
+  for (const rec of held) {
+    if (!payees.has(rec.mkey)) continue;
+    delete rec.outBy;
+    delete rec.outEarly;
+    if (hasLock(rec, 'active')) letBack(rec, todayOf(state, nowMs));
+  }
+  return payees.size > 0;
+}
+
+/**
  * Bring the record to the copy (after detection, detect.refresh, and when a round brings cells): each verdict and each
  * "not a recurring bill" reaches its line, locked as the owner's; a removal gives the field back to detection; a line
  * confirmed as a subscription that this device has no line for is made from its newest matching bank row (held by the
@@ -1266,9 +1421,10 @@ export function cellValue(cell) {
  * removal; the targets are the copy's. Nothing changes when the record already agrees.
  * @param {object} state  (mutated)
  * @param {number} nowMs
+ * @param {boolean} [reading]  called from a reading of the bank's rows (detect.refresh)
  * @returns {boolean} true when the record changed
  */
-export function applyFlows(state, nowMs) {
+export function applyFlows(state, nowMs, reading = false) {
   if (!isObject(state) || !hasCopy(state)) return false;
   let copy = sectionOf(state.share.flows);
   if (!Array.isArray(state.recurring)) state.recurring = [];
@@ -1382,10 +1538,18 @@ export function applyFlows(state, nowMs) {
     return !!cell && !cell.deleted && !!cell.v.p && payeeKey(rec.mkey) === cell.v.p && !charged(state, rec.id);
   });
   if (toBank.length) changed = dropTakenOver(state, copy, toBank) || changed;
+  // a verdict given to a payment the owner sends before such verdicts travelled takes its place in the copy
+  const full = withSent(state, copy, nowMs);
+  if (full !== copy) {
+    for (const key of Object.keys(full.lines)) if (!(own(copy.lines, key) || {}).verdict && full.lines[key].verdict) keepSeed(state, key, full.lines[key]);
+    copy = full;
+    storeCopy(state, copy);
+    changed = true;
+  }
   const history = lineHistory(state);
   // decisions on lines: per field the later cell of the keys that reach each line (a line by hand's own key needs no
   // merchant key: a name such as "#" has none)
-  const recs = state.recurring.filter((rec) => isLine(rec) || isLinked(rec));
+  const recs = state.recurring.filter((rec) => isLine(rec) || isLinked(rec) || isSentLine(rec));
   const { byLine } = decisionsFor(copy, recs, history);
   for (const rec of recs) {
     const one = byLine.get(String(rec.id));
@@ -1400,19 +1564,25 @@ export function applyFlows(state, nowMs) {
       rec.verdict = null;
       changed = true;
     }
+    // whether a payment the owner sends is on or off travels with the payment (3.4)
+    if (isSentLine(rec)) continue;
     const v = one && one.active ? cellValue(one.active) : undefined;
     if (v === undefined) {
-      // no decision (a removal, or none that reaches the line): detection's own reading of the line, unlocked. Detection
-      // ends only a line it found whose cadence, amount, name and anchor the owner left alone, and never a line made for
-      // a confirmed subscription (detect.js settleEntry): a line the owner made or holds stays in the Book
-      if (hasLock(rec, 'active')) {
-        rec.locks = rec.locks.filter((field) => field !== 'active');
-        rec.active = !(rec.source === 'detected' && typeof rec.madeFor !== 'string' && !OWNER_HELD.some((field) => hasLock(rec, field)) && lapsed(rec, today));
-        changed = true;
-      }
+      // no decision (a removal, or none that reaches the line)
+      if (rec.outBy !== undefined) { delete rec.outBy; delete rec.outEarly; changed = true; }
+      if (hasLock(rec, 'active')) { letBack(rec, today); changed = true; }
     } else {
       if (rec.active !== v) { rec.active = v; changed = true; }
       if (!hasLock(rec, 'active')) { addLock(rec, 'active'); changed = true; }
+      // each decision that takes the line out stays on this line (matchAll), on this device's record alone; one made on another
+      // device is on the line nearest to it until the bank is read here again (letEarlyBack)
+      const outBy = v === false ? one.keys.filter((key) => cellValue(copy.lines[key].active) === false).sort() : undefined;
+      const fresh = outBy ? outBy.filter((key) => !listOf(rec.outBy).includes(key)) : [];
+      if (canon(rec.outBy) !== canon(outBy)) {
+        if (!outBy) delete rec.outBy; else rec.outBy = outBy;
+        if (!outBy) delete rec.outEarly; else if (fresh.length && !(reading && fresh.every((key) => readSince(state, copy.lines[key].active)))) rec.outEarly = true;
+        changed = true;
+      }
     }
   }
   // a line made for a subscription confirmed elsewhere goes when the confirmation does (an Undo of Add, or Not one), so
@@ -1588,7 +1758,8 @@ function stampAbove(now, ...cells) {
 
 /**
  * The owner decided on a line (Add or Not one, Keep, Review or Cut, Not a recurring bill or back in the Book): the
- * decision is written to a line added by hand's own key (addedLineKey); for any other line, to the entry that already
+ * decision is written to the own key of a line added by hand or of a payment the owner sends (addedLineKey, sentLineKey,
+ * the verdict alone for such a payment); for any other line, to the entry that already
  * reaches the line (else a new one, keyed by the line's content and its rank among its rivals), stamped above every
  * cell of that field that reaches the line, and the record follows. `value` undefined or null takes the
  * decision back (a removal: no decision). A cut carries the day it was made.
@@ -1603,18 +1774,21 @@ function stampAbove(now, ...cells) {
 export function decideLine(state, line, field, value, nowMs, opts = {}) {
   if (!isObject(state) || !LINE_FIELDS.includes(field)) return null;
   const subject = opts.cad && Object.hasOwn(CADENCES, opts.cad) ? { ...line, cadence: opts.cad } : line;
-  // a line added by hand (linked to its entry, or linked by the seeding just below): its own key, whatever its facts
+  // a line added by hand (linked to its entry, or linked by the seeding just below) and a payment the owner sends: its own
+  // key, whatever its facts; of such a payment only the verdict is decided here
+  const sent = isSentLine(line);
+  if (sent && field !== 'verdict') return null;
   const byHand = isAddedLine(line) && !(opts.cad && opts.cad !== line.cadence);
-  const own = byHand ? null : lineFacts(subject);
-  if (!byHand && !own) return null;
+  const own = byHand || sent ? null : lineFacts(subject);
+  if (!byHand && !sent && !own) return null;
   seedFlows(state, nowMs);
   const copy = storedFlows(state);
   const lines = copy.lines || {};
-  if (byHand) {
-    if (!isLinked(line)) return null;
-    const key = addedLineKey(line.added);
+  if (byHand || sent) {
+    if (byHand && !isLinked(line)) return null;
+    const key = sent ? sentLineKey(line.id) : addedLineKey(line.added);
     const at = stampAbove(nowMs, lines[key] && lines[key][field]);
-    const entry = lines[key] ? { ...lines[key] } : addedLineFacts(line);
+    const entry = lines[key] ? { ...lines[key] } : sent ? sentLineFacts(line) : addedLineFacts(line);
     entry[field] = cellFor(state, field, value, at, nowMs);
     storeCopy(state, { ...copy, lines: { ...lines, [key]: entry } });
     applyFlows(state, nowMs);
@@ -1623,7 +1797,12 @@ export function decideLine(state, line, field, value, nowMs, opts = {}) {
   // the entry that already reaches the line, found as applyFlows finds it: with every local line present, so a key that
   // belongs to another series of the payee is never taken for this one
   const recs = listOf(state.recurring).filter(isLine);
-  const inRecord = !(opts.cad && opts.cad !== line.cadence) && recs.some((rec) => rec === line || String(rec.id) === String(line.id));
+  const rec = opts.cad && opts.cad !== line.cadence ? null : recs.find((one) => one === line || String(one.id) === String(line.id)) || null;
+  const inRecord = !!rec;
+  // a line put back in the Book is still out until the word is written, whatever the caller did to it first: the word goes on
+  // each decision that took the line out (`outBy`), which would else be left, free to reach another line of the payee
+  const outBy = field === 'active' && rec ? listOf(rec.outBy).filter((k) => Object.hasOwn(lines, k)) : [];
+  if (outBy.length) { rec.active = false; addLock(rec, 'active'); }
   const probe = { ...subject, id: '\u0000subject' };
   const target = inRecord ? String(line.id) : probe.id;
   const { byLine, ranks } = decisionsFor(copy, inRecord ? recs : [...recs, probe], lineHistory(state));
@@ -1637,14 +1816,23 @@ export function decideLine(state, line, field, value, nowMs, opts = {}) {
     const content = contentOf(own.facts);
     const usable = (k) => !Object.hasOwn(lines, k) || reachingKeys.includes(k);
     const rank = ranks.get(target) || 0;
-    key = rankedKey(content, rank);
+    // an entry of this content that reaches the line is the line's own, whatever its rank was then: a second one beside it
+    // would go to another line of the payee on a device where that line is in the Book
+    key = reachingKeys.find((k) => contentOf(lines[k]) === content) || rankedKey(content, rank);
     for (let r = 0; !usable(key) && r < 64; r++) key = rankedKey(content, r);
   }
   const reaching = reachingKeys.map((k) => lines[k][field]);
   const at = stampAbove(nowMs, lines[key] && lines[key][field], ...reaching);
   const entry = lines[key] ? { ...lines[key] } : { ...own.facts };
   entry[field] = cellFor(state, field, value, at, nowMs);
-  storeCopy(state, { ...copy, lines: { ...lines, [key]: entry } });
+  const others = value === false ? [] : outBy.filter((k) => k !== key).map((k) => [k, { ...lines[k], active: { ...entry[field] } }]);
+  storeCopy(state, { ...copy, lines: { ...lines, ...Object.fromEntries(others), [key]: entry } });
+  // "not a recurring bill" is this very line's from the first, whichever of the payee's lines it reads nearest to
+  if (field === 'active' && value === false && rec) {
+    Object.assign(rec, { active: false, outBy: [...new Set([...listOf(rec.outBy), key])].sort() });
+    delete rec.outEarly;
+    addLock(rec, 'active');
+  }
   applyFlows(state, nowMs);
   return key;
 }
@@ -2250,8 +2438,10 @@ export function restampFlows(before, after, nowMs) {
   // a side with no copy (a record put back from before its copy was made) reads as its seeds, made at this moment, or
   // at the latest stamp the other side holds: never at 1970
   const time = Number.isFinite(nowMs) && nowMs >= TIME_FLOOR ? nowMs : latestTime(storedFlows(hasCopy(before) ? before : after));
+  // a verdict on a payment that the step was saved without a cell for (an earlier version's) is the step's too: with its
+  // cell, an Undo of anything else leaves it as it is, and an Undo of the owner's next word on it puts it back
   const was = storedFlows(before, time);
-  const now = storedFlows(after, time);
+  const now = withSent(after, storedFlows(after, time), time, was);
   const out = joinFlows(was, now);
   let wrote = false;
   // the stamp an Undo gives what it puts back: 1 above both values
@@ -2314,9 +2504,8 @@ export function restampFlows(before, after, nowMs) {
     }
   }
   storeCopy(after, out);
-  if (isObject(before.share) && Object.hasOwn(before.share, 'flowsSeeds') && isObject(after.share) && !Object.hasOwn(after.share, 'flowsSeeds')) {
-    after.share.flowsSeeds = before.share.flowsSeeds;
-  }
+  // this device's seeds are the ones held now: a verdict taken up since the step was saved stays among them
+  if (isObject(before.share) && Object.hasOwn(before.share, 'flowsSeeds') && isObject(after.share)) after.share.flowsSeeds = before.share.flowsSeeds;
   // the notice of replaced seeds is this device's own reading, never undone: what was read stays read, and what is
   // still to say is what was still to say before the Undo (so it is said once)
   const share = isObject(before.share) ? before.share : {};

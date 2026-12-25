@@ -1287,12 +1287,13 @@ a.row:hover .row-label, button.row:hover .row-label { text-decoration: underline
    What stays readable: words and labels, symbols, and the crosstable's results and running score (1 · ½ · 0).
    A figure marked data-cover-keep is left alone (the score 7/10, a count of days).
    The bar is always ink, never tinted: a colour would give the sign away.
-   Inputs: .money-input and input[data-fig] are covered while they do not have the focus.
+   Inputs: .money-input and input[data-fig] are covered while they do not have the focus, by a rule of their own below:
+   what is typed can be read while it is typed, and an empty field (one with a placeholder) draws no bar.
    (<nw-ticker> and figureHtml() figures cover themselves under data-cover; see css/ui.css.)
    Keep the content of a covered figure inline (text and spans): the one bar runs through all of it. The ≈ sign
    is dropped and a <small> qualifier is covered as a second, smaller bar.
    ------------------------------------------------------------------------- */
-[data-cover] :is(.fig, .hero-fig, .clock-cash, .move-a, .row-value, .x-edge, .table td.num, [data-fig]):not([data-cover-keep], .x-legend > *) {
+[data-cover] :is(.fig, .hero-fig, .clock-cash, .move-a, .row-value, .x-edge, .table td.num, [data-fig]):not([data-cover-keep], .x-legend > *, input) {
   color: transparent !important;
   -webkit-text-fill-color: transparent !important;
   text-decoration-line: line-through !important;

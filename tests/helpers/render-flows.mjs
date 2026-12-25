@@ -1,6 +1,7 @@
 // node tests/helpers/render-flows.mjs <chess|finance> [dismissed] [notice] [year] [shared] [moneyin] [cover] [tx=rule|payer|payment|paired] [allfiled] [queuefiled] [appitem] [aside] [newform]
 // Renders the Money in and out page under node from the sample record and prints its markup as JSON. `dismissed` says
-// Not one to the first possible line first; `notice` gives the page a notice of a replaced line added by hand; `year`
+// Not one to the first possible line first; `notice` gives the page a notice of a replaced line added by hand and of a
+// replaced verdict on a payment the owner sends; `year`
 // shows 365 days; `shared` renders as with sharing on. The few globals a browser has are stubbed here, in a process of
 // its own, so no test file shares them.
 const [words = 'chess', ...more] = process.argv.slice(2);
@@ -34,7 +35,15 @@ if (more.includes('dismissed')) {
   if (one) flowsection.decideLine(state, one.kind === 'line' ? state.recurring.find((rec) => rec.id === one.id) : one.line, 'sub', false, now);
 }
 if (more.includes('notice')) {
-  state.share.flowsNotice = [{ path: 'added/a0000000000001', kind: 'added', key: 'a0000000000001', was: { name: 'Harbor Gym', amount: 6000 }, now: { name: 'Harbor Gym', amount: 4500 } }];
+  // and a verdict on a payment the owner sends, which its own key names
+  const { addByHand } = await import(new URL('model/byhand.js', js));
+  const pay = addByHand(state, { name: 'Window cleaner', amount: 12000, dueDay: 3 }, dates.gameDay(now, 4), now);
+  const key = flowsection.sentLineKey(pay.id);
+  state.share.flowsNotice = [
+    { path: 'added/a0000000000001', kind: 'added', key: 'a0000000000001', was: { name: 'Harbor Gym', amount: 6000 }, now: { name: 'Harbor Gym', amount: 4500 } },
+    { path: 'lines/' + key + '/verdict', kind: 'verdict', key, was: 'keep', now: 'cut' },
+  ];
+  flowsection.decideLine(state, pay, 'verdict', 'cut', now);
 }
 if (more.includes('cover')) state.settings.cover = true;
 // `tx=paired` (round 3): the first deposit filed by its payer, said to pair with a payment of the app the sample does not

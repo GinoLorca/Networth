@@ -3,7 +3,7 @@
  * optional goal (an amount a month or a year) and the Passed pawn / Focus tag; Archive (`gone`) and Restore from the
  * archive; Remove, after a confirm that counts what is filed to it (`removed`: its filings then read as Not yet filed).
  * Each edit is one store.update, travels in the `flows` section (model/inlets.js, flowsection.noteInlet) and can be
- * undone. The plan's use of goals and the tag comes in pass 4.
+ * undone. The plan reads the goal and the tag (views/flowplan.js); it opens the sheet at the goal (params.at 'goal').
  *
  * Actions: inlet.save (the form; a new source too) · inlet.archive · inlet.restore · inlet.remove-ask ·
  *          inlet.remove (the confirm) · inlet.remove-cancel
@@ -100,7 +100,7 @@ export function render(ctx, params) {
       <span class="inlet-goal-row">
         <span class="an-in" style="${'--w:' + (Math.max(4, goalText.length) + 0.5) + ';--min:4'}">
           <span class="an-in-fix" aria-hidden="true">$</span>
-          <input type="text" inputmode="decimal" name="goal" autocomplete="off" value="${goalText}" placeholder="—" aria-label="${say('inlet.goal.aria', ctx.words, { name: inlet ? inlet.name : '' })}" ${goalText ? html`data-fig` : ''}>
+          <input type="text" inputmode="decimal" name="goal" autocomplete="off" value="${goalText}" placeholder="—" aria-label="${say('inlet.goal.aria', ctx.words, { name: inlet ? inlet.name : '' })}" data-fig ${attrs({ autofocus: !!(params && params.at === 'goal') })}>
         </span>
         <span class="seg" role="radiogroup" aria-label="${say('inlet.goal', ctx.words)}">
           <label class="seg-opt"><input type="radio" name="per" value="month" ${attrs({ checked: !goal || goal.per === 'month' })}><span>${sayHtml('inlet.goal.month', ctx.words)}</span></label>

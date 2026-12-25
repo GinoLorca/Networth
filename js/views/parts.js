@@ -10,8 +10,11 @@
  *   flowClass(tx, accountOf, pairOf)  'flow-out' | 'flow-in' | '' — a transaction's amount by its cash flow (model/cashflow.js)
  *   payFlowClass(status)          the same for a row of the payments to make: paid, pending or ticked is 'flow-out'
  *   flowLookups(ctx)              { accountOf, pairOf } for flowClass, read from the render context
+ *   scenarioTag(text, wideOnly)   the SCENARIO label: a hatched mark, the word and a qualifier
+ *   setField(opts)                a small field set in place (.an-in), saved on change
  *   rungNumber(index)             an income-ladder rung's fixed number from the top: GM 5, IM 4, FM 3, CM 2, NM 1
  *   fmtScore(x, words) / scoreOf(s, n, words)   6.5 -> "6½"; (6.5, 10) -> "6½/10"; in Finance words "6.5", "6.5/10"
+ *   nearDate(today, day)          a day named on its own: "Jun 9", with its year when that is not this one
  *   plainSigned(cents)            "+16.20" / "−6.40" — scoresheet notation, no currency sign
  *   resultText(round)             what a round's result cell prints: 1 · ½ · 0 · * · – · · · bye
  *   keptLine(round, words)        "+$16.20 kept" / "−$6.40" — the dollar margin of a round, in words
@@ -24,9 +27,9 @@
  *   worstGlyph(annotations)       the annotation to hang on a round in the crosstable
  */
 
-import { html, cx } from '../ui/dom.js';
+import { html, cx, attrs } from '../ui/dom.js';
 import { fmt, fmtSigned, fmtPlain, MINUS, toneOf } from '../model/money.js';
-import { addDays, fmtDate, fmtMonth, dow, parts as ymdParts, monthOf, ymd } from '../model/dates.js';
+import { addDays, diffDays, fmtDate, fmtMonth, dow, parts as ymdParts, monthOf, ymd } from '../model/dates.js';
 import { moveGlyph } from '../ui/glyphs.js';
 import { phrase, say, resultText as resultSign, wordsMode } from '../model/words.js';
 import { sayHtml } from '../ui/say.js';
@@ -104,6 +107,38 @@ export function figured(text) {
 export function tone(cents) {
   if (!Number.isFinite(cents) || Math.round(cents) === 0) return '';
   return cents > 0 ? 'gain' : 'loss';
+}
+
+/* ----------------------------------------------- a scenario, a field in place */
+
+/** A day named on its own, with its year when it is in another year or more than 300 days ahead (a yearly line's), as the Book says it. */
+export function nearDate(today, day) {
+  const far = day.slice(0, 4) !== today.slice(0, 4) || diffDays(today, day) > 300;
+  return fmtDate(day, far ? 'medium' : 'short');
+}
+
+/** The SCENARIO label. `wideOnly` keeps the qualifier off a phone, where the heading has no room for it. */
+export function scenarioTag(text, wideOnly = false) {
+  return html`<span class="lab an-scn"><i class="hatch-mark"></i><b>Scenario</b>${text ? html`<span class="${cx(wideOnly && 'not-phone')}"><i class="sep"></i>${text}</span>` : ''}</span>`;
+}
+
+/**
+ * A small field set in place.
+ * `width` is the least number of characters the field keeps room for; it grows with its value.
+ * @param {{ field?: string, action?: string, value: string, label: string, width?: number, prefix?: string, suffix?: string,
+ *           est?: boolean, mode?: string, money?: boolean, extra?: object, placeholder?: string }} o
+ */
+export function setField(o) {
+  const least = o.width || 3;
+  const length = String(o.value).length;
+  const width = Math.max(least, length) + 0.5;
+  const min = length ? Math.max(2, Math.min(length, least)) : least;
+  return html`<span class="${cx('an-in', o.est && 'est')}" style="${'--w:' + width + ';--min:' + min}">
+    ${o.prefix ? html`<span class="an-in-fix" aria-hidden="true">${o.prefix}</span>` : ''}
+    <input type="text" inputmode="${o.mode || 'decimal'}" autocomplete="off" enterkeyhint="done" value="${o.value}"
+      aria-label="${o.label}" data-change="${o.action || 'analysis.set'}" ${attrs({ 'data-field': o.field, 'data-fig': o.money !== false && String(o.value) !== '', placeholder: o.placeholder, ...(o.extra || {}) })}>
+    ${o.suffix ? html`<span class="an-in-fix" aria-hidden="true">${o.suffix}</span>` : ''}
+  </span>`;
 }
 
 /* ---------------------------------------------------------------- cash flow */

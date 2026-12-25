@@ -8,6 +8,7 @@ import { mergeFeed } from '../js/model/merge.js';
 import { refresh } from '../js/model/detect.js';
 import { makeLedger } from '../js/model/ledger.js';
 import { cardMonths } from '../js/model/cards.js';
+import { flowPlan } from '../js/model/flowplan.js';
 import { annotateRound } from '../js/model/annotate.js';
 
 /* ------------------------------------------------------------------ fixtures */
@@ -816,6 +817,23 @@ test('buildDemoState: a monthly target for cafes, with spending to hold against 
     const spent = ledger.spendingByCategory(lastMonth + '-01', endOfMonth(lastMonth)).find((row) => row.category === 'cafe');
     assert.ok(spent && spent.amount > 2000, 'cafes last month');
   });
+});
+
+test('D1: the app\'s sample shows every part of the plan on five days over eight months: the cut still charging, the review, a target above its amount, a goal short and the bridge', () => {
+  for (const now of [at(2026, 3, 2, 9), at(2026, 6, 18, 14), at(2026, 7, 31, 20), at(2026, 9, 13, 12), at(2026, 11, 1, 10)]) {
+    const state = buildDemoState(now, { moneyIn: true });
+    const label = new Date(now).toDateString();
+    assert.equal(checkDoc(state), null, label);
+    assert.deepEqual(state.settings.targets, { entertainment: 6000 }, label + ': in place of the cafe\'s');
+    const plan = flowPlan(state, now, 30);
+    assert.deepEqual(plan.cut.lines.map((one) => [one.name, one.state]), [['Hulu', 'still']], label + ': charged after the cut (rule 6)');
+    assert.deepEqual(plan.review.names, ['Apple services'], label);
+    assert.ok(plan.targets.length === 1 && plan.targets[0].save > 0 && plan.targets[0].pace > 6000, label + ': over its target');
+    assert.ok(plan.game.save > 0, label + ': the daily game');
+    assert.ok(plan.goals.length === 1 && plan.goals[0].state === 'short' && plan.goals[0].full, label + ': one goal short, over a full year');
+    assert.equal(plan.bridge.name, 'Stock photos', label + ': the tagged source');
+    assert.equal(plan.total.perMonth, plan.cut.perMonth + plan.game.save + plan.targets[0].save, label);
+  }
 });
 
 test('buildDemoState: a purchase after midnight belongs to the evening before', () => {

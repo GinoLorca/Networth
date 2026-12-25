@@ -3,7 +3,7 @@
  * measurement of the past — never a prediction — and the UI labels it so.
  * The functions that write words (projectNetWorth's line labels, purchaseImpact's sentence) take `opts.words`, the
  * words of the interface ('chess' when absent, or 'finance': words.js).
- * Pure. Imports: schema, dates, money, ledger, loans, cards, words.
+ * Pure. Imports: schema, dates, money, ledger, loans, cards, words, flowsection (the shared floor and the filings).
  */
 
 import { CADENCES } from './schema.js';
@@ -13,6 +13,7 @@ import { makeLedger } from './ledger.js';
 import { payoff, payoffSchedule, requiredGrowth } from './loans.js';
 import { allCardsMonths, cardsNow, firstTransactionDay } from './cards.js';
 import { phrase, say, wordsMode } from './words.js';
+import { WINDFALL, filingOf, floorOf, lookOf } from './flowsection.js';
 
 /** The average month, in days (365.25 / 12). */
 const DAYS_PER_MONTH = 30.4375;
@@ -24,14 +25,13 @@ const MIN_MEASURED_DAYS = 7;
 const MIN_PACE_DAYS = 14;
 /** The pay cycle taken when no regular pay is known yet: a month, the longest ordinary one. */
 const UNKNOWN_CYCLE_DAYS = 30;
-/** An income annualised from fewer days than this is marked `thin`: it is not a measure of a year. */
-const MIN_ANNUALISED_DAYS = 60;
+/** An income annualised from fewer days than this is marked `thin`: it is not a measure of a year (nor a goal's rate). */
+export const MIN_ANNUALISED_DAYS = 60;
 const DEFAULT_HORIZON_MONTHS = 24;
 const MAX_HORIZON_MONTHS = 600;
 /** A goal further off than this (100 years) is not reached at that rate in any useful sense. */
 const MAX_ETA_DAYS = 36525;
 const ROUNDING_SLACK = 1e-9;
-const UNLINKED_INCOME = 'Other income';
 
 /*
  * How the specification is read where it leaves a choice:
@@ -140,14 +140,17 @@ export function reserveGoal(state, nowMs, opts) {
 
 /**
  * The income ladder, from money actually received (never from a forecast).
- * `received` = income transactions over the trailing 365 days (or all history when shorter); when history is
- * shorter than 365 days, `annualised` scales it up (received / daysOfHistory × 365) and `partial` is true.
- * Take-home is turned into an approximate gross with scenario.takeHomeRatio for streams of kind 'salary' only.
- * `byStream` is largest first; income linked to no known stream is one row with id null.
+ * `received` = the money in every money-in figure counts (ledger.moneyIn: bank deposits, and payments another app
+ * reported that no deposit has met, once each) over the trailing 365 days, or since the shared floor when that is
+ * later, so every device reads one ladder; when that is fewer than 365 days, `annualised` scales it up
+ * (received / days × 365) and `partial` is true.
+ * Take-home is turned into an approximate gross with scenario.takeHomeRatio for steady pay only: `salary`, the deposits
+ * filed to a Steady pay source, and those filed nowhere whose stream is of kind 'salary'. `cash` is what was paid in
+ * cash; `est` is true when money in `received` is pending or in pencil, `salaryEst` when some of `salary` is.
  * `thin` is true when the history is under 60 days: `annualised`, `grossApprox` and the ladder are then
  * a few weeks multiplied up, and the interface says so instead of offering them as a year's income.
  * @returns {{ received: number, days: number, partial: boolean, thin: boolean, annualised: number, grossApprox: number,
- *             byStream: { id: string|null, name: string, kind: string, received: number, share: number }[],
+ *             salary: number, salaryEst: boolean, cash: number, est: boolean,
  *             ladder: { target: number, reached: boolean, fraction: number }[],
  *             next: { target: number, gap: number, fraction: number }|null,
  *             final: { target: number, by: string, requiredGrowth: number|null } }}
@@ -157,7 +160,7 @@ export function incomeLadder(state, nowMs, opts) {
   const view = openView(state, nowMs, opts);
   const income = measuredIncome(view);
   const scale = income.days > 0 ? DAYS_PER_YEAR / income.days : 0;
-  const salary = sumOf(income.byStream, (row) => (row.kind === 'salary' ? row.received : 0));
+  const { salary } = income;
   const grossApprox = roundCents((salary / takeHomeRatioOf(view) + (income.received - salary)) * scale);
   const targets = ladderTargets(view.doc);
   const ladder = targets.map((target) => ({ target, reached: grossApprox >= target, fraction: ratio(grossApprox, target) }));
@@ -171,7 +174,10 @@ export function incomeLadder(state, nowMs, opts) {
     thin: income.days < MIN_ANNUALISED_DAYS,
     annualised: roundCents(income.received * scale),
     grossApprox,
-    byStream: income.byStream,
+    salary,
+    salaryEst: income.salaryEst,
+    cash: income.cash,
+    est: income.est,
     ladder,
     next: next && { target: next.target, gap: next.target - grossApprox, fraction: next.fraction },
     final: { target: finalTarget, by, requiredGrowth: finalTarget > 0 ? requiredGrowth(grossApprox, finalTarget, view.today, by) : null },
@@ -245,12 +251,17 @@ export function purchaseImpact(state, nowMs, purchase, opts) {
 function openView(state, nowMs, opts) {
   const doc = isObject(state) ? state : {};
   const ledger = isObject(opts) && isObject(opts.ledger) ? opts.ledger : makeLedger(doc, nowMs);
+  let first;
   return {
     doc,
     ledger,
     today: ledger.today,
     scenario: isObject(doc.scenario) ? doc.scenario : {},
-    firstDay: firstTransactionDay(doc),
+    /** The record's first day, found once and only for a query that asks (it reads every row; the ladder does not ask). */
+    get firstDay() {
+      if (first === undefined) first = firstTransactionDay(doc);
+      return first;
+    },
   };
 }
 
@@ -335,48 +346,34 @@ function wholeUp(x) {
 /* ------------------------------------------------------------------ income */
 
 /**
- * Income received over the trailing 365 days (today included), no further back than the history
- * goes, by the stream it belongs to. Only rows the bank reported on accounts that are not hidden.
+ * Money in over the trailing 365 days (today included), never before the shared floor, as every money-in figure counts
+ * it (ledger.moneyIn): in all, the part that is steady pay (filed to a Steady pay source, or filed nowhere and of a
+ * salary stream; one filed elsewhere is the owner's say that it is not), the part in cash, and whether any of it, or of
+ * the pay, has not posted.
  */
 function measuredIncome(view) {
-  const { doc, today, firstDay } = view;
-  if (firstDay === null || firstDay > today) return { received: 0, days: 0, byStream: [] };
-  const from = maxYmd(addDays(today, -(DAYS_PER_YEAR - 1)), firstDay);
-  const visible = visibleAccountIds(doc);
-  const streams = new Map(listOf(doc.streams).filter(isObject).map((stream) => [stream.id, stream]));
-  const countPending = !isObject(doc.settings) || doc.settings.countPending === undefined || !!doc.settings.countPending;
-  const rows = new Map();
-  let received = 0;
-  for (const tx of listOf(doc.txs)) {
-    if (!isIncome(tx) || (tx.pending && !countPending) || !visible.has(tx.accountId)) continue;
-    if (tx.day < from || tx.day > today) continue;
+  const { doc, today } = view;
+  const out = { received: 0, days: 0, salary: 0, salaryEst: false, cash: 0, est: false };
+  const floor = floorOf(doc);
+  if (!isYmd(floor) || floor > today) return out;
+  const from = maxYmd(addDays(today, -(DAYS_PER_YEAR - 1)), floor);
+  out.days = diffDays(from, today) + 1;
+  const look = lookOf(doc);
+  const salaried = new Set(listOf(doc.streams).filter((stream) => isObject(stream) && stream.kind === 'salary').map((stream) => stream.id));
+  for (const { tx, how } of view.ledger.moneyIn(from, today).rows) {
     const amount = Math.round(tx.amount);
-    const stream = tx.streamId == null ? null : streams.get(tx.streamId) || null;
-    const id = stream ? stream.id : null;
-    if (!rows.has(id)) rows.set(id, streamRow(stream));
-    rows.get(id).received += amount;
-    received += amount;
+    const est = how === 'pencil' || (how === 'bank' && !!tx.pending);
+    out.received += amount;
+    if (how === 'cash') out.cash += amount;
+    if (est) out.est = true;
+    const { to } = filingOf(look, tx);
+    const inlet = to && to !== WINDFALL ? look.inlets.get(to) : null;
+    if (to ? !!inlet && inlet.kind === 'steady' : tx.streamId != null && salaried.has(tx.streamId)) {
+      out.salary += amount;
+      if (est) out.salaryEst = true;
+    }
   }
-  const byStream = [...rows.values()].sort((a, b) => b.received - a.received || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  for (const row of byStream) row.share = received > 0 ? row.received / received : 0;
-  return { received, days: diffDays(from, today) + 1, byStream };
-}
-
-/** An empty row of the breakdown for a stream, or for income linked to no known stream. */
-function streamRow(stream) {
-  if (!stream) return { id: null, name: UNLINKED_INCOME, kind: 'other', received: 0, share: 0 };
-  return { id: stream.id, name: textOf(stream.name), kind: textOf(stream.kind), received: 0, share: 0 };
-}
-
-function isIncome(tx) {
-  return isObject(tx) && tx.kind === 'income' && tx.flow === 'in' && Number.isFinite(tx.amount) && tx.amount > 0
-    && isYmd(tx.day) && !tx.matchId && tx.source !== 'manual';
-}
-
-function visibleAccountIds(doc) {
-  const ids = new Set();
-  for (const account of listOf(doc.accounts)) if (isObject(account) && !account.hidden) ids.add(account.id);
-  return ids;
+  return out;
 }
 
 /** The share of gross pay that is taken home; 1 (no gross-up) when the document gives no usable ratio. */
@@ -489,10 +486,6 @@ function finite(x) {
 /** Whole cents >= 0 of an amount; 0 when it is missing or malformed. */
 function wholeCents(x) {
   return Number.isFinite(x) && x > 0 ? Math.round(x) : 0;
-}
-
-function textOf(x) {
-  return typeof x === 'string' ? x : '';
 }
 
 function sumOf(list, pick) {

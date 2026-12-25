@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { cardPayoff, incomeLadder, pace, paceMinDays, projectNetWorth, purchaseImpact, reserveGoal } from '../js/model/forecast.js';
 import { makeLedger } from '../js/model/ledger.js';
 import { defaultState, makeAccount, makeRecurring, makeStream, makeTx } from '../js/model/schema.js';
+import { merchantKeyOf } from '../js/model/corrections.js';
+import { WINDFALL, noteInto, seedFlows } from '../js/model/flowsection.js';
+import { makeInlet } from '../js/model/inlets.js';
 
 /* Every figure below is invented. June 2026 has 30 days and no clock change anywhere near it. */
 
@@ -44,7 +47,7 @@ const bankAccount = (id, type, balance, fields = {}) =>
  * History begins on 30 March: 73 days up to and including today — a fifth of a year.
  *
  *   salary   $1,500.00 on 3 Apr, 17 Apr, 1 May, 15 May, 29 May      7,500.00
- *   lessons  $400.00 on 20 Apr, $600.00 on 4 May                     1,000.00
+ *   clients  $400.00 on 20 Apr, $600.00 on 4 May                     1,000.00
  *   unlinked $100.00 on 25 Apr                                         100.00
  *
  * The 30 completed days before today (11 May – 9 June):
@@ -65,16 +68,16 @@ function household() {
       id: 'str_pay', name: 'Northwind Payroll', mkey: 'northwind', kind: 'salary', accountId: 'acc_chk',
       cadence: 'biweekly', anchor: '2026-05-29', amount: 150000,
     }),
-    makeStream({ id: 'str_les', name: 'Lessons', mkey: 'lessons', kind: 'lessons', accountId: 'acc_chk' }),
+    makeStream({ id: 'str_cli', name: 'Clients', mkey: 'clients', kind: 'creative', accountId: 'acc_chk' }),
   );
   state.txs.push(
     spend('acc_chk', '2026-03-30', 5000, 'groceries'),
     income('2026-04-03', 150000, 'str_pay'),
     income('2026-04-17', 150000, 'str_pay'),
-    income('2026-04-20', 40000, 'str_les'),
+    income('2026-04-20', 40000, 'str_cli'),
     income('2026-04-25', 10000),
     income('2026-05-01', 150000, 'str_pay'),
-    income('2026-05-04', 60000, 'str_les'),
+    income('2026-05-04', 60000, 'str_cli'),
     income('2026-05-15', 150000, 'str_pay'),
     spend('acc_chk', '2026-05-20', 90000, 'housing'),
     spend('acc_card', '2026-05-22', 7000, 'shopping'),
@@ -388,15 +391,8 @@ test('incomeLadder: a partial history is annualised, and salary is grossed up', 
   // Salary 7,500.00 / 0.75 = 10,000.00 gross; with the other 1,100.00: 11,100.00 × 5 = 55,500.00.
   assert.equal(ladder.grossApprox, 5550000);
 
-  assert.deepEqual(ladder.byStream.map((row) => [row.id, row.name, row.kind, row.received]), [
-    ['str_pay', 'Northwind Payroll', 'salary', 750000],
-    ['str_les', 'Lessons', 'lessons', 100000],
-    [null, 'Other income', 'other', 10000],
-  ]);
-  near(ladder.byStream[0].share, 750000 / 860000);
-  near(ladder.byStream[1].share, 100000 / 860000);
-  near(ladder.byStream[2].share, 10000 / 860000);
-  near(ladder.byStream.reduce((total, row) => total + row.share, 0), 1);
+  // of the 8,600.00, what is steady pay; none of it in cash, pending or in pencil
+  assert.deepEqual([ladder.salary, ladder.salaryEst, ladder.cash, ladder.est], [750000, false, 0, false]);
 
   assert.deepEqual(ladder.ladder, [
     { target: 10000000, reached: false, fraction: 0.555 },
@@ -443,7 +439,7 @@ test('incomeLadder: a full year of history is counted as received, never scaled'
   state.txs.push(
     spend('acc_chk', '2025-01-15', 900, 'cafe'),
     income('2025-06-10', 500000, 'str_pay'), // 365 days before today: outside the trailing year
-    income('2025-06-11', 20000, 'str_les'),  // 364 days before today: its first day
+    income('2025-06-11', 20000, 'str_cli'),  // 364 days before today: its first day
   );
   const ladder = incomeLadder(state, NOW);
   assert.equal(ladder.days, 365);
@@ -452,7 +448,7 @@ test('incomeLadder: a full year of history is counted as received, never scaled'
   assert.equal(ladder.annualised, 880000);
   // 7,500.00 / 0.75 + 1,300.00
   assert.equal(ladder.grossApprox, 1130000);
-  assert.equal(ladder.byStream[1].received, 120000);
+  assert.deepEqual([ladder.salary, ladder.cash, ladder.est], [750000, 0, false], 'the clients\' 1,200.00 and the 100.00 count as received');
 });
 
 test('incomeLadder: rungs reached, the next rung, and a ladder already climbed', () => {
@@ -475,7 +471,7 @@ test('incomeLadder: rungs reached, the next rung, and a ladder already climbed',
   assert.ok(climbed.final.requiredGrowth < 0);
 });
 
-test('incomeLadder: only income the bank reported on a visible account counts', () => {
+test('incomeLadder: only money in on a visible account counts, a day at a time up to today: no refund, transfer, matched copy or later day', () => {
   const state = household();
   state.accounts.push(bankAccount('acc_old', 'checking', 0, { hidden: true }));
   state.txs.push(
@@ -494,24 +490,27 @@ test('incomeLadder: only income the bank reported on a visible account counts', 
 
 test('incomeLadder: pending income counts only while the owner counts pending rows', () => {
   const state = household();
-  state.txs.push(income(TODAY, 25000, 'str_les', { pending: true, postedDay: null }));
+  state.txs.push(income(TODAY, 25000, 'str_cli', { pending: true, postedDay: null }));
   assert.equal(incomeLadder(state, NOW).received, 885000);
   state.settings.countPending = false;
   assert.equal(incomeLadder(state, NOW).received, 860000);
 });
 
-test('incomeLadder: income of a stream that no longer exists is unlinked income', () => {
+test('incomeLadder: income of a stream that no longer exists counts as received, never as steady pay', () => {
   const state = household();
   state.streams.pop();
   const ladder = incomeLadder(state, NOW);
-  assert.deepEqual(ladder.byStream.map((row) => [row.id, row.received]), [['str_pay', 750000], [null, 110000]]);
+  assert.deepEqual([ladder.received, ladder.salary, ladder.cash, ladder.est], [860000, 750000, 0, false]);
+  state.streams.pop();
+  const none = incomeLadder(state, NOW);
+  assert.deepEqual([none.received, none.salary, none.grossApprox], [860000, 0, 4300000]);
 });
 
 test('incomeLadder: no income, no growth rate and nothing divided by zero', () => {
   const state = defaultState(at(2026, 1, 1));
   state.accounts.push(bankAccount('acc_chk', 'checking', 100000));
   assert.deepEqual(incomeLadder(state, NOW), {
-    received: 0, days: 0, partial: true, thin: true, annualised: 0, grossApprox: 0, byStream: [],
+    received: 0, days: 0, partial: true, thin: true, annualised: 0, grossApprox: 0, salary: 0, salaryEst: false, cash: 0, est: false,
     ladder: [10000000, 20000000, 50000000, 100000000].map((target) => ({ target, reached: false, fraction: 0 })),
     next: { target: 10000000, gap: 10000000, fraction: 0 },
     final: { target: 100000000, by: '2029-12-31', requiredGrowth: null },
@@ -532,6 +531,60 @@ test('incomeLadder: a deadline that has passed or is unreadable gives no growth 
     assert.equal(final.requiredGrowth, null);
     assert.equal(final.by, typeof by === 'string' ? by : '');
   }
+});
+
+/** A payment another app reported (a move tapped in, on no bank account), or one paid in cash. */
+const reportedPay = (day, amount, fields = {}) => tx(null, day, amount, { source: 'manual', flow: 'in', kind: 'income', category: 'income', via: 'income', income: { source: 'sessions', payer: 'p-lark', id: 'a' + sequence }, ...fields });
+
+test('L1 incomeLadder: a payment another app reported counts once, and money in pencil or pending makes the figure an estimate', () => {
+  const state = household();
+  // reported, and met by the deposit of May 4: once, as its deposit
+  state.txs.push(reportedPay('2026-05-04', 60000, { matchId: state.txs.find((one) => one.day === '2026-05-04').id }));
+  assert.deepEqual([incomeLadder(state, NOW).received, incomeLadder(state, NOW).est], [860000, false]);
+  // reported and not at the bank yet: counted, in pencil
+  state.txs.push(reportedPay('2026-06-08', 25000));
+  const pencil = incomeLadder(state, NOW);
+  assert.deepEqual([pencil.received, pencil.est, pencil.salary, pencil.salaryEst, pencil.cash], [885000, true, 750000, false, 0]);
+  // paid in cash: counted and named, and no estimate
+  const cash = household();
+  cash.accounts.push(makeAccount({ id: 'acc_cash', source: 'manual', type: 'cash', role: 'cash-in-hand', name: 'Cash in hand', balance: 0 }));
+  cash.txs.push(reportedPay('2026-06-08', 25000, { accountId: 'acc_cash' }));
+  assert.deepEqual([incomeLadder(cash, NOW).received, incomeLadder(cash, NOW).cash, incomeLadder(cash, NOW).est], [885000, 25000, false]);
+  // a paycheck that has not posted: the pay in it is an estimate too
+  const pending = household();
+  pending.txs.push(income(TODAY, 150000, 'str_pay', { pending: true, postedDay: null }));
+  assert.deepEqual([incomeLadder(pending, NOW).salary, incomeLadder(pending, NOW).salaryEst, incomeLadder(pending, NOW).est], [900000, true, true]);
+});
+
+test('L2 incomeLadder: pay filed to a Steady pay source is grossed up, pay filed elsewhere is not, and an unfiled salary stream is', () => {
+  const key = (state, mkey) => merchantKeyOf(state.txs.find((one) => one.mkey === mkey).mkey);
+  const build = (fill) => {
+    const state = household();
+    for (const one of state.txs) if (one.streamId === 'str_pay') one.mkey = 'northwind'; else if (one.streamId === 'str_cli') one.mkey = 'clients';
+    seedFlows(state, NOW);
+    fill(state);
+    return incomeLadder(state, NOW);
+  };
+  const steady = 'n0000000000001';
+  const other = 'n0000000000002';
+  assert.equal(build(() => {}).salary, 750000, 'nothing filed: the salary stream');
+  // the clients' 1,000.00 filed to a Steady pay source is grossed up beside it
+  assert.equal(build((s) => { makeInlet(s, { name: 'Retainer', kind: 'steady' }, NOW, steady); noteInto(s, key(s, 'clients'), steady, NOW); }).salary, 850000);
+  // the salary filed to a source of another kind, or to Windfalls, is the owner's say that it is not steady pay
+  assert.equal(build((s) => { makeInlet(s, { name: 'Projects', kind: 'job' }, NOW, other); noteInto(s, key(s, 'northwind'), other, NOW); }).salary, 0);
+  assert.equal(build((s) => { noteInto(s, key(s, 'northwind'), WINDFALL, NOW); }).salary, 0);
+  assert.equal(build((s) => { noteInto(s, key(s, 'northwind'), WINDFALL, NOW); }).grossApprox, 4300000, 'and all of it still counts as received');
+});
+
+test('L3 incomeLadder: the year starts at the shared floor, so a deeper record reads the ladder the youngest device reads', () => {
+  const state = household();
+  state.txs.push(income('2026-01-15', 150000, 'str_pay'));
+  assert.deepEqual([incomeLadder(state, NOW).days, incomeLadder(state, NOW).received], [147, 1010000]);
+  // another device's record starts on Mar 30: the copy's floor is the later day
+  seedFlows(state, NOW);
+  state.share.flows.since = '2026-03-30';
+  assert.deepEqual([incomeLadder(state, NOW).days, incomeLadder(state, NOW).received], [73, 860000]);
+  assert.deepEqual(incomeLadder(state, NOW), incomeLadder(household(), NOW));
 });
 
 /* -------------------------------------------------------------- cardPayoff */
@@ -820,7 +873,7 @@ test('an empty, partial or missing document is answered with zeros and nulls', (
       atPace: { months: 0, day: TODAY }, atScenario: { months: 0, day: TODAY },
     });
     assert.deepEqual(incomeLadder(state, NOW), {
-      received: 0, days: 0, partial: true, thin: true, annualised: 0, grossApprox: 0, byStream: [], ladder: [], next: null,
+      received: 0, days: 0, partial: true, thin: true, annualised: 0, grossApprox: 0, salary: 0, salaryEst: false, cash: 0, est: false, ladder: [], next: null,
       final: { target: 0, by: '', requiredGrowth: null },
     });
     assert.deepEqual(cardPayoff(state, NOW), {

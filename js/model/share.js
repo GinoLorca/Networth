@@ -22,7 +22,7 @@ import {
 } from './corrections.js';
 import { applyPrefs, exportPrefs, isBlankPrefs, mergePrefs, noteSeenPrefs, prefsDiffer, prefsUnseen, readPrefs } from './prefs.js';
 import { applyGame, arrivedGame, exportGame, gameDiffers, hearServer, hearsServer, isBlankGame, mergeGame, readGame } from './game.js';
-import { arrivedFlows, boundFlows, exportFlows, floorOf, flowsDiffer, heldRemovals, isBlankFlows, isNotPay, mergeFlows, notPayKeys, readFlows, readFlowsWhole, takeCells, takeFlows } from './flowsection.js';
+import { applyFlows, arrivedFlows, boundFlows, exportFlows, floorOf, flowsDiffer, heldRemovals, isBlankFlows, isNotPay, mergeFlows, notPayKeys, readFlows, readFlowsWhole, takeCells, takeFlows } from './flowsection.js';
 
 const VERSION = 1;
 const APP = 'networth';
@@ -397,6 +397,9 @@ export function applyShared(state, merged, nowMs) {
       delete tombs[id];
     }
   }
+  // the decisions reach a payment made just now: its verdict came in the same round, or was waiting for it (an Undo's
+  // earlier copy is patched here too, and no run of detection follows there)
+  if (ops.some((one) => one.op === 'create')) applyFlows(state, nowMs);
   return corrected ? { changed: true, corrected } : { changed: true };
 }
 

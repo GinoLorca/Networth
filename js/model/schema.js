@@ -303,6 +303,12 @@ export const STREAM_KINDS = {
  * @property {string} [madeFor]           a line this device made for a subscription the owner confirmed on another device,
  *                                        before detection found it: the decision's key in `flows.lines`; it goes with the
  *                                        decision, and it does not lapse (its cadence stays free for detection to correct)
+ * @property {string[]} [outBy]           a line the owner took out of the Book: the keys in `flows.lines` of the decisions that
+ *                                        say so (two when two devices each said it before they met), so each stays on this line
+ *                                        whatever the payee's other lines are charged since (this device only); it goes when
+ *                                        the line is no longer taken out
+ * @property {true} [outEarly]            with outBy, while a decision made on another device waits for the first reading of the
+ *                                        bank here after it (flowsection.js letEarlyBack)
  */
 
 /**

@@ -122,7 +122,7 @@ export function makeDerived(state, now, opts) {
     cardMonths(n = 6) { return once('cardMonths:' + n, () => allCardsMonths(state, n, now, shared())); },
     cardMonthsFor(id, n = 6) { return once('cardMonthsFor:' + id + ':' + n, () => cardMonths(state, id, n, now, shared())); },
 
-    get bookTotals() { return once('bookTotals', () => bookTotals(state)); },
+    get bookTotals() { return once('bookTotals', () => bookTotals(state, today)); },
     /** The checklist of the payments the owner sends: this month's, and what is still unpaid from earlier months. */
     get byHand() { return once('byHand', () => byHandMonth(state, today, now)); },
     upcoming(days = 30) { return once('upcoming:' + days, () => upcoming(state, today, days)); },

@@ -33,7 +33,7 @@ import { context, toast } from '../runtime.js';
 import { fmt, toCents } from '../model/money.js';
 import { addDays, addMonthsYm, fmtDate, fmtMonth, isYmd, monthOf, relDay } from '../model/dates.js';
 import { ACCOUNT_TYPES, CADENCES, CATEGORIES, KLASSES, PURPOSES, accountLabel, klassLabel, makeRecurring } from '../model/schema.js';
-import { annualCost, dailyCost, nextOccurrence } from '../model/book.js';
+import { annualCost, dailyCost, idleLines, nextOccurrence } from '../model/book.js';
 import { merchantOf } from '../model/classify.js';
 import { refresh } from '../model/detect.js';
 import { addByHand, byHandMonth, editByHand, removeByHand } from '../model/byhand.js';
@@ -298,6 +298,9 @@ export function render(ctx, params) {
   const manual = isNew || v.source === 'manual';
   const fed = isNew ? [] : Object.keys(FED_FIELDS).filter((field) => hasLock(v, field));
   const charges = isNew ? { count: 0, last: null } : chargesOf(ctx.state, v.id);
+  // a line whose cut would free nothing (it pays a card, say) is told so before it is marked, in the plan's own words
+  const idle = !isNew && rec.active ? idleLines(ctx.state, ctx.today)(rec) : null;
+  const apart = idle && idle !== 'stopped' ? phrase('book.idle.' + idle, ctx.words) : '';
 
   return html`<form class="sheet-body" data-submit="recurring.save" data-input="recurring.touch" data-id="${id}" ${subMode ? html`data-sub="1"` : ''} novalidate ${attrs({ 'data-cover': !!ctx.state.settings.cover })}>
     <p class="sheet-head lab"><b>${sayHtml('recurring.entry', ctx.words)}</b><i class="sep"></i>${isNew ? 'added by hand' : v.source === 'manual' ? 'entered by you' : 'found in the bank feed'}</p>
@@ -370,7 +373,7 @@ export function render(ctx, params) {
       <div class="seg seg-block" role="radiogroup" aria-label="Verdict">
         ${VERDICTS.map(([key, text]) => html`<label class="seg-opt"><input type="radio" name="verdict" value="${key}" ${attrs({ checked: key === (v.verdict || '') })}><span>${text}</span></label>`)}
       </div>
-      <span class="field-help cap">${sayHtml('recurring.verdict', ctx.words)}</span>
+      <span class="field-help cap">${apart ? say('recurring.verdict.apart', ctx.words, { why: apart }) : sayHtml('recurring.verdict', ctx.words)}</span>
     </fieldset>
 
     <label class="field">

@@ -625,7 +625,7 @@ everywhere('every other reading of the document is finite and presentable', ({ s
   assert.equal(readings.projection.start, Math.floor(ledger.position().live));
   assert.equal(readings.payoff.owed, readings.cardsNow.owed);
   assert.equal(readings.payoff.never, false);
-  assert.ok(readings.ladder.byStream[0].kind === 'salary' && readings.ladder.received > 4000000, 'a year of pay');
+  assert.ok(readings.ladder.salary > 0 && readings.ladder.received > 4000000, 'a year of pay');
   assert.equal(readings.chips.length, 6);
   assert.equal(readings.onCard.netWorth, -45000);
 });

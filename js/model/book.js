@@ -3,8 +3,8 @@
  * Pure. Imports: schema, dates, money only. Must NOT import ledger.
  */
 
-import { CADENCES } from './schema.js';
-import { addDays, addMonths, addMonthsYm, daysInMonth, diffDays, isYmd, monthOf, parts, startOfMonth } from './dates.js';
+import { ACCOUNT_TYPES, CADENCES } from './schema.js';
+import { addDays, addMonths, addMonthsYm, daysInMonth, diffDays, gameDay, isYmd, monthOf, parts, startOfMonth } from './dates.js';
 import { roundCents, sum } from './money.js';
 
 /** How each cadence steps: a fixed number of days, a number of months, or twice a month. */
@@ -166,13 +166,18 @@ export function upcoming(state, fromDay, days) {
 /**
  * Totals of the active Book.
  * @param {object} state
+ * @param {string} [today]  the day it is read on; with it, a line whose cut would free nothing (idleLines) is in neither
+ *                          `review` nor `cut`
  * @returns {{ count: number, perMonth: number, perYear: number, perDay: number,
  *             byPurpose: { purpose: string, perMonth: number }[],
  *             byCategory: { category: string, perMonth: number }[],
  *             review: number, cut: number }}   review / cut = monthly cents carrying those verdicts
  */
-export function bookTotals(state) {
+export function bookTotals(state, today) {
   const entries = activeEntries(state);
+  const marked = entries.filter((rec) => rec.verdict === 'review' || rec.verdict === 'cut');
+  const idle = marked.length && isYmd(today) ? idleLines(state, today) : () => null;
+  const markedCost = (verdict) => sum(marked.filter((rec) => rec.verdict === verdict && !idle(rec)), monthlyCost);
   return {
     count: entries.length,
     perMonth: sum(entries, monthlyCost),
@@ -180,9 +185,83 @@ export function bookTotals(state) {
     perDay: roundCents(sum(entries, dailyCost)),
     byPurpose: monthlyBy(entries, 'purpose', purposeOf),
     byCategory: monthlyBy(entries, 'category', categoryOf),
-    review: sum(entries.filter((rec) => rec.verdict === 'review'), monthlyCost),
-    cut: sum(entries.filter((rec) => rec.verdict === 'cut'), monthlyCost),
+    review: markedCost('review'),
+    cut: markedCost('cut'),
   };
+}
+
+/**
+ * Why cutting a line of the Book would free nothing on `today`, or null when it would free its cost a month: the one rule
+ * of the Book's "Under review" and "Marked to cut" (bookTotals) and of the plan (flows.cutLines, flowplan.js).
+ * - 'payment': it pays a card, or its charges are payments: no page counts it as spent. 'transfer': it moves money between
+ *   the owner's accounts, nor is that spent.
+ * - 'game': it holds no charge and the moves of its merchant are filed to the daily game, which counts them.
+ * - 'stopped': no charge for a period and a half (entryLapsed) up to the day of the bank data (heardDays), so its saving
+ *   is already in what the owner spends.
+ *   Detection takes out of the Book a line it found; one the owner named, priced, typed, added or put back stays in it.
+ *   A payment the owner sends never stops by itself: it is owed until it is switched off.
+ * - 'debt': it pays down a loan on record: it lowers what is owed, and is no cost.
+ * @param {object} state
+ * @param {string} today
+ * @returns {(rec: object) => 'payment'|'transfer'|'game'|'stopped'|'debt'|null}
+ */
+export function idleLines(state, today) {
+  const list = (key) => (state && Array.isArray(state[key]) ? state[key] : []);
+  const groups = new Map(list('accounts').filter((a) => a && ACCOUNT_TYPES[a.type]).map((a) => [a.id, ACCOUNT_TYPES[a.type].group]));
+  // a charge or a move that counts: at the bank, out, not declined, not matched to another. The links are asked first and a
+  // merchant's moves only for a line with no charge of its own: this runs on every render, over every row
+  const counts = (tx) => tx.kind !== 'decline' && !tx.matchId && tx.source !== 'manual' && tx.flow !== 'in';
+  const latest = new Map();
+  for (const tx of list('txs')) {
+    if (!tx || !tx.recurringId || !counts(tx) || !isYmd(tx.day)) continue;
+    const seen = latest.get(tx.recurringId);
+    if (!seen || tx.day > seen.day) latest.set(tx.recurringId, tx);
+  }
+  const heard = heardDays(state, today);
+  const inGame = (rec) => list('txs').some((tx) => tx && tx.klass === 'game' && tx.mkey === rec.mkey && !tx.recurringId
+    && (rec.accountId == null || tx.accountId === rec.accountId) && counts(tx));
+  return (rec) => {
+    const last = latest.get(rec.id) || null;
+    const sent = rec.byHand === true;
+    const pays = rec.toAccountId != null ? groups.get(rec.toAccountId) : null;
+    if (pays !== 'card' && rec.category === 'transfer') return 'transfer';
+    if (pays === 'card' || rec.category === 'card_payment' || (!sent && last && last.kind === 'payment')) return 'payment';
+    if (!sent && !last && rec.mkey && inGame(rec)) return 'game';
+    if (entryLapsed({ ...rec, anchor: chargedSince(rec, null) }, last && last.day, heard(rec))) return 'stopped';
+    return pays === 'debt' ? 'debt' : null;
+  };
+}
+
+/**
+ * The day a line's silence is counted up to: the day of the bank data for its account. While a bank is silent no charge can
+ * arrive, so those days are not days without one. The accounts of one connection are read together: the newest date among
+ * them is the day the bank was heard. A line on no account of a bank, or on one the owner hid (closed, say), is read up to
+ * the newest bank data there is, and with no bank on record up to `today`.
+ * @returns {(rec: object) => string}
+ */
+export function heardDays(state, today) {
+  const hour = state && state.settings && state.settings.rolloverHour;
+  const newest = new Map(); // a connection -> its newest day; null -> the newest of them all
+  const bankOf = new Map();
+  for (const account of state && Array.isArray(state.accounts) ? state.accounts : []) {
+    if (!account || account.source !== 'bank' || !(account.asOf > 0)) continue;
+    const bank = (account.ext && account.ext.conn) || account.id;
+    if (!account.hidden) bankOf.set(account.id, bank);
+    const day = gameDay(account.asOf, Number.isFinite(hour) ? hour : 0);
+    for (const key of [bank, null]) if (!(newest.get(key) >= day)) newest.set(key, day);
+  }
+  return (rec) => {
+    const day = newest.get(bankOf.has(rec.accountId) ? bankOf.get(rec.accountId) : null);
+    return day < today ? day : today;
+  };
+}
+
+/**
+ * The day a line's silence is counted from: its last charge, or, never charged, its own date, or the day the owner added it
+ * when that is later (nothing is known of a line before it was added).
+ */
+export function chargedSince(rec, lastDay) {
+  return isYmd(lastDay) ? lastDay : firstDayOf(rec) || rec.anchor;
 }
 
 /**

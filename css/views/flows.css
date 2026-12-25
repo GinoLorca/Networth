@@ -90,10 +90,10 @@
 .fl-merchants > li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; column-gap: var(--s-2); padding: 3px 0; }
 .fl-m-name { min-width: 0; font-size: .875rem; overflow-wrap: anywhere; }
 .fl-merchants .fig { font-size: .9375rem; white-space: nowrap; }
-/* the target closes the opened category: the category's own hairline is its rule (one rule a row), so Analysis' line
-   under a setting is not drawn here */
+/* the way to the category's target in the plan closes the opened category */
 .fl-target { margin-top: var(--s-2); }
-.fl-cat-body .fl-target { border-bottom: 0; }
+/* it holds an amount among its words: it wraps as a sentence does (a text button keeps to one line elsewhere) */
+.fl-target .btn-link { display: inline-block; padding: 7px 0; white-space: normal; text-align: left; }
 .fl-total { margin-top: var(--s-2); padding: 8px 0 7px; border-top: var(--rule); border-bottom: var(--rule-hair); }
 .fl-top-m { margin-top: var(--s-3); }
 .fl-top-m .lab { margin-right: 6px; }
@@ -226,9 +226,100 @@
   .fl-fig-table > summary { min-height: var(--tap); padding: 12px 0; }
 }
 
+/* ---------------------------------------------------------------- the plan */
+
+/* the contents line, under the period: Out, In, Plan */
+.fl-contents { display: flex; flex-wrap: wrap; gap: var(--s-1) 32px; margin-top: var(--s-3); }
+
+/* a part the page goes to (the contents line, a way in, the Board's link): it stops short of the window's edge, its rule
+   in view, and takes the focus so a reader goes on from there; the ring is for a keyboard */
+:is(#fl-went-h, #fl-in-h, #fl-subs-h, #fl-plan-h, .fl-plan .fl-s-item) { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 16px); }
+:is(#fl-went-h, #fl-in-h, #fl-subs-h, #fl-plan-h, .fl-plan .fl-s-item):focus:not(:focus-visible) { outline: none; }
+
+.fl-p-rows { margin-top: var(--s-2); border-top: var(--rule-hair); }
+.fl-plan { padding-bottom: 0; }
+/* the figure at a row's right: the amount in the figure's size, "a month" beside it, small */
+.fl-p-fig { margin-left: auto; font-size: .875rem; line-height: 1.2; font-style: italic; text-align: right; white-space: nowrap; color: var(--ink-2); }
+.fl-p-fig .fig { font-size: 1.125rem; color: var(--ink); }
+.fl-p-fig .fig:not(.est) { font-style: normal; }
+
+/* a target: its category, the field set in place beside it, and what it would free */
+.fl-plan .fl-s-list { margin-top: 0; }
+.fl-p-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-3); }
+.fl-p-name .an-in { font-size: var(--t-fig-s); }
+.fl-p-name .an-in input { text-align: left; }
+.fl-p-form { margin-top: var(--s-3); max-width: 32rem; }
+/* the two fields side by side where the form itself has room (in a way's column it may not), else one over the other */
+.fl-p-form .field-row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+.fl-p-form .field + .field { margin-top: 0; }
+
+/* the total: the sum's rule over it, as an account is ruled off */
+.fl-p-total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px var(--s-4); margin-top: var(--s-4); padding: 9px 0 8px; border-top: var(--rule); border-bottom: var(--rule-hair); }
+.fl-p-if { flex: 1 1 14rem; min-width: 0; font-size: var(--t-body); line-height: 1.3; }
+.fl-p-sum { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; margin-left: auto; text-align: right; font-style: italic; color: var(--ink-2); font-size: .875rem; }
+.fl-p-month .fig { font-size: var(--t-fig-l); color: var(--ink); }
+.fl-p-year .fig { font-size: 1rem; }
+.fl-p-none { font-size: var(--t-body); font-style: italic; }
+
+/* a goal: its bar under its name, the rate and what is short under the bar */
+.fl-p-bar { margin: 7px 0 5px; }
+/* no rate is read yet: a bare frame, not the bar of a goal with nothing in it */
+.fl-p-bar.is-unread { border-color: var(--hair); background-color: transparent; }
+.fl-p-pick .cap { margin-top: var(--s-1); }
+/* the plan's three pluses are one: the button's own, as "+ Add a target" writes it */
+.fl-plan .fl-s-gone > summary::before { font: inherit; color: inherit; }
+
+/* what the plan is worth in money in: one sentence, set as a sentence */
+.fl-p-bridge { margin-top: var(--s-4); padding: 10px 0 12px; border-top: var(--rule); }
+.fl-p-bridge-line { margin-top: 6px; font-family: var(--f-display); font-style: italic; font-size: 1.3125rem; line-height: 1.24; max-width: 32ch; }
+
+.fl-p-ladder { padding: 10px 0 0; border-top: var(--rule-hair); }
+.fl-p-ladder:first-child { border-top: 0; }
+.fl-p-ladder-text { font-size: var(--t-body); }
+.fl-p-how { max-width: 62ch; }
+.fl-p-share { margin-top: var(--s-2); }
+.fl-p-share .an-in { margin-left: auto; }
+.fl-p-share + .cap { margin-top: var(--s-2); }
+
+/* nothing set: an invitation. The lead beside the daily game, then the three ways in, a column each where there is room */
+.fl-p-lead { margin-top: var(--s-2); max-width: 54ch; font-size: var(--t-lede); line-height: 1.42; text-wrap: pretty; }
+/* one row beside the lead: the column's own rules are its rules */
+.fl-p-only { margin-top: 0; border-top: 0; }
+.fl-p-only > .row { border-bottom: 0; }
+.fl-p-ways { display: grid; border-top: var(--rule); border-bottom: var(--rule); }
+.fl-p-way { min-width: 0; padding: 12px 0 14px; }
+.fl-p-way + .fl-p-way { border-top: var(--rule-hair); }
+.fl-p-way-name { font-family: var(--f-display); font-size: var(--t-fig-l); line-height: 1.15; }
+.fl-p-way .fl-s-why { margin-top: 3px; max-width: 40ch; }
+.fl-p-way-act { margin-top: var(--s-2); }
+.fl-p-way .fl-p-pick { margin-top: 0; }
+/* here the way's button opens its choices: one word for one thing, no plus before it */
+.fl-p-way .fl-p-pick > summary { padding: 0; }
+.fl-p-way .fl-p-pick > summary::before { content: none; }
+.fl-p-aside { border-top: 0; }
+.fl-plan .fl-p-aside .fl-s-item { border-bottom: var(--rule); }
+.fl-p-ways + .cols, .fl-p-aside + .cols { border-top: 0; }
+@media (min-width: 1100px) {
+  .fl-plan .col > .fl-s-head:first-child { margin-top: 0; }
+}
+/* the three short words of the contents line are 44px wide to press too */
+@media (max-width: 719px) {
+  .fl-contents .btn-link::after { inset: -8px -15px; }
+}
+@media (min-width: 720px) {
+  /* the names, the notes and the buttons each on one line across the three, whatever opens under a button */
+  .fl-p-ways { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fl-p-way { display: grid; grid-template-rows: subgrid; grid-row: span 3; align-content: start; padding: 14px 20px 18px; }
+  .fl-p-way + .fl-p-way { border-top: 0; border-left: var(--rule-hair); }
+  .fl-p-way:first-child { padding-left: 0; }
+  .fl-p-way:last-child { padding-right: 0; }
+}
+
 /* --------------------------------------------------------------- forced colours */
 
 @media (forced-colors: active) {
   .fl-faces .seg-opt[aria-current="page"] { background-color: Highlight; color: HighlightText; forced-color-adjust: none; }
   .fl-share > i { background: Highlight; forced-color-adjust: none; }
+  /* a bar's fill is a background, which is dropped here: without this the goal's progress is an empty frame */
+  .fl-plan .bar i { background: Highlight; forced-color-adjust: none; }
 }

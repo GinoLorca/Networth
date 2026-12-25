@@ -29,7 +29,7 @@ import { roundCents } from './money.js';
 import { addDecline, mergeFeed } from './merge.js';
 import { computeHabit, refresh } from './detect.js';
 import { merchantOf } from './classify.js';
-import { noteInto, seedFlows } from './flowsection.js';
+import { decideLine, noteInto, seedFlows } from './flowsection.js';
 import { INCOME_FORMAT, answerPayer, applyIncomeReading } from './income.js';
 import { merchantKeyOf } from './corrections.js';
 import { appKey, dismissOffer, editInlet, makeInlet } from './inlets.js';
@@ -939,6 +939,8 @@ export function buildDemoState(nowMs, opts) {
   enterCardTerms(state);
   beginMatch(state, addDays(today, -DEMO_MATCH_DAYS));
   addOwnerNotes(state, today, asOf);
+  // the app's sample holds a target the plan counts in place of the cafes' (the daily game's own budget is its win line)
+  if (moneyIn) state.settings.targets = { ...PLAN_TARGETS };
   if (moneyIn) addReported(state, today, asOf);
   refresh(state, asOf);
   settleIds(state, seed);
@@ -946,7 +948,10 @@ export function buildDemoState(nowMs, opts) {
   // the owner's decisions travel in the `flows` section: the sample holds its copy from the start (seeded at 0), so the
   // repertoire shows its three groups and its choices can be tried (they are kept nowhere, like the rest of it)
   seedFlows(state, asOf);
-  if (moneyIn) addSources(state, asOf);
+  if (moneyIn) {
+    addSources(state, asOf);
+    addVerdicts(state, asOf);
+  }
   return state;
 }
 
@@ -1008,6 +1013,18 @@ function addSources(state, asOf) {
   }
   dismissOffer(state, appKey('rentals'), asOf);
   refresh(state, asOf);
+}
+
+/** The sample owner's target in the plan (pass 4): $60 a month for entertainment, always under what it costs. */
+const PLAN_TARGETS = Object.freeze({ entertainment: 6000 });
+/** Their verdicts: a video service cut 45 days back, so one of its monthly charges always came after it; a line under review. */
+const CUT_LINE = { text: 'HULU 877-824-4858 CA', daysAgo: 45 };
+const REVIEWED_LINE = { text: 'APPLE.COM/BILL 866-712-7753 CA' };
+
+function addVerdicts(state, asOf) {
+  const lineOf = (text) => state.recurring.find((rec) => rec.mkey === merchantOf({ description: text }).mkey);
+  decideLine(state, lineOf(CUT_LINE.text), 'verdict', 'cut', asOf - CUT_LINE.daysAgo * DAY_MINUTES * 60000);
+  decideLine(state, lineOf(REVIEWED_LINE.text), 'verdict', 'review', asOf);
 }
 
 /** A subscription the sample owner added by hand before its first charge: the repertoire's "Added by you". */

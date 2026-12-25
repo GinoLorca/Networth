@@ -17,12 +17,14 @@
  *   leaks(state, nowMs, days)           fees and interest, the daily game, small and often, doubled, price rises, and
  *                                       still charging after a cut
  *   bookBills(state, today)             the Book's lines that are not subscriptions, by cost a month
+ *   cutLines(state, today)              the Book's lines marked to cut, running (still charging, due …) and stopped, and
+ *                                       the names under review, for the plan (flowplan.js)
  *   repertoire(state, nowMs)            subscriptions: on the list, possible (scored, Appendix A), dismissed, added by you
  *   recentMerchants(state, nowMs)       the merchants of 13 months, newest first, for "+ Add a subscription"
  *
  * The owner's decisions (subscriptions, verdicts, lines added by hand, targets) travel in the `flows` section
- * (flowsection.js, ARCHITECTURE 3.11); its shared floor `since` bounds the queue and every comparison. Deposits join
- * the queue in pass 3 (moveQueue returns money out only); the plan comes in pass 4.
+ * (flowsection.js, ARCHITECTURE 3.11); its shared floor `since` bounds the queue and every comparison. moveQueue returns
+ * money out only: the deposits to file are inlets.js's, and the plan's figures flowplan.js's.
  *
  * Pure: no clock (every function that needs "now" takes nowMs), no DOM, no storage.
  */
@@ -33,7 +35,7 @@ import { makeLedger } from './ledger.js';
 import { confirmMove, correctionReach, learnRule, ruleMarkedReview, ruleOfRow, spendIndex } from './classify.js';
 import { accountKeys, noteMove, rowWhere } from './corrections.js';
 import { refresh } from './detect.js';
-import { annualCost, nextOccurrence } from './book.js';
+import { BILL_LAPSE_PERIODS, annualCost, byHandStandingOf, chargedSince, earlyDays, entryLapsed, heardDays, idleLines, nextOccurrence } from './book.js';
 import { cellValue, decisionsFor, floorOf, lineFacts, lineHistory, storedFlows } from './flowsection.js';
 import { MERCHANT_RULES } from './rules-data.js';
 
@@ -525,8 +527,8 @@ export function fileItem(state, item, category, at, nowMs) {
 /**
  * Where the money went in a period: by class, then category, each with its share of the period's spending and its
  * change against the window before (when the record covers it); Uncategorized as a group of its own. Each category
- * holds its merchants (ledger.spendingByMerchant, counted as spendingByCategory counts). Categories with a monthly
- * target and no spending keep a row, so the target stays in reach.
+ * holds its merchants (ledger.spendingByMerchant, counted as spendingByCategory counts). A category's target is in the
+ * plan (flowplan.js), so a target alone keeps no row here.
  */
 export function whereItWent(state, nowMs, days, opts) {
   const ledger = ledgerOf(state, nowMs, opts);
@@ -546,8 +548,6 @@ export function whereItWent(state, nowMs, days, opts) {
   };
   for (const one of now) Object.assign(row(one.category), { amount: one.amount, count: one.count });
   for (const one of before) row(one.category).before = one.amount;
-  const targets = state.settings && state.settings.targets && typeof state.settings.targets === 'object' ? state.settings.targets : {};
-  for (const category of Object.keys(targets)) if (Object.hasOwn(CATEGORIES, category) && Number.isFinite(targets[category])) row(category);
   // merchants only under a category the period counts (spendingByCategory's own rows): a category kept at $0.00, whose
   // refunds outweigh its spends, lists none, so a category's merchants always add up to it
   const counted = new Set(now.map((one) => one.category));
@@ -736,7 +736,7 @@ export function leaks(state, nowMs, days, opts) {
   }
   rises.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0) || (a.id < b.id ? -1 : 1));
 
-  return { window: w, fees, game, small, doubled, rises, still: stillCharging(state, charges) };
+  return { window: w, fees, game, small, doubled, rises, still: stillCharging(state, charges, ledger.today) };
 }
 
 /** Days after a cut's day within which a charge is still the one the cut came too late for (rule 6). */
@@ -747,13 +747,15 @@ const CUT_FLOOR = '2001-01-01';
 /**
  * Rule 6, still charging after a cut: a line whose verdict is a cut made on day D (the cell's `day`), with a charge the
  * bank reported more than 3 days after D. A cut the update seeded carries the seeding day, so no earlier charge counts;
- * until a later one comes, the line is marked to cut without the claim. The latest such charge is named.
+ * until a later one comes, the line is marked to cut without the claim. The latest such charge is named, until a period
+ * and a half passes with no other, up to the day of the bank data (book.heardDays): then the line has stopped.
  * @returns {{ id: string, name: string, cut: string, day: string, cents: number, est: boolean, year: number }[]}
  */
-export function stillCharging(state, charges) {
+export function stillCharging(state, charges, today) {
   const byEntry = charges || chargesByEntry(state);
   const recs = (Array.isArray(state.recurring) ? state.recurring : []).filter((rec) => rec && typeof rec.id === 'string' && rec.byHand !== true);
   const { byLine } = decisionsFor(storedFlows(state), recs, lineHistory(state));
+  const heard = heardDays(state, today);
   const out = [];
   for (const rec of recs) {
     const one = byLine.get(String(rec.id));
@@ -763,9 +765,91 @@ export function stillCharging(state, charges) {
     const after = (byEntry.get(rec.id) || []).filter((tx) => tx.day > addDays(cell.day, CUT_GRACE_DAYS));
     if (!after.length) continue;
     const latest = after[after.length - 1];
+    if (entryLapsed(rec, latest.day, heard(rec))) continue;
     out.push({ id: rec.id, name: rec.name || rec.mkey || '', cut: cell.day, day: latest.day, cents: Math.round(latest.amount), est: !!latest.pending, year: annualCost(rec) });
   }
   return out.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0) || (a.id < b.id ? -1 : 1));
+}
+
+/** A line that stopped is told for this many days after its last charge, and a yearly one, silent for longer before it has stopped, for a season more. */
+const STOPPED_DAYS = 365;
+const STOPPED_TOLD_DAYS = 90;
+
+/** Whether the owner took a line out of the Book ("Not a recurring bill"). */
+const lockedOut = (rec) => Array.isArray(rec.locks) && rec.locks.includes('active');
+
+/** The next day of a payment the owner sends that no row and no tick has settled, from today on, as the Book prints it. */
+function nextSent(state, rec, today) {
+  const next = nextOccurrence(rec, addDays(today, -1));
+  const settled = next && byHandStandingOf(state, rec, next).some((one) => one.day === next && (one.row !== null || (one.tick !== null && one.tick.paid)));
+  return settled ? nextOccurrence(rec, next) : next;
+}
+
+/**
+ * The Book's lines the owner marked, for the plan (flowplan.js).
+ * - `running`: the active lines marked to cut whose cut would free their cost (book.idleLines), which `bookTotals().cut`
+ *   counts: `still`, charging after the cut (rule 6 above, its latest charge); `due`, its next day ahead; `missed`, that
+ *   day past with no charge since the last one (`day`); `new`, never charged. A charge that posted a few days early is its
+ *   day's (book.earlyDays), so the next day is a period on; a payment the owner sends is always `due`, on the next day it
+ *   is not paid for; `quiet`, on an account the owner hid, whose rows no page shows, so nothing is said of its days. Still
+ *   charging first, then by cost.
+ * - `stopped`: the lines marked to cut that have not been charged for a period and a half, latest first (`day` null for one
+ *   never charged): ended by detection, or kept in the Book by what the owner said of them (their name, their price, put
+ *   back); not a line the owner took out of the Book, nor one last charged over a year ago. They are counted nowhere.
+ * - `apart`: the active lines marked to cut whose cut would free nothing for another reason (`why`: book.idleLines), counted
+ *   nowhere here either: named, so an owner who marked one is told why it is in no figure. And `silent`: a line detection
+ *   took out of the Book on days no bank data came for, so nobody knows that it stopped.
+ * - `review`: the names of the active lines under review that a cut would free.
+ * - `cutIds`: every line marked to cut, running or not.
+ * - `idle`: book.idleLines of the day, for the paces.
+ * @returns {{ running: { id: string, name: string, state: 'still'|'due'|'missed'|'new'|'quiet', day: string|null, cents: number|null, est: boolean }[],
+ *   stopped: { id: string, name: string, day: string|null, quiet: boolean }[], apart: { id: string, name: string, why: string }[],
+ *   review: string[], cutIds: Set<string>, idle: (rec: object) => string|null }}
+ */
+export function cutLines(state, today) {
+  const charges = chargesByEntry(state);
+  const still = new Map(stillCharging(state, charges, today).map((one) => [one.id, one]));
+  const active = new Set(activeBook(state).map((rec) => rec.id));
+  const idle = idleLines(state, today);
+  const heard = heardDays(state, today);
+  const hidden = new Set((Array.isArray(state.accounts) ? state.accounts : []).filter((a) => a && a.hidden).map((a) => a.id));
+  const running = [];
+  const stopped = [];
+  const apart = [];
+  const review = [];
+  const cutIds = new Set();
+  for (const rec of Array.isArray(state.recurring) ? state.recurring : []) {
+    if (!rec || typeof rec.id !== 'string') continue;
+    const name = rec.name || rec.mkey || '';
+    const why = active.has(rec.id) ? idle(rec) : null;
+    if (rec.verdict === 'review' && active.has(rec.id) && !why) review.push(name);
+    if (rec.verdict !== 'cut') continue;
+    cutIds.add(rec.id);
+    const list = charges.get(rec.id) || [];
+    const last = list.length ? list[list.length - 1].day : null;
+    const quiet = hidden.has(rec.accountId);
+    if (active.has(rec.id) && !why) {
+      const charge = still.get(rec.id);
+      const sent = rec.byHand === true;
+      const due = sent ? nextSent(state, rec, today) : last ? nextOccurrence(rec, addDays(last, earlyDays(rec))) : null;
+      const past = due !== null && due < today;
+      running.push({
+        id: rec.id, name, cost: annualCost(rec), state: quiet ? 'quiet' : charge ? 'still' : due === null ? 'new' : past ? 'missed' : 'due',
+        day: quiet ? null : charge ? charge.day : past ? last : due, cents: charge ? charge.cents : null, est: charge ? charge.est : false,
+      });
+    } else if (!why && last && !lockedOut(rec) && entryLapsed(rec, last, today) && !entryLapsed(rec, last, heard(rec))) {
+      apart.push({ id: rec.id, name, why: 'silent' });
+    } else if (why === 'stopped' || (!why && last && !lockedOut(rec))) {
+      const from = chargedSince(rec, last);
+      const silence = Object.hasOwn(CADENCES, rec.cadence) ? Math.floor(BILL_LAPSE_PERIODS * CADENCES[rec.cadence].days) : 0;
+      if (from > addDays(today, -Math.max(STOPPED_DAYS, silence + STOPPED_TOLD_DAYS))) stopped.push({ id: rec.id, name, day: last, quiet, from });
+    } else if (why) apart.push({ id: rec.id, name, why });
+  }
+  const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) || (a.id < b.id ? -1 : 1);
+  running.sort((a, b) => Number(b.state === 'still') - Number(a.state === 'still') || b.cost - a.cost || byName(a, b));
+  stopped.sort((a, b) => (a.from < b.from ? 1 : a.from > b.from ? -1 : 0) || byName(a, b));
+  apart.sort(byName);
+  return { running: running.map(({ cost, ...one }) => one), stopped: stopped.map(({ from, ...one }) => one), apart, review: review.sort(), cutIds, idle };
 }
 
 /* ----------------------------------------------------------- the Book's bills */

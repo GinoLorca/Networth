@@ -3,18 +3,23 @@
  * The second face is today's Analysis (views/analysis.js); a two-option switch at the top of both moves between them.
  *
  * Sections, top to bottom (one column; from 1100px two, the queue and where it went beside the leaks and the bills):
- *   the face switch · the head and the period (30, 90 or 365 days, each against the window of the same length before)
+ *   the face switch · the head and the period (30, 90 or 365 days, each against the window of the same length before),
+ *                   and the contents line: Out, In, Plan
  *   in and out      the split bar, money out and money in with their changes, paydays like with like, "Filed by you"
  *   the queue       the moves to file (model/flows.js moveQueue): one line that opens in place under 720px; from
  *                   720px three items and "+ All n". One tap files (the transaction sheet's own save sequence).
- *   where it went   by class, then category, each with its share and change; a category opens its merchants and its
- *                   monthly target (settings.targets, as Analysis kept it); top merchants; the cash caption
+ *   where it went   by class, then category, each with its share and change; a category opens its merchants and, outside
+ *                   the daily game, the way to its target in the plan; top merchants; the cash caption
  *   leaks           fees and interest, the daily game, small and often, doubled, price rises, still charging after a
  *                   cut; never added up
  *   the Book's bills  the lines that are not subscriptions, by cost a month, and "Open the Book"
  *   subscriptions   Repertoire / Subscriptions (model/flows.js repertoire): on the list, possible (Add, Not one, the
  *                   cadence when it is not known), added by you, "+ Dismissed · n" collapsed, "+ Add a subscription";
  *                   Keep · Review · Cut on every line. Every decision travels in the `flows` section (flowsection.js).
+ *   money in        by source, the suggestions, Fig. 1; Development / Prospects (views/inflows.js)
+ *   the plan        under both columns (views/flowplan.js): the cuts, the daily game's win line and the category targets
+ *                   with what they would free a month, a goal per source, what that is worth in money in, and the
+ *                   income ladder as one line; with nothing set, an invitation
  *
  * Honesty: a bank sum is roman; any figure holding a move not yet posted, a reported payment, or a figure scaled to a
  * month or a year is italic with ≈. Cover mode covers every amount (.fig, .row-value, data-fig); counts and shares
@@ -22,26 +27,28 @@
  *
  * Actions: flows.period · flows.queue (open the queue in place) · flows.queue-all · flows.file (one tap) ·
  *          flows.sub (Add, Not one, Take off, Restore) · flows.verdict (Keep, Review, Cut) · flows.cad (a suggestion's
- *          cadence) · flows.sub-new (+ Add a subscription) · flows.notice (the notice read)
+ *          cadence) · flows.sub-new (+ Add a subscription) · flows.notice (the notice read) · the plan's (flowplan.js)
  */
 
 import { html, cx } from '../ui/dom.js';
 import { store } from '../store.js';
 import { context, toast } from '../runtime.js';
 import { navigate, setParams } from '../router.js';
-import { fmt, fmtSigned, fmtPct, fmtPlain } from '../model/money.js';
-import { diffDays, fmtDate, nowMs } from '../model/dates.js';
+import { fmt, fmtSigned, fmtPct } from '../model/money.js';
+import { fmtDate, nowMs } from '../model/dates.js';
 import { CADENCES, CATEGORIES, accountLabel, categoryLabel, klassLabel } from '../model/schema.js';
 import { correctionReach } from '../model/classify.js';
 import { PERIODS, STRAY, UNFILED, bookBills, fileItem, inAndOut, leaks, moveQueue, periodOf, repertoire, whereItWent } from '../model/flows.js';
 import { closeNotice, decideLine, decisionsFor, lineHistory, storedFlows } from '../model/flowsection.js';
 import { openSheet } from '../router.js';
 import { moveGlyph } from '../ui/glyphs.js';
-import { money } from './parts.js';
+import { money, nearDate } from './parts.js';
 import { sayHtml } from '../ui/say.js';
 import { phrase, say } from '../model/words.js';
 import { depositQueue, figOne, isWalletRefund, lookOf, moneyInBySource, suggestions } from '../model/inlets.js';
 import { devSection, inList, inSection, paydayCount } from './inflows.js';
+import { flowPlan } from '../model/flowplan.js';
+import { contentsLine, planSection, targetLink } from './flowplan.js';
 
 /** Items of the queue shown before "+ All n" (from 720px; under it, once opened). */
 const QUEUE_FIRST = 3;
@@ -100,6 +107,7 @@ function head(ctx, days, w) {
       </div>
       <span class="cap">${sayHtml('flows.period.days', ctx.words)}</span>
     </div>
+    ${contentsLine(ctx)}
     ${noticeOf(ctx)}
     ${w.comparable ? '' : html`<p class="cap fl-short">${w.firstDay
       ? html`${say(ctx.share && ctx.share.on ? 'flows.short' : 'flows.short.own', ctx.words, { date: fmtDate(w.firstDay, 'medium'), days })}${w.covered < days ? ' ' + say('flows.short.part', ctx.words, { days, covered: w.covered }) : ''}`
@@ -241,28 +249,16 @@ function queueSection(ctx, q, dq) {
 
 /* ----------------------------------------------------------- where it went */
 
-/** The monthly target field, as Analysis had it: the same settings.targets and the same action (analysis.target). */
-function targetField(ctx, category, target) {
-  const value = Number.isFinite(target) ? fmtPlain(target, { decimals: target % 100 === 0 ? 0 : 2 }) : '';
-  const width = Math.max(3, value.length) + 0.5;
-  return html`<label class="an-set fl-target">
-    <span class="lab">${sayHtml('flows.went.target', ctx.words)}</span>
-    <span class="an-in" style="${'--w:' + width + ';--min:3'}">
-      <span class="an-in-fix" aria-hidden="true">$</span>
-      <input type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" value="${value}" placeholder="—"
-        aria-label="${say('flows.went.target.aria', ctx.words, { category: categoryLabel(category) })}" data-change="analysis.target" data-cat="${category}" ${value ? html`data-fig` : ''}>
-    </span>
-  </label>`;
-}
-
-function categoryRow(ctx, row, days, targets) {
-  const target = Number.isFinite(targets[row.category]) ? targets[row.category] : null;
-  // as Analysis read it: 30 days of spending against the month's target (a longer period is taken 30 days at a time)
-  const ofTarget = target && row.amount > 0 ? pct(row.amount * 30 / days / target, ctx.words) : '';
+/**
+ * One category. `held`: its target in the plan. The share of the target is of what the category costs a month, the lines
+ * marked to cut kept (`whole`): this is money that was spent, and a verdict changes no figure here. None is read under 14 days.
+ */
+function categoryRow(ctx, row, held) {
+  const ofTarget = held && held.whole > 0 ? pct(held.whole / held.cents, ctx.words) : '';
   const cash = row.category === 'cash_withdrawal' && row.amount > 0;
   return html`<details class="fl-cat" data-key="${row.category}">
     <summary class="fl-cat-sum">
-      <span class="fl-cat-name">${categoryLabel(row.category)}${cash ? html`<em class="row-note">${sayHtml('flows.went.cashRow', ctx.words)}</em>` : ''}${ofTarget && target ? html`<em class="row-note">${sayHtml('flows.went.target.of', ctx.words, { pct: keep(ofTarget) })}</em>` : ''}</span>
+      <span class="fl-cat-name">${categoryLabel(row.category)}${cash ? html`<em class="row-note">${sayHtml('flows.went.cashRow', ctx.words)}</em>` : ''}${ofTarget ? html`<em class="row-note">${sayHtml('flows.went.target.of', ctx.words, { pct: keep(ofTarget) })}</em>` : ''}</span>
       <span class="${cx('fig fl-cat-amt', row.est && 'est')}">${row.est ? html`<span class="approx">≈</span>` : ''}${fmt(row.amount)}</span>
       <span class="fl-chg">${row.change != null ? amt(row.change, { signed: true, est: row.est }) : ''}</span>
       <span class="fl-share" style="${'--p:' + (Math.min(1, Math.max(0, row.share)) * 100).toFixed(1) + '%'}" aria-hidden="true"><i></i></span>
@@ -271,15 +267,15 @@ function categoryRow(ctx, row, days, targets) {
       ${row.merchants.length ? html`<ul class="fl-merchants" aria-label="${say('flows.went.merchants', ctx.words)}">
         ${row.merchants.map((m) => html`<li data-key="${m.mkey}"><span class="fl-m-name">${m.merchant || say('flows.queue.uncat', ctx.words)}</span><span class="fl-q-n" data-cover-keep>${m.count}×</span><span class="${cx('fig', m.est && 'est')}">${m.est ? html`<span class="approx">≈</span>` : ''}${fmt(m.amount)}</span></li>`)}
       </ul>` : ''}
-      ${row.category !== UNFILED && CATEGORIES[row.category] ? targetField(ctx, row.category, target) : ''}
+      ${targetLink(ctx, row.category, held)}
     </div>
   </details>`;
 }
 
-function wentSection(ctx, went, days) {
-  const targets = ctx.state.settings.targets || {};
+function wentSection(ctx, went, days, plan) {
+  const targets = new Map(plan.targets.map((one) => [one.category, one]));
   const head = html`<div class="sec-head">
-      <h2 class="lab" id="fl-went-h"><b>${sayHtml('flows.went', ctx.words)}</b><i class="sep"></i>${sayHtml('flows.went.note', ctx.words)}</h2>
+      <h2 class="lab" id="fl-went-h" tabindex="-1"><b>${sayHtml('flows.went', ctx.words)}</b><i class="sep"></i>${sayHtml('flows.went.note', ctx.words)}</h2>
       <span class="lab">${say('flows.io.last', ctx.words, { days })}</span>
     </div>`;
   if (!went.groups.length) {
@@ -295,7 +291,7 @@ function wentSection(ctx, went, days) {
             ? html`<button class="btn-link" type="button" data-action="flows.queue" data-open="1">${sayHtml('flows.went.file', ctx.words)} ↑</button>`
             : group.change != null ? amt(group.change, { signed: true, est: group.est }) : ''}</span>
         </p>
-        ${group.rows.map((row) => categoryRow(ctx, row, days, targets))}
+        ${group.rows.map((row) => categoryRow(ctx, row, targets.get(row.category) || null))}
       </div>`)}
     </div>
     <p class="fl-total">
@@ -354,7 +350,7 @@ function leaksSection(ctx, l, days) {
   }
   for (const c of l.still || []) {
     // still charging after a cut: the latest charge the bank reported more than 3 days after the cut's day
-    const detail = sayHtml('flows.leak.still.detail', ctx.words, { amount: amt(c.cents, { est: c.est }), date: fmtDate(c.day, 'short'), cut: fmtDate(c.cut, 'short') });
+    const detail = sayHtml('flows.leak.still.detail', ctx.words, { amount: amt(c.cents, { est: c.est }), date: nearDate(ctx.today, c.day), cut: nearDate(ctx.today, c.cut) });
     rows.push(leakRow('still:' + c.id, html`${sayHtml('flows.leak.still', ctx.words)} · ${c.name}`, detail, leakFig(c.cents, c.est), yearFig(c.year)));
   }
   return html`<section class="band fl-leaks" aria-labelledby="fl-leaks-h">
@@ -378,7 +374,7 @@ function leaksSection(ctx, l, days) {
 function billNote(ctx, line) {
   const cadence = CADENCES[line.cadence] ? CADENCES[line.cadence].label.toLowerCase() : '';
   const known = line.variable ? say('flows.bills.varies', ctx.words) : line.est ? say('flows.bills.expected', ctx.words) : say('flows.bills.last', ctx.words);
-  const next = line.next ? say('flows.bills.next', ctx.words, { date: nextDate(ctx, line.next) }) : '';
+  const next = line.next ? say('flows.bills.next', ctx.words, { date: nearDate(ctx.today, line.next) }) : '';
   return [cadence, known, next].filter(Boolean).join(' · ');
 }
 
@@ -418,6 +414,8 @@ export function render(ctx) {
   const sec = moneyInBySource(ctx.state, ctx.now, days, { ...inOpts, io });
   const offers = suggestions(ctx.state, ctx.now, inOpts);
   const fig = figOne(ctx.state, ctx.now, inOpts);
+  // the plan reads the period's leaks, and Where it went the plan's paces
+  const plan = flowPlan(ctx.state, ctx.now, days, { ...inOpts, leaks: l });
   // a wallet refund in the spending queue also offers "It was money in" (G.7.3)
   for (const item of q.items) {
     const tx = item.catchAll && item.direction === 'in' ? ctx.state.txs.find((one) => one.id === item.txId) : null;
@@ -427,9 +425,10 @@ export function render(ctx) {
     ${faceSwitch('flows', ctx.words)}
     ${head(ctx, days, io.window)}
     <div class="cols fl-cols">
-      <div class="col col-7">${inOutSection(ctx, io, days)}${queueSection(ctx, q, dq)}${wentSection(ctx, went, days)}</div>
+      <div class="col col-7">${inOutSection(ctx, io, days)}${queueSection(ctx, q, dq)}${wentSection(ctx, went, days, plan)}</div>
       <div class="col col-5">${leaksSection(ctx, l, days)}${billsSection(ctx, bills)}${subsSection(ctx, subs)}${inSection(ctx, sec, offers, fig, dq.items.length)}${devSection(ctx, sec)}</div>
     </div>
+    ${planSection(ctx, plan, offers)}
   </div>`;
 }
 
@@ -443,7 +442,7 @@ function noticeOf(ctx) {
   const notice = ctx.state.share && Array.isArray(ctx.state.share.flowsNotice) ? ctx.state.share.flowsNotice : [];
   if (!notice.length) return '';
   // each decision is named by the line of this device it reaches (the file holds no name the bank printed)
-  const lines = ctx.state.recurring.filter((rec) => rec && rec.byHand !== true);
+  const lines = ctx.state.recurring.filter(Boolean);
   const nameOf = new Map();
   for (const [id, one] of decisionsFor(storedFlows(ctx.state), lines, lineHistory(ctx.state)).byLine) {
     const rec = lines.find((line) => String(line.id) === id);
@@ -490,14 +489,8 @@ function subNote(ctx, item) {
   const cadence = item.cadence && CADENCES[item.cadence] ? CADENCES[item.cadence].label.toLowerCase() : '';
   if (!item.charged) return [cadence, say('flows.subs.noCharge', ctx.words)].filter(Boolean).join(' · ');
   const known = item.variable ? say('flows.bills.varies', ctx.words) : item.est ? say('flows.bills.expected', ctx.words) : say('flows.bills.last', ctx.words);
-  const next = item.next ? say('flows.bills.next', ctx.words, { date: nextDate(ctx, item.next) }) : '';
+  const next = item.next ? say('flows.bills.next', ctx.words, { date: nearDate(ctx.today, item.next) }) : '';
   return [cadence, known, next].filter(Boolean).join(' · ');
-}
-
-/** A next day, with its year when it is in another year or more than 300 days out (a yearly line's), as the Book says it. */
-function nextDate(ctx, day) {
-  const far = day.slice(0, 4) !== ctx.today.slice(0, 4) || diffDays(ctx.today, day) > 300;
-  return fmtDate(day, far ? 'medium' : 'short');
 }
 
 function subAmount(item) {
@@ -544,7 +537,7 @@ function subsSection(ctx, subs) {
   const ui = ctx.ui.flSubs || {};
   const shown = ui.more ? subs.possible : subs.possible.slice(0, 6);
   const head = html`<div class="sec-head">
-      <h2 class="lab" id="fl-subs-h"><b>${sayHtml('flows.subs', ctx.words)}</b><i class="sep"></i>${sayHtml('flows.subs.note', ctx.words)}</h2>
+      <h2 class="lab" id="fl-subs-h" tabindex="-1"><b>${sayHtml('flows.subs', ctx.words)}</b><i class="sep"></i>${sayHtml('flows.subs.note', ctx.words)}</h2>
       ${subs.perMonth > 0 ? html`<span class="lab">${sayHtml('flows.bills.month', ctx.words, { amount: amt(subs.perMonth, { est: true, decimals: 0 }) })} · ${sayHtml('flows.subs.year', ctx.words, { amount: amt(subs.perYear, { est: true, decimals: 0 }) })}</span>` : ''}
     </div>`;
   // the head's two figures count one scope (the list and the lines added by you); the groups give counts only

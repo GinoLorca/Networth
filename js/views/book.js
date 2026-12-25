@@ -24,7 +24,7 @@ import { openSheet } from '../router.js';
 import { fmt } from '../model/money.js';
 import { addDays, diffDays, fmtDate, isYmd, monthOf, relDay } from '../model/dates.js';
 import { ACCOUNT_TYPES, CADENCES, STREAM_KINDS, accountLabel, categoryLabel } from '../model/schema.js';
-import { annualCost, dailyCost, nextOccurrence } from '../model/book.js';
+import { annualCost, dailyCost, idleLines, nextOccurrence } from '../model/book.js';
 import { emptiedStreams } from '../model/ledger.js';
 import { decideLine } from '../model/flowsection.js';
 import { nowMs } from '../model/dates.js';
@@ -154,9 +154,12 @@ function bookModel(ctx) {
   // while pay is awaited the clock's payday is today, which no line calls the next payday (R1c)
   const payday = clock.payAwaited ? null : clock.nextPayday;
   const debts = active.filter(({ rec }) => rec.toAccountId != null);
+  const idle = idleLines(state, today);
   return {
     today, byId, charged, active, inactive, upcoming, clock, payday,
     totals: ctx.d.bookTotals,
+    // the lines of each verdict, and why the totals leave one of them out (idleLines; null: it is counted)
+    marks: Object.fromEntries(['review', 'cut'].map((verdict) => [verdict, active.filter(({ rec }) => rec.verdict === verdict).map(({ rec }) => idle(rec))])),
     debtPerMonth: debts.reduce((n, item) => n + item.perMonth, 0),
     debtCount: debts.length,
     // the owner's typed Book lines (tagged 'Entered by you'); the payments they send have their own lines (E9 F3)
@@ -210,6 +213,19 @@ function nextDay(m, rec) {
 }
 
 /* ------------------------------------------------------------------- totals */
+
+/** A verdict's lines, as its row counts them: those a cut would free, and, named apart, those it would not (idleLines). */
+function marksNote(ctx, marks, perYear) {
+  const n = (why) => marks.filter((one) => one === why).length;
+  return [
+    n(null) ? plural(n(null), 'line') : '',
+    n(null) && perYear ? html`${inFig(perYear, true)} a year` : '',
+    n('stopped') ? say('book.verdict.stopped', ctx.words, { n: n('stopped') }) : '',
+    n('payment') + n('debt') ? say('book.verdict.debt', ctx.words, { n: n('payment') + n('debt') }) : '',
+    n('transfer') ? say('book.verdict.transfer', ctx.words, { n: n('transfer') }) : '',
+    n('game') ? say('book.verdict.game', ctx.words, { n: n('game') }) : '',
+  ].filter(Boolean).map((part, i) => html`${i ? ' · ' : ''}${part}`);
+}
 
 function totalsBand(ctx, m) {
   const w = ctx.words;
@@ -268,14 +284,14 @@ function totalsBand(ctx, m) {
         </li>`)}
       </ul>
       <div class="sec-head bk-sub"><h2 class="lab"><b>Verdicts</b><i class="sep"></i>a month</h2></div>
-      ${t.review || t.cut ? html`<ul class="rows">
-        ${t.review ? html`<li class="row" data-key="review">
-          <span class="row-label">Under review <em class="row-note">${plural(m.active.filter(({ rec }) => rec.verdict === 'review').length, 'line')}</em></span>
-          <span class="row-value">${money(t.review, { est: true })}</span>
+      ${m.marks.review.length || m.marks.cut.length ? html`<ul class="rows">
+        ${m.marks.review.length ? html`<li class="row" data-key="review">
+          <span class="row-label">Under review <em class="row-note">${marksNote(ctx, m.marks.review)}</em></span>
+          ${t.review ? html`<span class="row-value">${money(t.review, { est: true })}</span>` : ''}
         </li>` : ''}
-        ${t.cut ? html`<li class="row" data-key="cut">
-          <span class="row-label">Marked to cut <em class="row-note">${plural(m.active.filter(({ rec }) => rec.verdict === 'cut').length, 'line')} · ${inFig(t.cut * 12, true)} a year</em></span>
-          <span class="row-value">${money(t.cut, { est: true })}</span>
+        ${m.marks.cut.length ? html`<li class="row" data-key="cut">
+          <span class="row-label">Marked to cut <em class="row-note">${marksNote(ctx, m.marks.cut, t.cut * 12)}</em></span>
+          ${t.cut ? html`<span class="row-value">${money(t.cut, { est: true })}</span>` : ''}
         </li>` : ''}
       </ul>` : html`<p class="cap bk-quiet">None of the ${plural(t.count, 'line')} carries a review or cut verdict. Keep, review or cut is one tap in the list below.</p>`}
     </section>
@@ -526,7 +542,7 @@ function linesBand(ctx, m) {
       </li>
       ${m.active.map((item) => entryRow(ctx, m, item))}
     </ol>
-    <p class="cap bk-foot">${moveGlyph('□', { words: ctx.words })}${sayHtml('book.lines.foot', ctx.words)} A verdict is a note to yourself and changes no figure; tap it again to clear it.
+    <p class="cap bk-foot">${moveGlyph('□', { words: ctx.words })}${sayHtml('book.lines.foot', ctx.words)} A verdict is a note to yourself: a line marked Cut counts in the plan while cutting it would free money, and no other figure changes; tap it again to clear it.
       A line the feed has not shown yet can be added by hand, and the bank’s own charges take it over when they arrive.</p>
     ${ended}
   </section>`;
@@ -667,7 +683,8 @@ function clearFormErrors() {
 export const actions = {
   /**
    * Keep, review or cut: saved on tap and locked; a second tap on the same choice clears it. The verdict travels in the
-   * `flows` section (flowsection.js decideLine, a cut with its day), so every device shows it; Undo takes it back there too.
+   * `flows` section (flowsection.js decideLine, a cut with its day), a payment the owner sends included, so every device
+   * shows it; Undo takes it back there too.
    */
   'book.verdict': ({ data }) => {
     const { id, verdict } = data;

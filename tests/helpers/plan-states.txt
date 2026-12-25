@@ -1,0 +1,390 @@
+
+=== nothing set · chess
+THE PLAN · WHAT HOLDING IT IS WORTH   [SCENARIO]
+  The daily game is in it already: at its win line it would free ≈$277 a month, ≈$3,324 a year. Add what you want to cut, to cap or to reach. Each is set once, on any device, and shows here with what it is worth.
+The daily game            ≈$277 a month
+  win line $8 a workday, $6 a day off · pace ≈$16.58 a day
+  [A cut] Mark a line Cut, in the repertoire above or in the Book: its cost a month joins the plan.   (The repertoire ↑)
+  [A target] Entertainment runs at ≈$98 a month.   (Set a target)
+  [An objective] What you want a month or a year from one of your sources.   (Set an objective)
+  Pace is the last 30 days, as a month. What holding the plan would free is a scenario, never a prediction.
+Income ladder · ≈$74,304 gross a year, over the last 365 days · next norm $100,000
+  + How the gross is worked out: ≈$57,952 came in; $49,056 of it is steady pay, read as 75% of its gross. The rest counts as received. $735 came in cash.
+
+=== nothing set · finance
+PLAN · WHAT KEEPING TO IT IS WORTH   [SCENARIO]
+  The daily budget is in it already: on target it would free ≈$277 a month, ≈$3,324 a year. Add what you want to cut, to cap or to reach. Each is set once, on any device, and shows here with what it is worth.
+The daily budget          ≈$277 a month
+  target $8 a workday, $6 a day off · pace ≈$16.58 a day
+  [A cut] Mark a charge Cut, in the subscriptions above or in Recurring: its cost a month joins the plan.   (Subscriptions ↑)
+  [A category target] Entertainment runs at ≈$98 a month.   (Set a category target)
+  [A goal] What you want a month or a year from one of your income sources.   (Set a goal)
+  Pace is the last 30 days, as a month. What keeping to the plan would free is a scenario, never a prediction.
+Income ladder · ≈$74,304 gross a year, over the last 365 days · next income target $100,000
+  + How the gross is worked out: ≈$57,952 came in; $49,056 of it is steady pay, read as 75% of its gross. The rest counts as received. $735 came in physical cash.
+
+=== nothing set, no source named · chess
+THE PLAN · WHAT HOLDING IT IS WORTH   [SCENARIO]
+  The daily game is in it already: at its win line it would free ≈$277 a month, ≈$3,324 a year. Add what you want to cut, to cap or to reach. Each is set once, on any device, and shows here with what it is worth.
+The daily game            ≈$277 a month
+  win line $8 a workday, $6 a day off · pace ≈$16.58 a day
+  [A cut] Mark a line Cut, in the repertoire above or in the Book: its cost a month joins the plan.   (The repertoire ↑)
+  [A target] Entertainment runs at ≈$98 a month.   (Set a target)
+  [An objective] Add a suggested source above, or name one: its sheet takes the objective.   (Add a source)
+  Pace is the last 30 days, as a month. What holding the plan would free is a scenario, never a prediction.
+Income ladder · ≈$74,304 gross a year, over the last 365 days · next norm $100,000
+  + How the gross is worked out: ≈$57,952 came in; $49,056 of it is steady pay, read as 75% of its gross. The rest counts as received. $735 came in cash.
+
+=== nothing set, no source named · finance
+PLAN · WHAT KEEPING TO IT IS WORTH   [SCENARIO]
+  The daily budget is in it already: on target it would free ≈$277 a month, ≈$3,324 a year. Add what you want to cut, to cap or to reach. Each is set once, on any device, and shows here with what it is worth.
+The daily budget          ≈$277 a month
+  target $8 a workday, $6 a day off · pace ≈$16.58 a day
+  [A cut] Mark a charge Cut, in the subscriptions above or in Recurring: its cost a month joins the plan.   (Subscriptions ↑)
+  [A category target] Entertainment runs at ≈$98 a month.   (Set a category target)
+  [A goal] Add a suggested income source above, or name one: its sheet takes the goal.   (Add an income source)
+  Pace is the last 30 days, as a month. What keeping to the plan would free is a scenario, never a prediction.
+Income ladder · ≈$74,304 gross a year, over the last 365 days · next income target $100,000
+  + How the gross is worked out: ≈$57,952 came in; $49,056 of it is steady pay, read as 75% of its gross. The rest counts as received. $735 came in physical cash.
+
+=== nothing on record · chess
+THE PLAN · WHAT HOLDING IT IS WORTH   
+  Nothing is in it yet, and nothing has to be. Add what you want to cut, to cap or to reach. Each is set once, on any device, and shows here with what it is worth.
+The daily game            —
+  its win line is set on day 15 on record; 0 so far
+  [A cut] Mark a line Cut, in the repertoire above or in the Book: its cost a month joins the plan.   (The repertoire ↑)
+  [A target] An amount a month for a category outside the daily game.   (Set a target)
+  [An objective] Name a source of money in: its sheet takes the objective.   (Add a source)
+Income ladder · a year’s income is read from day 60 on record; 0 so far
+
+=== nothing on record · finance
+PLAN · WHAT KEEPING TO IT IS WORTH   
+  Nothing is in it yet, and nothing has to be. Add what you want to cut, to cap or to reach. Each is set once, on any device, and shows here with what it is worth.
+The daily budget          —
+  its target is set on day 15 on record; 0 so far
+  [A cut] Mark a charge Cut, in the subscriptions above or in Recurring: its cost a month joins the plan.   (Subscriptions ↑)
+  [A category target] An amount a month for a category outside the daily budget.   (Set a category target)
+  [A goal] Name an income source: its sheet takes the goal.   (Add an income source)
+Income ladder · a year’s income is read from day 60 on record; 0 so far
+
+=== only cuts · chess
+THE PLAN · WHAT HOLDING IT IS WORTH   [SCENARIO]
+Marked to cut             ≈$22 a month
+  Hulu still charging, $9.99 on May 27 · Spotify next Jul 16
+Under review              ≈$3 a month
+  Apple services · counted once you mark it Cut
+The daily game            ≈$277 a month
+  win line $8 a workday, $6 a day off · pace ≈$16.58 a day
+  + Add a target
+If the cuts and the win line hold≈$299 a month · ≈$3,588 a year
+  Pace is the last 30 days, as a month. What holding the plan would free is a scenario, never a prediction.
+  + Set an objective
+[SCENARIO] Holding this plan is worth as much as ≈$299 a month more money in, before tax.
+Income ladder · ≈$74,304 gross a year, over the last 365 days · next norm $100,000
+  + How the gross is worked out: ≈$57,952 came in; $49,056 of it is steady pay, read as 75% of its gross. The rest counts as received. $735 came in cash.
+
+=== only cuts · finance
+PLAN · WHAT KEEPING TO IT IS WORTH   [SCENARIO]
+Marked to cut             ≈$22 a month
+  Hulu still charging, $9.99 on May 27 · Spotify next Jul 16
+Under review              ≈$3 a month
+  Apple services · counted once you mark it Cut
+The daily budget          ≈$277 a month
+  target $8 a workday, $6 a day off · pace ≈$16.58 a day
+  + Add a category target
+If the cuts and the daily target hold≈$299 a month · ≈$3,588 a year
+  Pace is the last 30 days, as a month. What keeping to the plan would free is a scenario, never a prediction.
+  + Set a goal
+[SCENARIO] Keeping to this plan is worth as much as ≈$299 a month more income, before tax.
+Income ladder · ≈$74,304 gross a year, over the last 365 days · next income target $100,000
+  + How the gross is worked out: ≈$57,952 came in; $49,056 of it is steady pay, read as 75% of its gross. The rest counts as received. $735 came in physical cash.
+
+=== only targets · chess
+THE PLAN · WHAT HOLDING IT IS WORTH   [SCENARIO]
+The daily game            ≈$277 a month
+  win line $8 a workday, $6 a day off · pace ≈$16.58 a day
+TARGETS · A MONTH
+Entertainment  $[60]      ≈$38 a month
+  pace ≈$98 a month
+Transit  $[200]           held
+  pace ≈$138 a month · under it by ≈$62 a month
+  + Add a target
+If the win line and the targets hold≈$315 a month · ≈$3,780 a year
+  Pace is the last 30 days, as a month. What holding the plan would free is a scenario, never a prediction.
+  + Set an objective
+[SCENARIO] Holding this plan is worth as much as ≈$315 a month more money in, before tax.
+Income ladder · ≈$74,304 gross a year, over the last 365 days · next norm $100,000
+  + How the gross is worked out: ≈$57,952 came in; $49,056 of it is steady pay, read as 75% of its gross. The rest counts as received. $735 came in cash.
+
+=== only targets · finance
+PLAN · WHAT KEEPING TO IT IS WORTH   [SCENARIO]
+The daily budget          ≈$277 a month
+  target $8 a workday, $6 a day off · pace ≈$16.58 a day
+CATEGORY TARGETS · A MONTH
+Entertainment  $[60]      ≈$38 a month
+  pace ≈$98 a month
+Transit  $[200]           on target
+  pace ≈$138 a month · under it by ≈$62 a month
+  + Add a category target
+If the daily target and the category targets hold≈$315 a month · ≈$3,780 a year
+  Pace is the last 30 days, as a month. What keeping to the plan would free is a scenario, never a prediction.
+  + Set a goal
+[SCENARIO] Keeping to this plan is worth as much as ≈$315 a month more income, before tax.
+Income ladder · ≈$74,304 gross a year, over the last 365 days · next income target $100,000
+  + How the gross is worked out: ≈$57,952 came in; $49,056 of it is steady pay, read as 75% of its gross. The rest counts as received. $735 came in physical cash.
+
+=== only goals (one met, one a year, a prospect) · chess
+THE PLAN · WHAT HOLDING IT IS WORTH   [SCENARIO]
+The daily game            ≈$277 a month
+  win line $8 a workday, $6 a day off · pace ≈$16.58 a day
+  + Add a target
+If the win line holds     ≈$277 a month · ≈$3,324 a year
+  Pace is the last 30 days, as a month. What holding the plan would free is a scenario, never a prediction.
+OBJECTIVES · ONE PER SOURCE
+Day job                   $3,800 a month
+  [100% bar] ≈$4,088 a month, over the last 365 days
+  met: ≈$288 a month over
+Photo shoots              $1,000 a month
+  [38% bar] ≈$381 a month, over the last 365 days
+  short ≈$619 a month: growing it by that adds ≈$7,428 a year
+Stock photos              $4,000 a year
+  [48% bar] $1,913 in the last 365 days
+  short ≈$2,087 a year, ≈$174 a month
+App builds                $500 a month
+  [empty bar] no money on record yet
+  short ≈$500 a month: growing it by that adds ≈$6,000 a year
+  + Set an objective
+[SCENARIO] Holding this plan is worth as much as growing Photo shoots by ≈$277 a month, before tax.
+Income ladder · ≈$74,304 gross a year, over the last 365 days · next norm $100,000
+  + How the gross is worked out: ≈$57,952 came in; $49,056 of it is steady pay, read as 75% of its gross. The rest counts as received. $735 came in cash.
+
+=== only goals (one met, one a year, a prospect) · finance
+PLAN · WHAT KEEPING TO IT IS WORTH   [SCENARIO]
+The daily budget          ≈$277 a month
+  target $8 a workday, $6 a day off · pace ≈$16.58 a day
+  + Add a category target
+If the daily target holds ≈$277 a month · ≈$3,324 a year
+  Pace is the last 30 days, as a month. What keeping to the plan would free is a scenario, never a prediction.
+GOALS · ONE PER INCOME SOURCE
+Day job                   $3,800 a month
+  [100% bar] ≈$4,088 a month, over the last 365 days
+  met: ≈$288 a month over
+Photo shoots              $1,000 a month
+  [38% bar] ≈$381 a month, over the last 365 days
+  short ≈$619 a month: growing it by that adds ≈$7,428 a year
+Stock photos              $4,000 a year
+  [48% bar] $1,913 in the last 365 days
+  short ≈$2,087 a year, ≈$174 a month
+App builds                $500 a month
+  [empty bar] no income on record yet
+  short ≈$500 a month: growing it by that adds ≈$6,000 a year
+  + Set a goal
+[SCENARIO] Keeping to this plan is worth as much as growing Photo shoots by ≈$277 a month, before tax.
+Income ladder · ≈$74,304 gross a year, over the last 365 days · next income target $100,000
+  + How the gross is worked out: ≈$57,952 came in; $49,056 of it is steady pay, read as 75% of its gross. The rest counts as received. $735 came in physical cash.
+
+=== everything: the sample as this pass leaves it, its cafe target kept to show the row · chess
+THE PLAN · WHAT HOLDING IT IS WORTH   [SCENARIO]
+Marked to cut             ≈$10 a month
+  Hulu still charging, $9.99 on May 27
+Under review              ≈$3 a month
+  Apple services · counted once you mark it Cut
+The daily game            ≈$277 a month
+  win line $8 a workday, $6 a day off · pace ≈$16.58 a day
+TARGETS · A MONTH
+Entertainment  $[60]      ≈$38 a month
+  pace ≈$98 a month
+  Coffee & cafes, $120: part of the daily game, whose win line is its one budget. Not counted here.   (Clear it)
+  + Add a target
+If the cut, the win line and the target hold≈$325 a month · ≈$3,900 a year
+  Pace is the last 30 days, as a month. What holding the plan would free is a scenario, never a prediction.
+OBJECTIVES · ONE PER SOURCE
+Photo shoots              $1,000 a month
+  [38% bar] ≈$381 a month, over the last 365 days
+  short ≈$619 a month: growing it by that adds ≈$7,428 a year
+  + Set an objective
+[SCENARIO] Holding this plan is worth as much as growing Stock photos by ≈$325 a month, before tax.
+Income ladder · ≈$74,304 gross a year, over the last 365 days · next norm $100,000
+  + How the gross is worked out: ≈$57,952 came in; $49,056 of it is steady pay, read as 75% of its gross. The rest counts as received. $735 came in cash.
+
+=== everything: the sample as this pass leaves it, its cafe target kept to show the row · finance
+PLAN · WHAT KEEPING TO IT IS WORTH   [SCENARIO]
+Marked to cut             ≈$10 a month
+  Hulu still charging, $9.99 on May 27
+Under review              ≈$3 a month
+  Apple services · counted once you mark it Cut
+The daily budget          ≈$277 a month
+  target $8 a workday, $6 a day off · pace ≈$16.58 a day
+CATEGORY TARGETS · A MONTH
+Entertainment  $[60]      ≈$38 a month
+  pace ≈$98 a month
+  Coffee & cafes, $120: part of the daily budget, which has its own target. Not counted here.   (Clear it)
+  + Add a category target
+If the cut, the daily target and the category target hold≈$325 a month · ≈$3,900 a year
+  Pace is the last 30 days, as a month. What keeping to the plan would free is a scenario, never a prediction.
+GOALS · ONE PER INCOME SOURCE
+Photo shoots              $1,000 a month
+  [38% bar] ≈$381 a month, over the last 365 days
+  short ≈$619 a month: growing it by that adds ≈$7,428 a year
+  + Set a goal
+[SCENARIO] Keeping to this plan is worth as much as growing Stock photos by ≈$325 a month, before tax.
+Income ladder · ≈$74,304 gross a year, over the last 365 days · next income target $100,000
+  + How the gross is worked out: ≈$57,952 came in; $49,056 of it is steady pay, read as 75% of its gross. The rest counts as received. $735 came in physical cash.
+
+=== a record of 9 days · chess
+THE PLAN · WHAT HOLDING IT IS WORTH   
+The daily game            —
+  its win line is set on day 15 on record; 9 so far
+TARGETS · A MONTH
+Entertainment  $[100]     —
+  a pace is read from day 14 on record; 9 so far
+  + Add a target
+OBJECTIVES · ONE PER SOURCE
+Day job                   $4,200 a month
+  [empty bar] a rate is read from day 60 on record; 9 so far
+  + (no button: every source has one)
+Income ladder · a year’s income is read from day 60 on record; 9 so far
+
+=== a record of 9 days · finance
+PLAN · WHAT KEEPING TO IT IS WORTH   
+The daily budget          —
+  its target is set on day 15 on record; 9 so far
+CATEGORY TARGETS · A MONTH
+Entertainment  $[100]     —
+  a pace is read from day 14 on record; 9 so far
+  + Add a category target
+GOALS · ONE PER INCOME SOURCE
+Day job                   $4,200 a month
+  [empty bar] a rate is read from day 60 on record; 9 so far
+  + (no button: every source has one)
+Income ladder · a year’s income is read from day 60 on record; 9 so far
+
+=== a record of 20 days · chess
+THE PLAN · WHAT HOLDING IT IS WORTH   [SCENARIO]
+The daily game            ≈$61 a month
+  win line $7 a day · pace ≈$9.00 a day
+TARGETS · A MONTH
+Entertainment  $[100]     ≈$83 a month
+  pace ≈$183 a month
+  + Add a target
+If the win line and the target hold≈$144 a month · ≈$1,728 a year
+  Pace is the 20 days on record, as a month. What holding the plan would free is a scenario, never a prediction.
+OBJECTIVES · ONE PER SOURCE
+Day job                   $4,200 a month
+  [empty bar] a rate is read from day 60 on record; 20 so far
+  + (no button: every source has one)
+[SCENARIO] Holding this plan is worth as much as ≈$144 a month more money in, before tax.
+Income ladder · a year’s income is read from day 60 on record; 20 so far
+
+=== a record of 20 days · finance
+PLAN · WHAT KEEPING TO IT IS WORTH   [SCENARIO]
+The daily budget          ≈$61 a month
+  target $7 a day · pace ≈$9.00 a day
+CATEGORY TARGETS · A MONTH
+Entertainment  $[100]     ≈$83 a month
+  pace ≈$183 a month
+  + Add a category target
+If the daily target and the category target hold≈$144 a month · ≈$1,728 a year
+  Pace is the 20 days on record, as a month. What keeping to the plan would free is a scenario, never a prediction.
+GOALS · ONE PER INCOME SOURCE
+Day job                   $4,200 a month
+  [empty bar] a rate is read from day 60 on record; 20 so far
+  + (no button: every source has one)
+[SCENARIO] Keeping to this plan is worth as much as ≈$144 a month more income, before tax.
+Income ladder · a year’s income is read from day 60 on record; 20 so far
+
+=== 130 days, the pace under the win line, the target held, a goal short · chess
+THE PLAN · WHAT HOLDING IT IS WORTH   [SCENARIO]
+The daily game            held
+  win line $12 a day · pace ≈$9.00 a day · inside it by ≈$91 a month
+TARGETS · A MONTH
+Entertainment  $[400]     held
+  pace ≈$244 a month · under it by ≈$156 a month
+  + Add a target
+Everything in the plan holds at this pace: there is nothing more to free.
+  Pace is the last 30 days, as a month. What holding the plan would free is a scenario, never a prediction.
+OBJECTIVES · ONE PER SOURCE
+Day job [Passed pawn]     $4,800 a month
+  [97% bar] ≈$4,679 a month, from 130 days on record
+  short ≈$121 a month: growing it by that adds ≈$1,452 a year
+  + (no button: every source has one)
+Income ladder · ≈$74,872 gross a year, from 130 days on record · next norm $100,000
+  + How the gross is worked out: $20,000 came in; $20,000 of it is steady pay, read as 75% of its gross.
+
+=== 130 days, the pace under the win line, the target held, a goal short · finance
+PLAN · WHAT KEEPING TO IT IS WORTH   [SCENARIO]
+The daily budget          on target
+  target $12 a day · pace ≈$9.00 a day · below it by ≈$91 a month
+CATEGORY TARGETS · A MONTH
+Entertainment  $[400]     on target
+  pace ≈$244 a month · under it by ≈$156 a month
+  + Add a category target
+Everything in the plan is on target at this pace: there is nothing more to free.
+  Pace is the last 30 days, as a month. What keeping to the plan would free is a scenario, never a prediction.
+GOALS · ONE PER INCOME SOURCE
+Day job [Focus]           $4,800 a month
+  [97% bar] ≈$4,679 a month, from 130 days on record
+  short ≈$121 a month: growing it by that adds ≈$1,452 a year
+  + (no button: every source has one)
+Income ladder · ≈$74,872 gross a year, from 130 days on record · next income target $100,000
+  + How the gross is worked out: $20,000 came in; $20,000 of it is steady pay, read as 75% of its gross.
+
+=== 130 days, nothing set, the pace under the win line · chess
+THE PLAN · WHAT HOLDING IT IS WORTH   
+  The daily game is in it already, inside its win line. Add what you want to cut, to cap or to reach. Each is set once, on any device, and shows here with what it is worth.
+The daily game            held
+  win line $12 a day · pace ≈$9.00 a day · inside it by ≈$91 a month
+  [A cut] Mark a line Cut, in the repertoire above or in the Book: its cost a month joins the plan.   (The repertoire ↑)
+  [A target] Entertainment runs at ≈$244 a month.   (Set a target)
+  [An objective] What you want a month or a year from one of your sources.   (Set an objective)
+  Pace is the last 30 days, as a month.
+Income ladder · ≈$74,872 gross a year, from 130 days on record · next norm $100,000
+  + How the gross is worked out: $20,000 came in; $20,000 of it is steady pay, read as 75% of its gross.
+
+=== 130 days, nothing set, the pace under the win line · finance
+PLAN · WHAT KEEPING TO IT IS WORTH   
+  The daily budget is in it already, on target. Add what you want to cut, to cap or to reach. Each is set once, on any device, and shows here with what it is worth.
+The daily budget          on target
+  target $12 a day · pace ≈$9.00 a day · below it by ≈$91 a month
+  [A cut] Mark a charge Cut, in the subscriptions above or in Recurring: its cost a month joins the plan.   (Subscriptions ↑)
+  [A category target] Entertainment runs at ≈$244 a month.   (Set a category target)
+  [A goal] What you want a month or a year from one of your income sources.   (Set a goal)
+  Pace is the last 30 days, as a month.
+Income ladder · ≈$74,872 gross a year, from 130 days on record · next income target $100,000
+  + How the gross is worked out: $20,000 came in; $20,000 of it is steady pay, read as 75% of its gross.
+
+=== a cut that stopped, a One-off with a goal · chess
+THE PLAN · WHAT HOLDING IT IS WORTH   [SCENARIO]
+Marked to cut             
+  Stopped, and no longer counted: Kitefield Cloud, last charged Sep 11
+The daily game            ≈$61 a month
+  win line $7 a day · pace ≈$9.00 a day
+  + Add a target
+If the win line holds     ≈$61 a month · ≈$732 a year
+  Pace is the last 30 days, as a month. What holding the plan would free is a scenario, never a prediction.
+OBJECTIVES · ONE PER SOURCE
+Prize money               $800 a year
+  [63% bar] $500 received; paid once, so never scaled to a year
+  short ≈$300 a year, ≈$25 a month
+  + Set an objective
+[SCENARIO] Holding this plan is worth as much as ≈$61 a month more money in, before tax.
+Income ladder · ≈$76,276 gross a year, from 130 days on record · next norm $100,000
+  + How the gross is worked out: $20,500 came in; $20,000 of it is steady pay, read as 75% of its gross. The rest counts as received.
+
+=== a cut that stopped, a One-off with a goal · finance
+PLAN · WHAT KEEPING TO IT IS WORTH   [SCENARIO]
+Marked to cut             
+  Stopped, and no longer counted: Kitefield Cloud, last charged Sep 11
+The daily budget          ≈$61 a month
+  target $7 a day · pace ≈$9.00 a day
+  + Add a category target
+If the daily target holds ≈$61 a month · ≈$732 a year
+  Pace is the last 30 days, as a month. What keeping to the plan would free is a scenario, never a prediction.
+GOALS · ONE PER INCOME SOURCE
+Prize money               $800 a year
+  [63% bar] $500 received; paid once, so never scaled to a year
+  short ≈$300 a year, ≈$25 a month
+  + Set a goal
+[SCENARIO] Keeping to this plan is worth as much as ≈$61 a month more income, before tax.
+Income ladder · ≈$76,276 gross a year, from 130 days on record · next income target $100,000
+  + How the gross is worked out: $20,500 came in; $20,000 of it is steady pay, read as 75% of its gross. The rest counts as received.

@@ -15,7 +15,7 @@ import { runsByHand } from './book.js';
 import { claimByHand, payeeKey, unpaidByPayee } from './byhand.js';
 import { incomeClaimedRows, rebuildIncome } from './income.js';
 import { applyCorrections } from './corrections.js';
-import { applyFlows, floorOf, isNotPay, notPayKeys } from './flowsection.js';
+import { applyFlows, domGap, domOf, floorOf, isNotPay, letEarlyBack, notPayKeys } from './flowsection.js';
 import { FIT_OCCURRENCES, FIT_SHARE, MAX_TEXT, PAYROLL_WORDS, fitCadence, readStream } from './payrule.js';
 
 /*
@@ -129,13 +129,21 @@ export function detectRecurring(state, nowMs) {
   // a row on the day of a payment the owner sends that the bank has not settled is that payment at
   // another amount (E9 F1): it is left free, for the checklist to offer, and joins no line, unless a
   // line of the payee that stays takes it (an amount within 10% of the line's): then it is that line's row
-  const groups = groupRows(ctx.rows.filter((tx) => !claims.has(tx.id) && isCharge(ctx, tx) &&
-    (!isOnOwedDay(owedByOwner, tx, [tx]) || isLineRow(known, tx))));
   const matched = new Set();
+  // each group with the lines it may be of; a payee with several lines is told apart by line first
+  const groups = [];
+  for (const rows of groupRows(ctx.rows.filter((tx) => !claims.has(tx.id) && isCharge(ctx, tx) &&
+    (!isOnOwedDay(owedByOwner, tx, [tx]) || isLineRow(known, tx))))) {
+    const lines = known.filter((entry) => serves(entry, rows[0]));
+    const told = tellApart(rows, lines, ctx.today);
+    if (!told) { groups.push({ rows, lines }); continue; }
+    groups.push(...told.groups);
+    for (const entry of told.out) matched.add(entry);
+  }
 
-  for (const rows of groups) {
-    const open = known.filter((entry) => !matched.has(entry) && serves(entry, rows[0]));
-    for (const { series, entry } of pairUp(findSeries(rows), open)) {
+  for (const { rows, lines, rest } of groups) {
+    const open = lines.filter((entry) => !matched.has(entry));
+    for (const { series, entry } of pairUp(findSeries(rows, rest), open)) {
       if (entry) {
         matched.add(entry);
         if (isDismissed(entry)) continue;
@@ -313,13 +321,15 @@ export function refresh(state, nowMs) {
   const reclassified = isObject(state) ? reclassify(state) : 0;
   // the payments another app reported, matched to the bank rows just classified (ARCHITECTURE 3.7)
   rebuildIncome(state, nowMs);
-  // the owner's decisions on lines (3.11): a subscription confirmed elsewhere gets its line before detection links charges
-  applyFlows(state, nowMs);
+  // the owner's decisions on lines (3.11): a subscription confirmed elsewhere gets its line before detection links charges,
+  // and "not a recurring bill" said elsewhere finds its line among all of the payee's
+  if (letEarlyBack(state, nowMs)) detectRecurring(state, nowMs);
+  applyFlows(state, nowMs, true);
   const recurring = detectRecurring(state, nowMs);
   const streams = detectStreams(state, nowMs);
   applyCorrections(state, nowMs);
   // and they reach the lines this run found
-  applyFlows(state, nowMs);
+  applyFlows(state, nowMs, true);
   return {
     reclassified,
     recurring,
@@ -409,6 +419,11 @@ function hasLock(item, field) {
 /** Switched off by the owner, not by a lapse: it stays off and nothing takes its place. */
 function isDismissed(item) {
   return !item.active && hasLock(item, 'active');
+}
+
+/** A line detection never ends: on by the owner's word, its cadence, amount, name or anchor the owner's, or made for a confirmed subscription. */
+function isKept(item) {
+  return hasLock(item, 'active') || OWNER_HELD.some((field) => hasLock(item, field)) || typeof item.madeFor === 'string';
 }
 
 /** Set a field the owner has not locked. @returns {boolean} true when the value changed */
@@ -503,9 +518,9 @@ function isSweep(ctx, tx) {
   return ctx.swept.has(tx.id) || ctx.swept.has(tx.pairId);
 }
 
-/** The recurring series among one merchant's charges on one account: all of them, else amount by amount. */
-function findSeries(rows) {
-  const whole = seriesOf(rows, false);
+/** The recurring series among one merchant's charges on one account: all of them (`rest`: what its known lines left), else amount by amount. */
+function findSeries(rows, rest = false) {
+  const whole = seriesOf(rows, rest);
   if (whole) return [whole];
   return amountClusters(rows).map((cluster) => seriesOf(cluster, true)).filter(Boolean);
 }
@@ -602,6 +617,225 @@ function newEntry(ctx, series) {
   return entry;
 }
 
+/** Telling a payee's lines apart: what another price than a line's own counts for, in days off its billing day. */
+const OTHER_PRICE_DAYS = 4;
+/** Days off its billing day (a quarter of a short period) at which a charge still comes on a line's day. */
+const ON_DAY = 3;
+/** The same for a line taken out of the Book, charged a price near its own. */
+const NEAR_DAY = 7;
+/** Periods after its last charge from which a line's own is late, and one at another price may be it. */
+const LATE_PERIODS = 1.2;
+/**
+ * Times a payee's lines are read again at one bank check, at most: as many charges as a closed device may have missed. Odd,
+ * so that where two readings give each other in turn the line stays as the last bank check left it.
+ */
+const MOST_TURNS = 29;
+
+/**
+ * One payee's charges on one account, told apart by line, where detection found several: read by their amounts alone, a line
+ * whose price moves would lose its charges until the third at the new one, and one beside a line taken out of the Book would
+ * take a charge of that one, or lose its own to it when the two prices meet.
+ * A payee charges a line once a period, so each charge goes to the line it suits best, the billing day and the line's own
+ * price first (`farFrom`), a line taking one a period. Between a line taken out and one in the Book the price comes before
+ * the day (`isOthers`), or a bill would be lost to the other when that one stops as its own day moves, or when the two change
+ * days. A charge left over at a line's price, after one of its own at it, goes with it too (within 10% of the price of one
+ * taken out, or at any it was charged); the others stay together, where a new line may be found.
+ * What goes to a line taken out is no series' and no line's, at its new price as at its old one, so it stays out. A charge
+ * that an entry the owner made or confirmed could hold is left to the series, as at every other payee.
+ * Once a line taken out has ended (`endedOn`), the lines in the Book come first and it has what they leave, or it would take
+ * the charges of one that runs as soon as that one is charged near its day.
+ * A line in the Book whose own charge is late is given what it would hold were the lines not told apart (`readTogether`), of
+ * the charges no line has, so none ends here that is kept at every other payee: one that moves by cents and comes on another
+ * day each month, or that comes back at almost its price after a month without a charge. What it holds so it keeps, or it
+ * could be in the Book at one check of the bank and out at the next.
+ * @param {object[]} rows   the payee's charges on the account, oldest first
+ * @param {object[]} lines  the entries that serve them
+ * @param {string} today
+ * @returns {{ groups: { rows: object[], lines: object[], rest?: boolean }[], out: object[] }|null}  the charges by the
+ *   lines they may be of, `rest` those of none, and the lines taken out that have some; null when there is nothing to tell apart
+ */
+function tellApart(rows, lines, today) {
+  const found = lines.filter((line) => line.source === 'detected' && typeof line.madeFor !== 'string' && hasCadence(line) && isYmd(line.anchor) && line.amount > 0);
+  if (found.length < 2) return null;
+  const outs = found.filter(isDismissed);
+  const owned = lines.filter((line) => !found.includes(line) && !isDismissed(line));
+  const free = rows.filter((row) => !owned.some((line) => couldHold(line, row)));
+  // what a line in the Book holds at the price of one taken out was put there by mistake, unless the price is its own by now
+  const linked = (row, line) => row.recurringId === line.id && (row.amount === line.amount || !outs.some((one) => one.amount === row.amount));
+  const share = (ownOf, priced) => {
+    const give = (ends) => shareOut(free, rows, found, (line) => (isDismissed(line) ? [] : rows.filter((row) => ownOf(row, line))), { today, priced, ends });
+    const given = give(new Map());
+    const ends = new Map(outs.map((line) => [line, endedOn(line, rows.filter((row) => given.get(row) === line))]).filter(([, end]) => end));
+    return ends.size ? give(ends) : given;
+  };
+  let lineOf = share(linked, false);
+  // a line is known by a charge it is given now, and one that held another's is not known by that: each is read again from
+  // what it was given, its price too, until nothing changes (after months without a reading of the bank a line is followed
+  // from one charge to the next)
+  if (free.some((row) => lineOf.has(row) && row.recurringId !== lineOf.get(row).id && (!isDismissed(lineOf.get(row)) || found.some((line) => line.id === row.recurringId)))) {
+    for (let turn = 0, given = null; turn < MOST_TURNS && (!given || free.some((row) => given.get(row) !== lineOf.get(row))); turn++) {
+      given = lineOf;
+      lineOf = share((row, line) => given.get(row) === line, true);
+    }
+  }
+  const kept = found.filter((line) => !isDismissed(line));
+  const late = kept.map((line) => ({ line, last: rows.reduce((day, row) => (lineOf.get(row) === line ? row.day : day), line.anchor) }))
+    .filter(({ line, last }) => diffDays(last, today) > LATE_PERIODS * CADENCES[line.cadence].days);
+  const together = late.length ? readTogether(rows, lines) : null;
+  for (const { line, last } of late) {
+    const own = together.get(line);
+    for (const row of rows) if (row.day > last && !lineOf.has(row) && (row.recurringId === line.id || own.includes(row))) lineOf.set(row, line);
+  }
+  const groups = kept.map((line) => ({ rows: rows.filter((row) => lineOf.get(row) === line), lines: [line] }));
+  const charged = new Set(lineOf.values());
+  groups.push({ rows: rows.filter((row) => !lineOf.has(row)), lines: lines.filter((line) => !charged.has(line)), rest: true });
+  return { groups: groups.filter((group) => group.rows.length), out: outs.filter((line) => charged.has(line)) };
+}
+
+/**
+ * What each of a payee's lines would hold were they not told apart, as `detectRecurring` gives it at every other payee: the
+ * series nearest its amount, else the charges near it that no series has.
+ * @returns {Map<object, object[]>}
+ */
+function readTogether(rows, lines) {
+  const held = new Map();
+  const taken = new Set();
+  const take = (line, own) => {
+    for (const row of own) taken.add(row);
+    if (line) held.set(line, own);
+  };
+  for (const { series, entry } of pairUp(findSeries(rows), lines)) take(entry, series.rows);
+  for (const line of lines) if (!held.has(line)) take(line, rows.filter((row) => !taken.has(row) && couldHold(line, row)));
+  return held;
+}
+
+/** The day of a line's last charge before a period and a half without one, `given` being its charges, oldest first; '' when there is none. */
+function endedOn(line, given) {
+  let last = line.anchor;
+  for (const row of given) {
+    if (row.day <= last) continue;
+    if (diffDays(last, row.day) > BILL_LAPSE_PERIODS * CADENCES[line.cadence].days) return last;
+    last = row.day;
+  }
+  return '';
+}
+
+/**
+ * Which line each charge goes to (`tellApart`), a Map; `ownOf` gives the charges a line is known by, whose newest sets its
+ * price when `priced`. `ends` has the day a line taken out ended: a later charge is its own only when no line in the Book
+ * takes it and it is at its price. A charge that suits none is left out.
+ */
+function shareOut(free, rows, found, ownOf, { today, priced, ends }) {
+  const outs = found.filter(isDismissed);
+  const known = new Map(found.map((line) => [line, knownBy(line, rows, ownOf(line), priced)]));
+  const offBy = (line, row) => Math.min(...known.get(line)(row).prices.map((price) => Math.abs(row.amount - price)));
+  const samePeriod = (line, a, b) => Math.abs(diffDays(a.day, b.day)) * 2 < CADENCES[line.cadence].days;
+  const nearer = (line, row) => found.some((one) => isDismissed(one) !== isDismissed(line) && offBy(one, row) < offBy(line, row));
+  const atPrice = new Map(found.map((line) => [line, !outs.length ? [] : free.filter((row) =>
+    known.get(line)(row).prices.some((price) => isNear(row.amount, price, STEADY_SHARE)) && !nearer(line, row))]));
+  // Of a line taken out and one in the Book, a charge is first of the one whose price it is nearer to. But the one taken out may
+  // have stopped as the other went to its price, so the one in the Book gives way only while its own price is charged too.
+  const isOthers = (line, row) => nearer(line, row) && (isDismissed(line) || atPrice.get(line).some((one) => samePeriod(line, one, row)));
+  const pairs = [];
+  for (const line of found) {
+    for (const row of free) {
+      const far = ends.get(line) < row.day ? null : farFrom(line, known.get(line)(row), row, outs, today);
+      if (far !== null) pairs.push({ row, line, far, second: isOthers(line, row) });
+    }
+  }
+  pairs.sort((a, b) => Number(a.second) - Number(b.second) || a.far - b.far || Number(isDismissed(a.line)) - Number(isDismissed(b.line)));
+  const of = new Map(found.map((line) => [line, []]));
+  const lineOf = new Map();
+  for (const { row, line } of pairs) {
+    if (lineOf.has(row) || of.get(line).some((one) => samePeriod(line, one, row))) continue;
+    lineOf.set(row, line);
+    of.get(line).push(row);
+  }
+  for (const row of free) {
+    if (lineOf.has(row)) continue;
+    const off = (line) => Math.abs(row.amount - known.get(line)(row).price);
+    const paid = (line, upTo) => of.get(line).some((one) => one.amount === row.amount && one.day <= upTo);
+    const like = found.filter((line) => (isDismissed(line) ? paid(line, today) || isNear(row.amount, line.amount, STEADY_SHARE) : paid(line, row.day) && off(line) === 0));
+    like.sort((a, b) => off(a) - off(b) || Number(isDismissed(b)) - Number(isDismissed(a)));
+    if (like.length) lineOf.set(row, like[0]);
+  }
+  return lineOf;
+}
+
+/**
+ * What a line is known by as each charge is judged, from its own charges (`own`, oldest first; the newest sets its price
+ * when `priced`): its price and those before, its billing day (the one of its newest charges the others lie nearest to)
+ * and its last day. One charge at another price is no price of the line yet, so on a line with a price (half of its newest
+ * charges have it) such a charge is judged by the others: a purchase near the billing day gives way once the line's own
+ * charge is posted, whichever came first. A bill that moves every month is known by all it holds. A line taken out holds none: its own are those at its price up to its last.
+ * @returns {(row: object) => { price: number, prices: number[], dom: number, last: string }}
+ */
+function knownBy(line, rows, own, priced) {
+  const held = own.length ? own : rows.filter((row) => row.amount === line.amount && row.day <= line.anchor);
+  const times = (amount, charges = held) => charges.filter((row) => row.amount === amount).length;
+  const facts = (charges, price) => {
+    const newest = charges.slice(-FIT_OCCURRENCES);
+    const days = newest.map((row) => domOf(line.cadence, row.day)).reverse();
+    if (!days.length) days.push(domOf(line.cadence, line.anchor));
+    const spread = (day) => days.reduce((sum, other) => sum + domGap(line.cadence, day, other), 0);
+    return {
+      price,
+      dom: days.reduce((best, day) => (spread(day) < spread(best) ? day : best)),
+      last: newest.length ? newest[newest.length - 1].day : line.anchor,
+    };
+  };
+  const price = priced && own.length ? own[own.length - 1].amount : line.amount;
+  const all = { ...facts(held, price), prices: [...new Set([price, ...own.map((row) => row.amount)])] };
+  const newest = own.slice(-FIT_OCCURRENCES);
+  const lone = own.filter((row) => times(row.amount) === 1);
+  if (!lone.length || !newest.some((row) => times(row.amount, newest) > 1 && times(row.amount, newest) * 2 >= newest.length - 1)) return () => all;
+  return (row) => {
+    const others = lone.includes(row) ? own.filter((one) => one !== row) : own;
+    const now = others.length && lone.some((one) => one.amount === price && (one === row || one.day >= row.day)) ? others[others.length - 1].amount : price;
+    return { ...facts(others, now), prices: [...new Set([now, ...others.map((one) => one.amount)])] };
+  };
+}
+
+/**
+ * How far a charge is from being a line's, in days, or null when it cannot be: the days off its billing day, and for a
+ * price the line was not charged before some more. Such a price is
+ * - a line taken out's when it is near its own (35%) and comes near its day;
+ * - a line's in the Book when it is near its own and on its day. A price from half to twice its own is its new one only on
+ *   its day and once its own charge is late (a purchase from the payee is not its new price), and so is the price of a line
+ *   taken out, which until then is one more charge of that one. Beside a line taken out, a price near its own is its new
+ *   one on another day too, once its own charge is late;
+ * - only a running line's: one charged more than a period and a half after the line's last charge is none of a line that
+ *   detection ends by then, whether the bank was read in between or not. Such a line comes back at a price it had, or near
+ *   its day within a tenth of one: a bill that skipped a month often comes back some cents off, and while its own charge was
+ *   refused the late line was given a purchase, then lost it at the next reading. It comes after the lines in the Book, or a
+ *   bill that was once taken for two, one of them ended, would show twice.
+ */
+function farFrom(line, { prices, dom, last }, row, outs, today) {
+  const period = CADENCES[line.cadence].days;
+  const price = prices.reduce((best, one) => (Math.abs(row.amount - one) < Math.abs(row.amount - best) ? one : best));
+  const off = Math.abs(row.amount - price);
+  const days = domGap(line.cadence, domOf(line.cadence, row.day), dom);
+  if (off === 0) return days;
+  const near = isNear(row.amount, price, VARIABLE_SHARE);
+  const far = OTHER_PRICE_DAYS + days + off / price;
+  const nearDay = days <= Math.min(NEAR_DAY, period / 4);
+  if (isDismissed(line)) return near && nearDay ? far : null;
+  if (!isKept(line) && diffDays(last, row.day) > BILL_LAPSE_PERIODS * period) {
+    return nearDay && isNear(row.amount, price, STEADY_SHARE) && !outs.some((one) => one.amount === row.amount) ? far + OTHER_PRICE_DAYS : null;
+  }
+  const onDay = days <= Math.min(ON_DAY, period / 4);
+  const overdue = diffDays(last, today) > LATE_PERIODS * period;
+  const late = overdue || row.day < last;
+  if (outs.some((one) => one.amount === row.amount) && !(onDay && late)) return null;
+  if (near) return onDay || (late && outs.length > 0) ? far : null;
+  return onDay && overdue && row.day > last && row.amount * 2 >= price && off <= price ? far : null;
+}
+
+/** A charge near a line's amount, which the line holds when no series does; one with no amount yet holds any. */
+function couldHold(line, row) {
+  return !(line.amount > 0) || isNear(row.amount, line.amount, VARIABLE_SHARE);
+}
+
 /**
  * An entry with no series of its own this time (the owner made it, or noise hides the pattern) keeps
  * the unclaimed charges near its amount, and its anchor follows them. A detected entry at a fixed
@@ -610,10 +844,10 @@ function newEntry(ctx, series) {
  */
 function holdCharges(entry, groups, claims, report) {
   const held = [];
-  for (const rows of groups) {
-    if (!serves(entry, rows[0])) continue;
+  for (const { rows, lines } of groups) {
+    if (!lines.includes(entry)) continue;
     for (const row of rows) {
-      if (!claims.has(row.id) && (!(entry.amount > 0) || isNear(row.amount, entry.amount, VARIABLE_SHARE))) held.push(row);
+      if (!claims.has(row.id) && couldHold(entry, row)) held.push(row);
     }
   }
   if (!held.length) return;
@@ -636,7 +870,7 @@ function settleEntry(ctx, entry, anchorBefore, report) {
   if (entry.source !== 'detected' || hasLock(entry, 'active')) return;
   const lapsed = isLapsed(entry, ctx.today, BILL_LAPSE_PERIODS);
   if (entry.active && lapsed) {
-    if (OWNER_HELD.some((field) => hasLock(entry, field)) || typeof entry.madeFor === 'string') return;
+    if (isKept(entry)) return;
     entry.active = false;
     report.lapsed.push(entry.id);
   } else if (!entry.active && !lapsed && isYmd(anchorBefore) && isYmd(entry.anchor) && entry.anchor > anchorBefore) {

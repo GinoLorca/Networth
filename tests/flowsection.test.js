@@ -14,14 +14,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { CATEGORIES, defaultState, makeAccount, makeRecurring, makeTx } from '../js/model/schema.js';
+import { CATEGORIES, checkDoc, defaultState, makeAccount, makeRecurring, makeTx, migrate } from '../js/model/schema.js';
 import { addDays } from '../js/model/dates.js';
 import { refresh } from '../js/model/detect.js';
 import { merchantOf } from '../js/model/classify.js';
-import { payeeKey } from '../js/model/byhand.js';
+import { addByHand as addPayment, editByHand as editPayment, payeeKey, removeByHand as removePayment, restampByHand } from '../js/model/byhand.js';
 import {
   FLOWS_CAPS, ADDED_LIVE_MAX, addedKey, addedLineKey, applyFlows, bandCents, bandOf, cellValue, closeNotice, decideLine, decisionsFor, entryOf, exportFlows, floorOf, heldRemovals, joinFlows,
-  lineFacts, lineHistory, mergeFlows, noteAdded, noteTarget, pruneFlows, readFlows, readFlowsWhole, restampFlows, seedFlows, storedFlows, takeCells, withoutOldRemovals,
+  openFlows,
+  lineFacts, lineHistory, mergeFlows, noteAdded, noteTarget, pruneFlows, readFlows, readFlowsWhole, restampFlows, seedFlows, sentLineKey, storedFlows, takeCells, withoutOldRemovals,
   applyFlows as applyFlowsNow, takeFlows as takeFlowsInto,
 } from '../js/model/flowsection.js';
 import { GUARD_TEXT, TOMBS_WRITTEN, exportShared, fileText, guardShared, mergeShared, readSharedFile, roundShared, withoutOldTombs } from '../js/model/share.js';
@@ -1448,6 +1449,9 @@ test('fixes 1: the subscriptions on the page: Dismissed opens as the other lists
     // the notice: a short label, then the sentence in the caption's voice; a line by hand named with its amounts
     assert.match(page, /<div class="fl-notice" role="status">\s*<p class="cap"><b class="lab">From your devices<\/b> Your devices compared/);
     assert.match(page, /Harbor Gym, <span class="nowrap" data-fig>\$45\.00<\/span> in place of <span class="nowrap" data-fig>\$60\.00<\/span>/);
+    // a payment the owner sends is named too
+    const named = phrase('flows.notice.verdict', words).replace('{name}', 'Window cleaner').replace('{now}', phrase('flows.verdict.cut', words)).replace('{was}', phrase('flows.verdict.keep', words));
+    assert.ok(page.includes(named), words + ': ' + named);
   }
 });
 
@@ -2944,6 +2948,736 @@ test('3b: a line by hand the owner set on another account than the bank\'s charg
       assert.deepEqual(view(a.state), after, first + ', on their account, refresh ' + k + ': the same lines, holding the same charges');
     }
     await assertQuiet([a], repo, first + ', on their account');
+  }
+});
+
+/* ------------------------------------------------------------------ a verdict on a payment the owner sends */
+
+/** Two devices holding one payment the owner sends, added on the first; each verdict is given as the Book's row gives it. */
+async function sentPair() {
+  const a = deviceOf(record(), () => NOW);
+  const b = deviceOf(record(), () => NOW + MIN);
+  const repo = memory();
+  let id = null;
+  a.update((s) => { id = addPayment(s, { name: 'Window cleaner', amount: 12000, dueDay: 3 }, '2026-11-16', NOW).id; refresh(s, NOW); }, { undo: 'added' });
+  await settle([a, b], repo);
+  const sent = (d) => d.state.recurring.find((rec) => rec.id === id) || null;
+  const give = (d, value, stamp) => {
+    d.clock = () => stamp;
+    d.update((s) => { assert.equal(decideLine(s, s.recurring.find((rec) => rec.id === id), 'verdict', value, stamp), sentLineKey(id)); }, { undo: 'verdict' });
+  };
+  const both = () => [a, b].map((d) => (sent(d) ? sent(d).verdict || null : undefined));
+  return { a, b, repo, id, sent, give, both };
+}
+
+test('4: a verdict on a payment the owner sends reaches every device: given, changed, cleared, and its Undo; a cut with its day', async () => {
+  const { a, b, repo, id, sent, give, both } = await sentPair();
+  assert.deepEqual(both(), [null, null]);
+  give(a, 'cut', NOW + 2 * MIN);
+  await settle([a, b], repo);
+  assert.deepEqual(both(), ['cut', 'cut'], 'given on A');
+  assert.deepEqual(storedFlows(b.state).lines[sentLineKey(id)].verdict, { v: 'cut', at: NOW + 2 * MIN, day: '2026-11-16' });
+  assert.ok(sent(b).locks.includes('verdict'));
+  give(b, 'review', NOW + 3 * MIN);
+  await settle([a, b], repo);
+  assert.deepEqual(both(), ['review', 'review'], 'changed on B');
+  b.undo();
+  await settle([a, b], repo);
+  assert.deepEqual(both(), ['cut', 'cut'], 'B undoes it');
+  assert.equal(storedFlows(a.state).lines[sentLineKey(id)].verdict.day, '2026-11-16', 'the cut is back with its day');
+  give(a, null, NOW + 5 * MIN);
+  await settle([a, b], repo);
+  assert.deepEqual(both(), [null, null], 'cleared on A');
+  a.undo();
+  await settle([a, b], repo);
+  assert.deepEqual(both(), ['cut', 'cut'], 'and A undoes that');
+  await assertQuiet([a, b], repo, 'a verdict on a payment');
+});
+
+test('4: the verdict stays with its payment through a new name, amount and day, waits while the payment is removed, and is back with it', async () => {
+  const { a, b, repo, id, sent, give, both } = await sentPair();
+  give(a, 'cut', NOW + 2 * MIN);
+  await settle([a, b], repo);
+  b.clock = () => NOW + 3 * MIN;
+  b.update((s) => { assert.ok(editPayment(s, id, { name: 'Gutter cleaner', amount: 45000, dueDay: 28 }, '2026-11-16', NOW + 3 * MIN)); refresh(s, NOW + 3 * MIN); }, { undo: 'edited' });
+  await settle([a, b], repo);
+  assert.deepEqual([sent(a).name, sent(a).amount, ...both()], ['Gutter cleaner', 45000, 'cut', 'cut']);
+  a.clock = () => NOW + 4 * MIN;
+  a.update((s) => { assert.ok(removePayment(s, id, NOW + 4 * MIN)); refresh(s, NOW + 4 * MIN); }, { undo: 'removed' });
+  await settle([a, b], repo);
+  assert.deepEqual(both(), [undefined, undefined], 'the payment is off both devices');
+  assert.equal(storedFlows(b.state).lines[sentLineKey(id)].verdict.v, 'cut', 'its verdict waits');
+  assert.equal(decisionsFor(storedFlows(b.state), b.state.recurring, lineHistory(b.state)).byLine.size, 0, 'and reaches no other line');
+  // the removal undone, as the app's restore hook does it
+  a.clock = () => NOW + 5 * MIN;
+  const before = a.state;
+  a.undo();
+  restampByHand(before, a.state, NOW + 5 * MIN);
+  await settle([a, b], repo);
+  assert.deepEqual(both(), ['cut', 'cut'], 'the payment is back, and its verdict with it, on both devices');
+  await assertQuiet([a, b], repo, 'a payment back');
+});
+
+test('4: a verdict given to a payment before verdicts on payments travelled is taken to every device, unless one was given since', async () => {
+  // as an older build left it: the verdict and its lock on the device, no cell for it
+  const older = (d, id, verdict) => { const rec = d.state.recurring.find((one) => one.id === id); rec.verdict = verdict; rec.locks.push('verdict'); };
+  const one = await sentPair();
+  older(one.b, one.id, 'cut');
+  refresh(one.b.state, NOW + 2 * MIN);
+  assert.deepEqual(storedFlows(one.b.state).lines[sentLineKey(one.id)].verdict, { v: 'cut', at: 0, day: '2026-11-16' }, 'a cell at 0, a cut with the day it was taken up');
+  await settle([one.b, one.a], one.repo);
+  assert.deepEqual(one.both(), ['cut', 'cut']);
+  await assertQuiet([one.a, one.b], one.repo, 'an older verdict');
+  // cleared later, it stays cleared
+  one.give(one.a, null, NOW + 3 * MIN);
+  await settle([one.a, one.b], one.repo);
+  for (const d of [one.a, one.b]) refresh(d.state, NOW + 4 * MIN);
+  assert.deepEqual(one.both(), [null, null]);
+  // given on the other device in the meantime: that one stands, on both
+  const two = await sentPair();
+  older(two.b, two.id, 'cut');
+  two.give(two.a, 'keep', NOW + 2 * MIN);
+  await settle([two.a, two.b], two.repo);
+  assert.deepEqual(two.both(), ['keep', 'keep']);
+  // a different one left on each: both devices end with the same one
+  const three = await sentPair();
+  older(three.a, three.id, 'review');
+  older(three.b, three.id, 'keep');
+  for (const d of [three.a, three.b]) refresh(d.state, NOW + 2 * MIN);
+  await settle([three.a, three.b], three.repo);
+  const [x, y] = three.both();
+  assert.ok(x && x === y, 'one verdict on both: ' + x + ', ' + y);
+  // a record with no copy yet seeds it with the others
+  const fresh = record();
+  const pay = addPayment(fresh, { name: 'Window cleaner', amount: 12000, dueDay: 3 }, '2026-11-16', NOW);
+  pay.verdict = 'review';
+  pay.locks.push('verdict');
+  delete fresh.share;
+  assert.ok(seedFlows(fresh, NOW));
+  assert.deepEqual(storedFlows(fresh).lines[sentLineKey(pay.id)].verdict, { v: 'review', at: 0 });
+});
+
+test('4: of a payment the owner sends, the section decides the verdict alone: on or off, and whether it is a subscription, are not its to say', async () => {
+  const { a, id, sent } = await sentPair();
+  const before = JSON.stringify([sent(a), storedFlows(a.state)]);
+  assert.equal(decideLine(a.state, sent(a), 'active', false, NOW + 2 * MIN), null);
+  assert.equal(decideLine(a.state, sent(a), 'sub', true, NOW + 2 * MIN), null);
+  assert.equal(JSON.stringify([sent(a), storedFlows(a.state)]), before);
+  // a payment switched off, with a verdict: the verdict changes nothing else of it
+  a.update((s) => { assert.ok(editPayment(s, id, { active: false }, '2026-11-16', NOW + 3 * MIN)); });
+  const locks = sent(a).locks.slice();
+  assert.ok(decideLine(a.state, sent(a), 'verdict', 'keep', NOW + 4 * MIN));
+  refresh(a.state, NOW + 5 * MIN);
+  assert.deepEqual([sent(a).active, sent(a).verdict, sent(a).locks.filter((field) => field !== 'verdict')], [false, 'keep', locks.filter((field) => field !== 'verdict')]);
+});
+
+test('4: the three builds that hold the section keep a verdict on a payment and let it wait: no line of theirs takes it', async (t) => {
+  const { a, repo, id, give } = await sentPair();
+  give(a, 'cut', NOW + 2 * MIN);
+  await a.round(repo);
+  const text = repo.text;
+  const key = sentLineKey(id);
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  for (const commit of ['cba56d2', 'f414276', 'f114955']) {
+    let dir = null;
+    try {
+      dir = mkdtempSync(join(tmpdir(), 'networth-old-'));
+      const tar = execFileSync('git', ['archive', '--format=tar', commit, 'js'], { cwd: root, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
+      writeFileSync(join(dir, 'old.tar'), tar);
+      execFileSync('tar', ['-xf', join(dir, 'old.tar'), '-C', dir]);
+    } catch {
+      if (dir) rmSync(dir, { recursive: true, force: true });
+      t.skip('no git, or a copy without that build');
+      return;
+    }
+    try {
+      const from = (file) => import(pathToFileURL(join(dir, 'js', 'model', file)).href);
+      const [oldShare, oldFlows, oldDetect] = [await from('share.js'), await from('flowsection.js'), await from('detect.js')];
+      const old = deviceOf(record(), () => NOW + 5 * MIN);
+      const file = memory();
+      file.text = text;
+      file.sha = 's0';
+      const io = { state: () => old.state, stale: () => false, update: (fn) => fn(old.state) };
+      for (let pass = 0; pass < 2; pass++) await oldShare.roundShared(io, file, old.clock);
+      oldDetect.refresh(old.state, NOW + 6 * MIN);
+      const pay = old.state.recurring.find((rec) => rec.id === id);
+      assert.ok(pay, commit + ' has the payment');
+      assert.ok(old.state.recurring.every((rec) => rec.verdict == null), commit + ': no line of it takes the verdict');
+      assert.deepEqual(oldFlows.storedFlows(old.state).lines[key], readSharedFile(text).flows.lines[key], commit + ' holds the decision as it came');
+      assert.deepEqual(readSharedFile(file.text).flows.lines[key], readSharedFile(text).flows.lines[key], commit + ' writes it back unchanged');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+/** What a build before verdicts on payments travelled left on a device: the verdict and its lock, and no cell for it. */
+function leftByOlder(d, id, verdict) {
+  const rec = d.state.recurring.find((one) => one.id === id);
+  rec.verdict = verdict;
+  rec.locks.push('verdict');
+}
+
+test('4: the first tap after the update, undone, takes no older verdict of a payment back: the copy holds it from the opening on', async () => {
+  const { a, b, repo, id, sent, give, both } = await sentPair();
+  leftByOlder(a, id, 'cut');
+  openFlows(a.state, NOW + 2 * MIN);
+  assert.deepEqual(storedFlows(a.state).lines[sentLineKey(id)].verdict, { v: 'cut', at: 0, day: '2026-11-16' }, 'before any tap');
+  a.clock = () => NOW + 3 * MIN;
+  a.update((s) => { noteTarget(s, 'gifts', 5000, NOW + 3 * MIN); }, { undo: 'target' });
+  a.undo();
+  refresh(a.state, NOW + 4 * MIN);
+  assert.equal(sent(a).verdict, 'cut', 'a target set and undone');
+  await settle([a, b], repo);
+  assert.deepEqual(both(), ['cut', 'cut'], 'and it is on every device');
+  // changed and undone: the older one is back, on both
+  give(a, 'review', NOW + 5 * MIN);
+  await settle([a, b], repo);
+  assert.deepEqual(both(), ['review', 'review']);
+  a.undo();
+  refresh(a.state, NOW + 6 * MIN);
+  await settle([a, b], repo);
+  assert.deepEqual(both(), ['cut', 'cut']);
+  await assertQuiet([a, b], repo, 'after the update');
+});
+
+test('4: an Undo step saved before the copy held a payment\'s older verdict leaves the verdict alone, unless that is what it undoes', async () => {
+  const { a, b, repo, id, sent, give, both } = await sentPair();
+  leftByOlder(a, id, 'keep');
+  // the step is saved with no cell for the verdict; the next bank check takes it into the copy
+  a.update((s) => { noteTarget(s, 'gifts', 5000, NOW + 2 * MIN); }, { undo: 'target' });
+  refresh(a.state, NOW + 3 * MIN);
+  await settle([a, b], repo);
+  assert.deepEqual(both(), ['keep', 'keep']);
+  a.undo();
+  assert.equal(sent(a).verdict, 'keep', 'the target alone is undone');
+  assert.equal(storedFlows(a.state).lines[sentLineKey(id)].verdict.v, 'keep');
+  refresh(a.state, NOW + 4 * MIN);
+  await settle([a, b], repo);
+  assert.deepEqual(both(), ['keep', 'keep']);
+  // the verdict itself changed from such a step: its Undo puts the older one back
+  const two = await sentPair();
+  leftByOlder(two.a, two.id, 'keep');
+  two.give(two.a, 'cut', NOW + 5 * MIN);
+  await settle([two.a, two.b], two.repo);
+  assert.deepEqual(two.both(), ['cut', 'cut']);
+  two.a.undo();
+  refresh(two.a.state, NOW + 6 * MIN);
+  await settle([two.a, two.b], two.repo);
+  assert.deepEqual(two.both(), ['keep', 'keep']);
+  await assertQuiet([two.a, two.b], two.repo, 'an older verdict put back');
+});
+
+test('4: every place a record is opened brings it to its decisions, never the seeds alone; opened again, nothing changes', () => {
+  for (const file of ['app.js', 'store.js', 'views/settings.js']) {
+    const code = readFileSync(new URL('../js/' + file, import.meta.url), 'utf8');
+    assert.match(code, /\n {2}openFlows\(\w+, nowMs\(\)\);\n/, file);
+    assert.doesNotMatch(code, /\bseedFlows\(/, file);
+  }
+  const state = record();
+  const pay = addPayment(state, { name: 'Window cleaner', amount: 12000, dueDay: 3 }, '2026-11-16', NOW);
+  Object.assign(pay, { verdict: 'review', locks: [...pay.locks, 'verdict'] });
+  decideLine(state, lineOf(state, 'streamline video'), 'verdict', 'cut', NOW);
+  openFlows(state, NOW + MIN);
+  const once = JSON.stringify(state);
+  openFlows(state, NOW + 2 * MIN);
+  assert.equal(JSON.stringify(state), once);
+  // a record with no copy yet: seeded and brought to it in one step
+  delete state.share;
+  openFlows(state, NOW + 3 * MIN);
+  assert.deepEqual(storedFlows(state).lines[sentLineKey(pay.id)].verdict, { v: 'review', at: 0 });
+});
+
+test('4: a payment and its verdict arriving in one round: the verdict is on the payment at once, on the page and in every Undo step', async () => {
+  const a = deviceOf(record(), () => NOW);
+  const b = deviceOf(record(), () => NOW + MIN);
+  const repo = memory();
+  await settle([a, b], repo);
+  // B holds a step to undo; A adds a payment and marks it Cut before it shares
+  b.update((s) => { noteTarget(s, 'gifts', 5000, NOW + MIN); }, { undo: 'target' });
+  let id = null;
+  a.update((s) => { const pay = addPayment(s, { name: 'Window cleaner', amount: 12000, dueDay: 3 }, '2026-11-16', NOW + 2 * MIN); id = pay.id; decideLine(s, pay, 'verdict', 'cut', NOW + 2 * MIN); }, { undo: 'added' });
+  a.clock = () => NOW + 3 * MIN;
+  b.clock = () => NOW + 4 * MIN;
+  await a.round(repo);
+  await b.round(repo);
+  const at = (d) => d.state.recurring.find((rec) => rec.id === id);
+  assert.deepEqual([at(b).verdict, at(b).locks.includes('verdict')], ['cut', true], 'no bank check in between');
+  b.undo();
+  assert.deepEqual([at(b).verdict, storedFlows(b.state).lines[sentLineKey(id)].verdict.v], ['cut', 'cut'], 'B undoes its target: the payment keeps its verdict');
+  await settle([b, a], repo);
+  assert.deepEqual([at(a).verdict, at(b).verdict], ['cut', 'cut']);
+  await assertQuiet([a, b], repo, 'arrived together');
+});
+
+test('4: two devices that kept different older verdicts on a payment: the one whose verdict was replaced says so, once', async () => {
+  const told = (d) => (d.state.share.flowsNotice || []).map((one) => [one.kind, one.key, one.was, one.now]);
+  const { a, b, repo, id, both } = await sentPair();
+  leftByOlder(a, id, 'review');
+  leftByOlder(b, id, 'keep');
+  for (const d of [a, b]) openFlows(d.state, NOW + 2 * MIN);
+  await settle([a, b], repo);
+  const [kept] = both();
+  assert.deepEqual(both(), [kept, kept]);
+  const [other, was] = kept === 'keep' ? [a, 'review'] : [b, 'keep'];
+  assert.deepEqual([told(other), told(other === a ? b : a)], [[['verdict', sentLineKey(id), was, kept]], []]);
+  closeNotice(other.state);
+  await settle([a, b], repo);
+  for (const d of [a, b]) refresh(d.state, NOW + 3 * MIN);
+  assert.deepEqual([told(a), told(b)], [[], []], 'said once');
+  // a device updated later, which held the other's verdict already while it could not read it
+  const two = await sentPair();
+  leftByOlder(two.a, two.id, 'cut');
+  openFlows(two.a.state, NOW + 2 * MIN);
+  await two.a.round(two.repo);
+  leftByOlder(two.b, two.id, 'keep');
+  two.b.state.share.flows = joinFlows(storedFlows(two.b.state), readSharedFile(two.repo.text).flows);
+  openFlows(two.b.state, NOW + 3 * MIN);
+  assert.deepEqual([two.sent(two.b).verdict, told(two.b)], ['cut', [['verdict', sentLineKey(two.id), 'keep', 'cut']]]);
+  // the same verdict on both is no news, and a verdict given since is not one either
+  const three = await sentPair();
+  leftByOlder(three.a, three.id, 'cut');
+  leftByOlder(three.b, three.id, 'cut');
+  for (const d of [three.a, three.b]) openFlows(d.state, NOW + 2 * MIN);
+  await settle([three.a, three.b], three.repo);
+  three.give(three.a, 'keep', NOW + 5 * MIN);
+  await settle([three.a, three.b], three.repo);
+  assert.deepEqual([three.both(), told(three.a), told(three.b)], [['keep', 'keep'], [], []]);
+  // a step saved before the update and undone after it takes nothing of this: the device still knows what it had said
+  const four = await sentPair();
+  leftByOlder(four.a, four.id, 'review');
+  leftByOlder(four.b, four.id, 'keep');
+  for (const d of [four.a, four.b]) {
+    d.update((s) => { s.settings.words = 'finance'; }, { undo: 'saved before the update' });
+    openFlows(d.state, NOW + 2 * MIN);
+    assert.ok(d.undo());
+  }
+  await settle([four.a, four.b], four.repo);
+  const [stays] = four.both();
+  const [late, had] = stays === 'keep' ? [four.a, 'review'] : [four.b, 'keep'];
+  assert.deepEqual([four.both(), told(late), told(late === four.a ? four.b : four.a)], [[stays, stays], [['verdict', sentLineKey(four.id), had, stays]], []]);
+});
+
+test('4: a verdict on a payment is stamped above the one it replaces on a slow clock, under a key of the payment\'s whole id, with facts that name that key', async () => {
+  const { a, b, repo, id, give, both } = await sentPair();
+  give(a, 'cut', NOW + 10 * MIN);
+  await settle([a, b], repo);
+  // B's clock is an hour behind
+  give(b, 'review', NOW - 60 * MIN);
+  const cell = storedFlows(b.state).lines[sentLineKey(id)].verdict;
+  assert.ok(cell.at > NOW + 10 * MIN, 'above the cell it replaces: ' + (cell.at - NOW));
+  b.clock = () => NOW - 59 * MIN;
+  await settle([b, a], repo);
+  assert.deepEqual(both(), ['review', 'review'], 'the last word given stands');
+  // its facts: the payment's cadence, amount and day, and in a payee's place the key's own digits, so a build that knows
+  // no such key reads an entry it can keep, and no payee's line takes it
+  const entry = storedFlows(b.state).lines[sentLineKey(id)];
+  assert.deepEqual(entry, { p: 'p' + sentLineKey(id).slice(1), cad: 'monthly', amt: 12000, dom: 3, verdict: cell });
+  // two payments, each with a verdict of its own: two keys, whatever their ids begin with
+  let other = null;
+  a.update((s) => { other = addPayment(s, { name: 'Gutter cleaner', amount: 8000, dueDay: 9 }, '2026-11-16', NOW + 20 * MIN).id; decideLine(s, s.recurring.find((rec) => rec.id === other), 'verdict', 'keep', NOW + 20 * MIN); });
+  a.clock = () => NOW + 21 * MIN;
+  b.clock = () => NOW + 22 * MIN;
+  await settle([a, b], repo);
+  for (const d of [a, b]) assert.deepEqual([id, other].map((one) => d.state.recurring.find((rec) => rec.id === one).verdict), ['review', 'keep']);
+  assert.notEqual(sentLineKey(id.slice(0, -1) + 'x'), sentLineKey(id.slice(0, -1) + 'y'), 'the last letter counts');
+  await assertQuiet([a, b], repo, 'two payments');
+});
+
+/* ------------------------------------------------------------------ two lines of one payee */
+
+const STUDIO = 'NORTHWIND STUDIO 800-111';
+const studioOf = (state) => state.recurring.filter((rec) => rec.mkey === merchantOf({ description: STUDIO }).mkey);
+const LATER = at(2026, 11, 22);
+
+/** A device's record holding the lines of one payee, [cents, day of the month], charged from June to November; `odd`, one charge more once both are found, [cents, day]. */
+function twoLines(lines, odd) {
+  const state = record({ second: false });
+  for (const [cents, day] of lines) charges(state, STUDIO, cents, ['06', '07', '08', '09', '10', '11'].map((month) => '2026-' + month + '-' + String(day).padStart(2, '0')));
+  refresh(state, LATER);
+  if (odd) charges(state, STUDIO, odd[0], [odd[1]]);
+  refresh(state, LATER);
+  seedFlows(state, LATER);
+  return state;
+}
+
+test('"Not a recurring bill" on one of two lines of a payee stays on that line, at every bank check and on every device', async () => {
+  const gym = [[4500, 9], [6200, 21]];
+  // the other line charged once more, on a day not its own, breaks its rhythm: detection then holds its charges by their
+  // price alone, and those of the line taken out are free and near enough
+  for (const [lines, out, odd] of [
+    [gym, 4500], [gym, 6200], [gym, 4500, [6200, '2026-11-16']], [gym, 6200, [4500, '2026-11-16']], [gym, 4500, [6200, '2026-10-02']],
+    [[[299, 3], [999, 18]], 299], [[[299, 3], [999, 18]], 999, [299, '2026-11-12']], [[[4500, 9], [5200, 21]], 4500, [5200, '2026-11-12']], [[[1999, 5], [1599, 20]], 1999, [1599, '2026-11-16']],
+  ]) {
+    const label = JSON.stringify(lines) + ', ' + out + ' out, ' + JSON.stringify(odd || null);
+    const a = deviceOf(twoLines(lines, odd), () => LATER);
+    const b = deviceOf(twoLines(lines, odd), () => LATER + MIN);
+    const held = (cents) => 6 + (odd && odd[0] === cents ? 1 : 0);
+    const repo = memory();
+    await settle([a, b], repo);
+    const view = (d) => studioOf(d.state).map((rec) => [rec.amount, rec.active, d.state.txs.filter((tx) => tx.recurringId === rec.id).length]).sort((x, y) => x[0] - y[0]);
+    const want = lines.map(([cents]) => [cents, cents !== out, cents === out ? 0 : held(cents)]).sort((x, y) => x[0] - y[0]);
+    a.update((s) => { decideLine(s, studioOf(s).find((rec) => rec.amount === out), 'active', false, LATER + 2 * MIN); }, { undo: 'out' });
+    for (let k = 1; k <= 3; k++) {
+      refresh(a.state, LATER + 2 * MIN + k);
+      assert.deepEqual(view(a), want, label + ', bank check ' + k + ': the line taken out is out and takes no charge, the other keeps its price and its own');
+    }
+    a.clock = () => LATER + 3 * MIN;
+    b.clock = () => LATER + 4 * MIN;
+    await settle([a, b], repo);
+    for (let k = 1; k <= 3; k++) refresh(b.state, LATER + 5 * MIN + k);
+    assert.deepEqual(view(b), want, label + ', on the other device');
+    await assertQuiet([a, b], repo, label);
+    // put back in the Book by its Undo: both lines, each with its charges
+    assert.ok(a.undo());
+    refresh(a.state, LATER + 6 * MIN);
+    assert.deepEqual(view(a), lines.map(([cents]) => [cents, true, held(cents)]).sort((x, y) => x[0] - y[0]), label + ', undone');
+  }
+});
+
+test('of two lines a payee has at one price and billing day, the one taken out stays out at every bank check, whichever of them held the charges', () => {
+  for (const held of [true, false]) {
+    const state = twoLines([[4500, 21]]);
+    const [real] = studioOf(state);
+    // a second line of the same bill, as a price that came back to an older one leaves it: it holds no charge
+    state.recurring.push(makeRecurring({ ...real, id: 'rec_twin', locks: [] }));
+    const out = held ? real.id : 'rec_twin';
+    decideLine(state, state.recurring.find((rec) => rec.id === out), 'active', false, LATER + MIN);
+    for (let k = 1; k <= 4; k++) {
+      refresh(state, LATER + 2 * MIN + k);
+      assert.deepEqual(studioOf(state).map((rec) => [rec.id, rec.active]), [[real.id, !held], ['rec_twin', held]], (held ? 'the one with the charges' : 'the one without') + ', bank check ' + k);
+      const kept = state.txs.filter((tx) => tx.raw === STUDIO).map((tx) => tx.recurringId);
+      assert.ok(kept.every((one) => one === (held ? 'rec_twin' : real.id)), 'the charges are the line\'s that is left in the Book');
+    }
+    // taken out as well, both are out
+    decideLine(state, state.recurring.find((rec) => rec.id === (held ? 'rec_twin' : real.id)), 'active', false, LATER + 3 * MIN);
+    for (let k = 1; k <= 3; k++) refresh(state, LATER + 4 * MIN + k);
+    assert.deepEqual(studioOf(state).map((rec) => rec.active), [false, false]);
+  }
+});
+
+/** A bank check, as the app makes one: the record says when the bank was read (merge.js), then the rows are worked out. */
+function bankCheck(state, now) {
+  state.sync.lastOk = now;
+  return refresh(state, now);
+}
+
+/** The day the bank posts a bill: its own, or the Monday after a weekend. */
+const posted = (day) => addDays(day, [1, 0, 0, 0, 0, 0, 2][new Date(day + 'T12:00:00Z').getUTCDay()]);
+
+/** A record with two bills of one payee at one price, on the 1st on one card and on the 2nd on the other, from May. */
+function nextDays(to) {
+  const state = record({ second: false });
+  const months = ['05', '06', '07', '08', '09', '10', '11', '12'].map((month) => '2026-' + month + '-0');
+  for (const [i, card] of ['acc_card', 'acc_card2'].entries()) charges(state, STUDIO, 4500, months.map((month) => posted(month + (i + 1))).filter((day) => day <= to), card);
+  return state;
+}
+
+test('"Not a recurring bill" stays on the line it was given, on every device, when a payee has two bills at one price a day apart', async () => {
+  const outs = (d) => studioOf(d.state).filter((rec) => !rec.active).map((rec) => rec.accountId);
+  for (const out of ['acc_card', 'acc_card2']) {
+    const [a, b] = [0, 1].map((i) => {
+      const state = nextDays('2026-11-28');
+      refresh(state, at(2026, 11, 28));
+      seedFlows(state, at(2026, 11, 28));
+      return deviceOf(state, () => at(2026, 11, 28) + i * MIN);
+    });
+    const repo = memory();
+    await settle([a, b], repo);
+    assert.equal(studioOf(b.state).length, 2);
+    a.update((s) => { decideLine(s, studioOf(s).find((rec) => rec.accountId === out), 'active', false, at(2026, 11, 28, 13)); }, { undo: 'out' });
+    a.clock = () => at(2026, 11, 28, 14);
+    await a.round(repo);
+    for (let k = 1; k <= 3; k++) { refresh(a.state, at(2026, 11, 28, 14) + k); assert.deepEqual(outs(a), [out], 'where it was given, bank check ' + k); }
+    // the other device, opened a month later: its bank first, which posted both bills once more, then the decision
+    charges(b.state, STUDIO, 4500, ['2026-12-01'], 'acc_card');
+    charges(b.state, STUDIO, 4500, ['2026-12-02'], 'acc_card2');
+    bankCheck(b.state, at(2026, 12, 28));
+    b.clock = () => at(2026, 12, 28, 13);
+    await b.round(repo);
+    for (let k = 1; k <= 4; k++) { refresh(b.state, at(2026, 12, 28, 13) + k * MIN); assert.deepEqual(outs(b), [out], 'on the other device, bank check ' + k); }
+  }
+});
+
+/** The bills of nextDays that `state` does not hold yet, up to a day. */
+function nextBills(state, to) {
+  const have = new Set(state.txs.map((tx) => tx.accountId + tx.day));
+  for (const tx of nextDays(to).txs) if (tx.raw === STUDIO && !have.has(tx.accountId + tx.day)) charges(state, STUDIO, 4500, [tx.day], tx.accountId);
+}
+
+test('"Not a recurring bill" is on its line at once on a device whose bank is read for the first time after it was said', async () => {
+  for (const out of ['acc_card', 'acc_card2']) {
+    // the new device has the shared file, and no line of the payee until this reading finds them
+    const [a, b] = ['2026-11-28', '2026-01-01'].map((day) => {
+      const state = nextDays(day);
+      bankCheck(state, at(2026, 11, 28));
+      seedFlows(state, at(2026, 9, 1));
+      return deviceOf(state, () => at(2026, 11, 28));
+    });
+    const repo = memory();
+    a.update((s) => { decideLine(s, studioOf(s).find((rec) => rec.accountId === out), 'active', false, at(2026, 11, 28, 13)); });
+    a.clock = () => at(2026, 11, 28, 14);
+    await a.round(repo);
+    b.clock = () => at(2026, 12, 28);
+    await b.round(repo);
+    assert.deepEqual(studioOf(b.state), []);
+    nextBills(b.state, '2026-12-28');
+    bankCheck(b.state, at(2026, 12, 28, 13));
+    // decided on every charge there is, so nothing of it waits for the next reading
+    assert.deepEqual(studioOf(b.state).map((rec) => [rec.accountId, rec.active, rec.outEarly]).sort(), [['acc_card', out !== 'acc_card', undefined], ['acc_card2', out !== 'acc_card2', undefined]]);
+  }
+});
+
+test('"Not a recurring bill" that comes before the bank\'s charges it was made on is on its own line once they are read, and stays there', async () => {
+  const outs = (d) => studioOf(d.state).filter((rec) => !rec.active && rec.locks.includes('active')).map((rec) => rec.accountId);
+  let astray = 0;
+  for (const out of ['acc_card', 'acc_card2']) for (const last of ['2026-09-28', '2026-10-28']) {
+    // the other device last read the bank a month or two before
+    const [a, b] = ['2026-11-28', last].map((day) => {
+      const state = nextDays(day);
+      bankCheck(state, at(2026, Number(day.slice(5, 7)), 28));
+      seedFlows(state, at(2026, 9, 1));
+      return deviceOf(state, () => at(2026, 11, 28));
+    });
+    const repo = memory();
+    a.update((s) => { decideLine(s, studioOf(s).find((rec) => rec.accountId === out), 'active', false, at(2026, 11, 28, 13)); });
+    a.clock = () => at(2026, 11, 28, 14);
+    await a.round(repo);
+    // opened a month later: the decision is there before the bank's answer. The first bill was posted on 2 November, the
+    // other's day so far, so it may be on the other line, and it holds still
+    b.clock = () => at(2026, 12, 28);
+    await b.round(repo);
+    const first = outs(b);
+    assert.equal(first.length, 1);
+    if (first[0] !== out) astray += 1;
+    for (let k = 1; k <= 2; k++) { refresh(b.state, at(2026, 12, 28) + k); assert.deepEqual(outs(b), first, 'before the bank is read, check ' + k); }
+    nextBills(b.state, '2026-12-28');
+    for (let k = 1; k <= 4; k++) {
+      bankCheck(b.state, at(2026, 12, 28, 13) + k * MIN);
+      assert.deepEqual(outs(b), [out], 'the bank read, check ' + k + ', ' + out + ', last read ' + last);
+      assert.ok(studioOf(b.state).every((rec) => rec.outEarly === undefined && (rec.accountId === out) === Array.isArray(rec.outBy)));
+      assert.deepEqual(studioOf(b.state).map((rec) => b.state.txs.filter((tx) => tx.recurringId === rec.id).length).sort((x, y) => x - y), [0, 8], 'the one out holds no charge');
+    }
+    nextBills(a.state, '2026-12-28');
+    bankCheck(a.state, at(2026, 12, 28, 14));
+    a.clock = () => at(2026, 12, 28, 15);
+    b.clock = () => at(2026, 12, 28, 16);
+    await assertQuiet([a, b], repo, out);
+    assert.deepEqual(outs(a), [out]);
+  }
+  assert.ok(astray > 0, 'the case is met: on older facts the decision is on the other line');
+});
+
+/** "Back in the Book" as the line's sheet does it (recurring.restore): on and locked first, then the decision. */
+function putBack(d, card, now) {
+  d.update((s) => {
+    const rec = studioOf(s).find((one) => one.accountId === card);
+    rec.active = true;
+    if (!rec.locks.includes('active')) rec.locks.push('active');
+    decideLine(s, rec, 'active', true, now);
+    refresh(s, now);
+  }, { undo: 'back' });
+}
+
+test('a bill taken out of the Book on two devices before they meet is the one out on both, and comes back on both at one tap', async () => {
+  for (const out of ['acc_card', 'acc_card2']) for (const back of ['a', 'b']) {
+    // the second device last read the bank a month before, so each says it on facts of its own: the first bill was posted
+    // on 1 October and on 2 November, two decisions; the other on the 2nd both times, one
+    const [a, b] = ['2026-11-28', '2026-10-28'].map((day) => {
+      const state = nextDays(day);
+      bankCheck(state, at(2026, Number(day.slice(5, 7)), 28));
+      seedFlows(state, at(2026, 9, 1));
+      return deviceOf(state, () => at(2026, 11, 28));
+    });
+    const repo = memory();
+    for (const [i, d] of [a, b].entries()) d.update((s) => { decideLine(s, studioOf(s).find((rec) => rec.accountId === out), 'active', false, at(2026, 11, 28, 13 + i)); });
+    for (const [i, d] of [a, b].entries()) d.clock = () => at(2026, 11, 28, 15) + i * MIN;
+    await settle([a, b], repo);
+    const on = (d) => studioOf(d.state).map((rec) => [rec.accountId, rec.active]).sort();
+    const both = [['acc_card', true], ['acc_card2', true]];
+    const label = out + ', back on ' + back;
+    for (const [i, d] of [a, b].entries()) { nextBills(d.state, '2026-12-28'); bankCheck(d.state, at(2026, 12, 28) + i * MIN); d.clock = () => at(2026, 12, 28, 13) + i * MIN; }
+    await settle([a, b], repo);
+    for (const d of [a, b]) for (let k = 1; k <= 3; k++) {
+      bankCheck(d.state, at(2026, 12, 28, 14) + k * MIN);
+      assert.deepEqual(on(d), both.map(([card]) => [card, card !== out]), label + ': out on ' + (d === a ? 'a' : 'b') + ', bank check ' + k);
+    }
+    const told = () => Object.values(storedFlows(a.state).lines).filter((entry) => entry.active).map((entry) => entry.active.v);
+    const count = out === 'acc_card' ? 2 : 1;
+    assert.deepEqual(told(), Array(count).fill(false), 'the decisions made');
+    const now = at(2026, 12, 28, 15);
+    const [d, other] = back === 'a' ? [a, b] : [b, a];
+    putBack(d, out, now);
+    assert.deepEqual(on(d), both, label + ': at the tap');
+    // its Undo: out again, the same line; and back once more
+    assert.ok(d.undo());
+    d.clock = () => now + MIN;
+    refresh(d.state, now + MIN);
+    assert.deepEqual(on(d), both.map(([card]) => [card, card !== out]), label + ': undone');
+    putBack(d, out, now + 2 * MIN);
+    d.clock = () => now + 3 * MIN;
+    other.clock = () => now + 4 * MIN;
+    await settle([d, other], repo);
+    for (const one of [d, other]) for (let k = 1; k <= 3; k++) { bankCheck(one.state, now + 10 * MIN + k); assert.deepEqual(on(one), both, label + ', bank check ' + k); }
+    assert.deepEqual(told(), Array(count).fill(true), 'each of them taken back');
+    await assertQuiet([d, other], repo, label);
+  }
+});
+
+test('a bill put back in the Book on another device than it was taken out on is the one that comes back, and no other goes', async () => {
+  for (const out of ['acc_card', 'acc_card2']) for (const back of ['a', 'b']) {
+    const [a, b] = [0, 1].map((i) => {
+      const state = nextDays('2026-11-28');
+      bankCheck(state, at(2026, 11, 28));
+      seedFlows(state, at(2026, 11, 28));
+      return deviceOf(state, () => at(2026, 11, 28) + i * MIN);
+    });
+    const repo = memory();
+    a.update((s) => { decideLine(s, studioOf(s).find((rec) => rec.accountId === out), 'active', false, at(2026, 11, 28, 13)); });
+    a.clock = () => at(2026, 11, 28, 14);
+    await a.round(repo);
+    for (const [i, d] of [a, b].entries()) { nextBills(d.state, '2026-12-28'); bankCheck(d.state, at(2026, 12, 28) + i * MIN); d.clock = () => at(2026, 12, 28, 13) + i * MIN; }
+    await settle([b, a], repo);
+    const on = (d) => studioOf(d.state).map((rec) => [rec.accountId, rec.active]).sort();
+    const both = [['acc_card', true], ['acc_card2', true]];
+    for (const d of [a, b]) { bankCheck(d.state, at(2026, 12, 28, 14)); assert.deepEqual(on(d), both.map(([card]) => [card, card !== out])); }
+    const now = at(2026, 12, 28, 15);
+    const [d, other] = back === 'a' ? [a, b] : [b, a];
+    putBack(d, out, now);
+    const label = out + ' put back on ' + back;
+    assert.deepEqual(on(d), both, label + ', at the tap');
+    assert.equal(Object.values(storedFlows(d.state).lines).filter((entry) => entry.active).length, 1, label + ': one decision, taken back');
+    d.clock = () => now + MIN;
+    other.clock = () => now + 2 * MIN;
+    await settle([d, other], repo);
+    for (const one of [d, other]) for (let k = 1; k <= 3; k++) { bankCheck(one.state, now + 10 * MIN + k); assert.deepEqual(on(one), both, label + ', bank check ' + k + (one === d ? '' : ' on the other device')); }
+    await assertQuiet([d, other], repo, label);
+  }
+});
+
+test('the note that keeps a decision on its line is this device\'s own: never in the shared file, kept by a backup, gone when the line is back in the Book', async () => {
+  const [a, b] = [0, 1].map((i) => deviceOf(twoLines([[4500, 9], [6200, 21]]), () => LATER + i * MIN));
+  const repo = memory();
+  await settle([a, b], repo);
+  const line = (d, cents = 4500) => studioOf(d.state).find((rec) => rec.amount === cents);
+  const notes = (d) => studioOf(d.state).map((rec) => (rec.outBy === undefined ? null : rec.outBy.join()));
+  let now = LATER + 10 * MIN;
+  const step = async (d, fn) => { now += MIN; if (fn) d.update((s) => fn(s, now), { undo: 'step' }); d.clock = () => now; await d.round(repo); };
+  const both = async (d, fn) => { await step(d, fn); await step(d === a ? b : a); now += MIN; for (const one of [a, b]) bankCheck(one.state, now); };
+  let key = null;
+  await both(a, (s, t) => { key = decideLine(s, studioOf(s).find((rec) => rec.amount === 4500), 'active', false, t); });
+  for (const d of [a, b]) assert.deepEqual([notes(d), line(d).active], [[key, null], false]);
+  assert.ok(!fileText(exportShared(a.state, now)).includes('outBy') && !repo.text.includes('outBy'));
+  // a backup keeps it, and is read by the checks of a record as any other field a line may hold
+  const copy = JSON.parse(JSON.stringify(a.state));
+  assert.equal(checkDoc(copy), null);
+  const back = deviceOf(migrate(copy), () => now);
+  assert.deepEqual(notes(back), [key, null]);
+  for (let k = 0; k < 3; k++) { refresh(back.state, now + k); assert.equal(line(back).active, false); }
+  // Restore on the other device, and its Undo; the line's own Undo
+  await both(b, (s, t) => { decideLine(s, studioOf(s).find((rec) => rec.amount === 4500), 'active', true, t); });
+  for (const d of [a, b]) assert.deepEqual([notes(d), line(d).active], [[null, null], true], 'put back');
+  assert.ok(b.undo());
+  await both(b);
+  for (const d of [a, b]) assert.deepEqual([notes(d), line(d).active], [[key, null], false], 'the Undo of it');
+  // cleared elsewhere, and the other line taken out there instead
+  await both(b, (s, t) => { decideLine(s, studioOf(s).find((rec) => rec.amount === 4500), 'active', null, t); });
+  await both(b, (s, t) => { key = decideLine(s, studioOf(s).find((rec) => rec.amount === 6200), 'active', false, t); });
+  for (const d of [a, b]) assert.deepEqual([notes(d), line(d).active, line(d, 6200).active], [[null, key], true, false], 'replaced by the other line\'s');
+  await assertQuiet([a, b], repo);
+  // an older build does not know the note and may leave it on a line back in the Book, or a wrong one: it is put right
+  Object.assign(line(a), { outBy: key });
+  line(a, 6200).outBy = 'n0000000000000';
+  refresh(a.state, now + MIN);
+  assert.deepEqual([notes(a), line(a).active, line(a, 6200).active], [[null, key], true, false]);
+});
+
+/** The bills of a payee on one card, [cents, day of the month] each, posted every month from May 2026 up to a day, that `state` does not hold yet. */
+function postBills(state, bills, to) {
+  for (const [cents, d] of bills) {
+    const days = Array.from({ length: 16 }, (_, i) => new Date(Date.UTC(2026, 4 + i, d)).toISOString().slice(0, 10));
+    charges(state, STUDIO, cents, days.filter((day) => day <= to && !state.txs.some((tx) => tx.raw === STUDIO && tx.day === day)));
+  }
+  return state;
+}
+
+/** Two devices of one owner that read those bills on one day. */
+function billsOnTwo(bills, day) {
+  const now = new Date(day + 'T12:00:00').getTime();
+  return [0, 1].map((i) => {
+    const state = postBills(record({ second: false }), bills, day);
+    bankCheck(state, now);
+    seedFlows(state, at(2026, 9, 1));
+    return deviceOf(state, () => now + i * MIN);
+  });
+}
+
+test('a bill marked, then taken out of the Book after the payee\'s other one, is out on every device, and its mark stays its own', async () => {
+  const pairs = [[[4500, 9], [5175, 7]], [[4500, 9], [5175, 11]], [[2299, 11], [1999, 9]], [[1999, 9], [2599, 23]]];
+  for (const bills of pairs) for (const [first, word] of [[0, 'cut'], [1, 'cut'], [0, 'review']]) {
+    const label = bills.map((bill) => bill.join(' on the ')).join(', ') + ', ' + word + ' on ' + first;
+    const [a, b] = billsOnTwo(bills, '2026-11-24');
+    const repo = memory();
+    const idOf = bills.map(([cents, d]) => studioOf(a.state).find((rec) => rec.amount === cents && rec.anchor.endsWith('-' + String(d).padStart(2, '0'))).id);
+    const now = at(2026, 11, 24, 13);
+    for (const [k, [i, field, value]] of [[first, 'verdict', word], [1 - first, 'active', false], [first, 'active', false]].entries()) {
+      a.update((s) => {
+        decideLine(s, s.recurring.find((rec) => rec.id === idOf[i]), field, value, now + k * MIN);
+        refresh(s, now + k * MIN);
+      }, { undo: field });
+    }
+    a.clock = () => now + 5 * MIN;
+    await a.round(repo);
+    const face = (d) => studioOf(d.state).map((rec) => [rec.amount, rec.anchor.slice(8), rec.active, rec.verdict || null].join(' ')).sort();
+    const want = bills.map(([cents, d], i) => [cents, String(d).padStart(2, '0'), false, i === first ? word : null].join(' ')).sort();
+    assert.deepEqual(face(a), want, label + ': where it was said');
+    // the other device, opened two days later: the shared file answers before the bank
+    b.clock = () => at(2026, 11, 26);
+    await b.round(repo);
+    assert.deepEqual(face(b), want, label + ': on the other device');
+    for (const [i, day] of ['2026-12-28', '2027-02-26'].entries()) for (const d of [b, a]) {
+      const later = new Date(day + 'T12:00:00').getTime();
+      postBills(d.state, bills, day);
+      bankCheck(d.state, later);
+      d.clock = () => later + MIN;
+      await d.round(repo);
+      assert.deepEqual(studioOf(d.state).map((rec) => rec.active), [false, false], label + ': out on ' + day + ', device ' + (d === a ? 'a' : 'b') + i);
+    }
+    const said = Object.values(storedFlows(b.state).lines).filter((entry) => entry.active);
+    assert.equal(said.length, 2, label + ': one decision for each bill');
+    await assertQuiet([a, b], repo, label);
+  }
+});
+
+test('a bill taken out of the Book stays out on a device that reads the bank months later, and the one kept is there at its new price', async () => {
+  // the bill of the 7th changes its price in December, the one of the 21st in January; either is the one taken out. By the
+  // end of May the device has missed five or six charges of each at the new price, more than it takes to make a new line
+  const before = [[1599, 7], [4500, 21]];
+  const after = [[1919, 7], [5400, 21]];
+  for (const out of [0, 1]) for (const day of ['2027-02-10', '2027-03-24', '2027-05-26']) for (const bankFirst of [false, true]) {
+    const label = before[out].join(' on the ') + ' out, opened on ' + day + (bankFirst ? ', the bank first' : '');
+    const [a, b] = billsOnTwo(before, '2026-11-26');
+    const repo = memory();
+    a.update((s) => { decideLine(s, studioOf(s).find((rec) => rec.amount === before[out][0]), 'active', false, at(2026, 11, 27)); }, { undo: 'out' });
+    a.clock = () => at(2026, 11, 27, 13);
+    await a.round(repo);
+    const now = new Date(day + 'T09:00:00').getTime();
+    b.clock = () => now + MIN;
+    // the page opens on a new day, before anything answers
+    refresh(b.state, now);
+    const bank = () => {
+      postBills(b.state, [before[1]], '2026-12-31');
+      postBills(b.state, after, day);
+      bankCheck(b.state, now + 2 * MIN);
+    };
+    if (bankFirst) bank();
+    await b.round(repo);
+    if (!bankFirst) bank();
+    for (let k = 0; k < 3; k++) {
+      assert.deepEqual(studioOf(b.state).filter((rec) => rec.active).map((rec) => rec.amount), [after[1 - out][0]], label + ', bank check ' + (k + 1));
+      assert.equal(studioOf(b.state).length, 2, label);
+      bankCheck(b.state, now + (5 + k) * MIN);
+    }
   }
 });
 

@@ -1032,10 +1032,12 @@ function ladderBlock(ctx) {
   const fraction = thin ? 0 : l.next ? l.next.fraction : rungs.length ? 1 : 0;
   const head = html`<div class="sec-head">
     <h2 class="lab" id="b-ladder"><b>Income ladder</b><i class="sep"></i>annual gross</h2>
-    <a class="btn-link" href="#/analysis">Analysis</a>
+    <a class="btn-link" href="#/flows" data-action="flows.go" data-go="#/flows" data-to="fl-plan-h">${sayHtml('flows.plan', ctx.words)}</a>
   </div>`;
+  // what came in is an estimate while a deposit in it has not posted, or a reported payment is not at the bank
+  const received = inlineMoney(l.received, { est: l.est });
   if (!rungs.length) {
-    return html`${head}<p class="cap board-quiet">${sayHtml('board.ladder.none', ctx.words, { amount: html`<span data-fig>${fmt(l.received)}</span>`, days: plural(l.days, 'day', 'days') })}</p>`;
+    return html`${head}<p class="cap board-quiet">${sayHtml('board.ladder.none', ctx.words, { amount: received, days: plural(l.days, 'day', 'days') })}</p>`;
   }
   return html`${head}
     <ol class="ladder board-ladder">
@@ -1059,10 +1061,10 @@ function ladderBlock(ctx) {
         ${thin ? html`<span class="fig est" data-cover-keep>—</span>` : money(l.grossApprox, { est: true, decimals: 0 })}
         <span class="cap">${thin ? 'a year’s figure is read from day 60' : l.next ? 'gross, about, a year' : say('board.ladder.all', ctx.words)}</span>
         <span class="cap rung-note">${thin
-          ? html`<span data-fig>${fmt(l.received)}</span> received in ${plural(l.days, 'day', 'days')} on record: too short a stretch to scale to a year.`
+          ? html`${received} received in ${plural(l.days, 'day', 'days')} on record: too short a stretch to scale to a year.`
           : l.partial
-            ? html`<span data-fig>${fmt(l.received)}</span> received in ${plural(l.days, 'day', 'days')} on record, scaled to a year: rough until more history is in.`
-            : html`<span data-fig>${fmt(l.received)}</span> received in the last 12 months, grossed up for what is withheld.`}${sayHtml('board.ladder.apart', ctx.words)}</span>
+            ? html`${received} received in ${plural(l.days, 'day', 'days')} on record, scaled to a year: rough until more history is in.`
+            : html`${received} received in the last 365 days, grossed up for what is withheld.`}${sayHtml('board.ladder.apart', ctx.words)}</span>
       </li>
     </ol>`;
 }

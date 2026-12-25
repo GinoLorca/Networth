@@ -93,7 +93,7 @@ label.an-set { cursor: text; }
 .an-cardlist li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-2); }
 .an-cardlink { white-space: normal; text-align: left; }
 .an-payoff-tally { margin-top: var(--s-4); justify-content: start; column-gap: var(--s-6); }
-.an-payoff-tally .cap, .an-opp-tally .cap, .an-income-tally .cap { max-width: 22ch; }
+.an-payoff-tally .cap, .an-opp-tally .cap { max-width: 22ch; }
 /* Finance words: "under budget at $8 or less" runs longer than "win at $8 or less"; it wraps on two lines no wider
    than the Chess caption, so the columns keep their Chess widths and the running total keeps its room */
 [data-words="finance"] .an-opp-tally .cap { max-width: 13ch; }
@@ -129,23 +129,6 @@ label.an-set { cursor: text; }
   .an-scn-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 252px); }
   .an-scn-side .an-sets { margin-top: var(--s-3); }
 }
-
-/* ------------------------------------------------------------------ ladder */
-
-.an-income-tally { margin-top: var(--s-2); justify-content: start; column-gap: var(--s-6); }
-@container (max-width: 440px) {
-  .an-income-tally { justify-content: space-between; column-gap: 12px; }
-  /* a long label ("Approximate gross") wraps between words instead of widening the page at 320px */
-  .an-income-tally .lab { white-space: normal; }
-}
-.an-ladder { margin-top: var(--s-4); }
-.an-ladder .rung { grid-template-columns: 30px auto minmax(0, 1fr); }
-.an-ladder .rung.is-next .fig { font-size: var(--t-fig-l); }
-.an-ladder .rung.is-later { padding: 4px 0; }
-.an-ladder .rung.is-later .fig { font-size: var(--t-fig-s); color: var(--ink-3); }
-.an-ladder .rung.is-later .cap { color: var(--ink-3); }
-.an-ladder .rung.is-you .fig { font-size: var(--t-fig-l); }
-.an-streams .row { min-height: 0; }
 
 /* ----------------------------------------------------------- where it went */
 
@@ -210,6 +193,10 @@ label.an-set { cursor: text; }
 .an-opp-title + .cap { margin-top: 2px; }
 .an-opp-tally { margin-top: var(--s-4); }
 .an-opp-open { margin-top: var(--s-4); }
+/* set side by side at the left where there is room; a narrow page needs the whole width for the three */
+@container (min-width: 600px) {
+  .an-opp-tally { justify-content: start; column-gap: var(--s-6); }
+}
 
 /* --------------------------------------------------------- the habit sheet */
 

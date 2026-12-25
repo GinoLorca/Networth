@@ -24,7 +24,9 @@
  *       content) — so a phone keyboard never opens unless the content asks for it.
  *
  *   hideSheet()       Closes it (a short slide/fade out unless reduced motion), empties the content and
- *                     lets the browser return focus to the element that had it before the sheet opened.
+ *                     lets the browser return focus to the element that had it before the sheet opened. When what
+ *                     was saved took that element off the page, the focus goes to the heading of its section (a
+ *                     heading with an id and tabindex="-1"), never to nowhere.
  *                     Safe to call when no sheet is open.
  *   isSheetOpen()     -> boolean (false from the moment hideSheet() is called).
  *
@@ -68,6 +70,7 @@ let body = null;
 let open = false;
 let closeTimer = 0;
 let shownLabel = null;
+let home = ''; // the id of the heading of the section the sheet was opened from, while the focus was in one
 
 function dismiss(reason) {
   if (!host) return;
@@ -81,6 +84,24 @@ function finishClose() {
   if (dialog.open) dialog.close();
   body.textContent = '';
   shownLabel = null;
+  const heading = home;
+  home = '';
+  // a frame later, once the page behind has drawn what was saved
+  if (heading) requestAnimationFrame(() => focusHome(heading));
+}
+
+/** The heading a section's focus can fall back on, by its id; '' for an element in no such section. */
+function homeOf(el) {
+  const section = el && el !== document.body && typeof el.closest === 'function' ? el.closest('section') : null;
+  const heading = section ? section.querySelector(':is(h1, h2, h3)[id][tabindex="-1"]') : null;
+  return heading ? heading.id : '';
+}
+
+/** Nothing on the page holds the focus: give it to this heading, without moving the page. */
+function focusHome(id) {
+  if (open || (document.activeElement && document.activeElement !== document.body)) return;
+  const heading = document.getElementById(id);
+  if (heading) heading.focus({ preventScroll: true });
 }
 
 function wireGrab(grab) {
@@ -186,6 +207,7 @@ export function showSheet(markup, opts = {}) {
   shownLabel = label;
 
   if (fresh) {
+    home = homeOf(document.activeElement);
     // The dialog focuses its first [autofocus] descendant; give that to the frame unless the content asks for it.
     frame.toggleAttribute('autofocus', !body.querySelector('[autofocus]'));
     dialog.style.transform = '';

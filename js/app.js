@@ -30,7 +30,7 @@ import { autoGlance, initGlance } from './glance.js';
 import { restampByHand } from './model/byhand.js';
 import { restampCorrections, seedCorrections } from './model/corrections.js';
 import { noteGame, restampGame, seedGame } from './model/game.js';
-import { restampFlows, seedFlows } from './model/flowsection.js';
+import { openFlows, restampFlows } from './model/flowsection.js';
 import { buildDemoState, demoFeed } from './model/demo.js';
 import { mergeFeed } from './model/merge.js';
 import { followIncome, refresh } from './model/detect.js';
@@ -63,6 +63,7 @@ import { render as streamSheet, actions as streamActions, label as streamLabel }
 import { render as habitSheet, actions as habitActions, label as habitLabel } from './views/sheet-habit.js';
 import { render as inletSheet, actions as inletActions, label as inletLabel } from './views/sheet-inlet.js';
 import { actions as inflowsActions } from './views/inflows.js';
+import { actions as flowplanActions } from './views/flowplan.js';
 import { render as wordsSheet, label as wordsLabel } from './views/sheet-words.js';
 import { phrase, say as sayWords, wordsMode, wordsOf } from './model/words.js';
 
@@ -165,8 +166,8 @@ async function boot() {
   // owner recorded, stamped 0 (the weeks detected from the bank stay with this device)
   seedGame(record);
   // and the decisions on money in and out (3.11): verdicts (a cut with today as its day), lines taken out of the Book,
-  // targets, lines added by hand and the first day on record, stamped 0
-  seedFlows(record, nowMs());
+  // targets, lines added by hand and the first day on record, stamped 0, and the record is brought to them
+  openFlows(record, nowMs());
   store.load(record);
   if (!search.get('theme')) applyTheme(store.state.settings.theme);
   await initSync();
@@ -186,7 +187,7 @@ async function boot() {
 
   registerActions({ ...appActions, ...boardActions, ...scoresheetActions, ...materialActions, ...bookActions, ...analysisActions, ...flowsActions,
     ...settingsActions, ...connectActions, ...moveActions, ...planActions, ...sweepActions, ...txActions, ...dayActions,
-    ...accountActions, ...recurringActions, ...streamActions, ...habitActions, ...inletActions, ...inflowsActions });
+    ...accountActions, ...recurringActions, ...streamActions, ...habitActions, ...inletActions, ...inflowsActions, ...flowplanActions });
   bindActions(root);
   setServices({ toast, rerender: schedule });
 

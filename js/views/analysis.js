@@ -8,36 +8,35 @@
  *
  * The second face of the Analysis cell (the first is money in and out, views/flows.js); the switch between the two
  * faces sits at the top of both. Sections: the abstract (three figures) · Reserve · Cards · Retention · Scenario ·
- * Income ladder · The opponent (opens the habit sheet) · Before a larger purchase. Where it went moved to the first
- * face, which keeps the monthly targets this page's action saves (`analysis.target`).
+ * The opponent (opens the habit sheet) · Before a larger purchase. Where it went, the category targets and the income
+ * ladder are on the first face (the last two in its plan, views/flowplan.js, whose take-home share this page's
+ * `analysis.set` saves).
  *
  * The scenario inputs are small fields set in place. Each saves to the document on change
- * (`analysis.set`, `analysis.pay`, `analysis.target`) and the page re-renders. The purchase tool
+ * (`analysis.set`, `analysis.pay`) and the page re-renders. The purchase tool
  * records nothing: its inputs live in `ui.anBuy` only.
  */
 
 import { html, cx, attrs } from '../ui/dom.js';
 import { store } from '../store.js';
-import { context, toast } from '../runtime.js';
+import { toast } from '../runtime.js';
 import { fmt, fmtSigned, fmtPlain, fmtPct, toCents } from '../model/money.js';
-import { addDays, addMonthsYm, diffDays, endOfMonth, fmtDate, fmtMonth, fmtTime, gameDay, monthOf, nowMs } from '../model/dates.js';
-import { CATEGORIES, STREAM_KINDS, accountLabel } from '../model/schema.js';
+import { addDays, addMonthsYm, diffDays, endOfMonth, fmtDate, fmtMonth, fmtTime, gameDay, monthOf } from '../model/dates.js';
+import { accountLabel } from '../model/schema.js';
 import { emptiedStreams, retention } from '../model/ledger.js';
 import { purchaseImpact } from '../model/forecast.js';
 import { payoff } from '../model/loans.js';
 import { firstTransactionDay } from '../model/cards.js';
-import { money, rungNumber } from './parts.js';
+import { money, scenarioTag, setField as field } from './parts.js';
 import { faceSwitch } from './flows.js';
-import { noteTarget } from '../model/flowsection.js';
 import { sayHtml } from '../ui/say.js';
-import { phrase, say } from '../model/words.js';
+import { say } from '../model/words.js';
 
 const PACE_DAYS = 30;
 const RETENTION_MONTHS_BACK = 3;
 const HORIZONS = [12, 24, 36, 60, 120];
 const QUICK_PAYMENTS = [10000, 20000, 30000, 50000];
 const QUICK_PURCHASES = [25000, 65000, 150000];
-const RUNG_TITLES = ['GM', 'IM', 'FM', 'CM'];
 /** Limits on what a field accepts; anything outside is put back as it was. */
 const MAX_MONEY = 100000000000;
 const MAX_HORIZON = 600;
@@ -155,30 +154,6 @@ function historyDays(ctx) {
 /** The day on record from which the measured pace is read: one past the completed days it needs (R6). */
 function paceFromDay(ctx) {
   return ctx.d.paceMinDays(PACE_DAYS) + 1;
-}
-
-/** The SCENARIO label. `wideOnly` keeps the qualifier off a phone, where the heading has no room for it. */
-function scenarioTag(text, wideOnly = false) {
-  return html`<span class="lab an-scn"><i class="hatch-mark"></i><b>Scenario</b>${text ? html`<span class="${cx(wideOnly && 'not-phone')}"><i class="sep"></i>${text}</span>` : ''}</span>`;
-}
-
-/**
- * A small field set in place.
- * `width` is the least number of characters the field keeps room for; it grows with its value.
- * @param {{ field?: string, action?: string, value: string, label: string, width?: number, prefix?: string, suffix?: string,
- *           est?: boolean, mode?: string, money?: boolean, extra?: object, placeholder?: string }} o
- */
-function field(o) {
-  const least = o.width || 3;
-  const length = String(o.value).length;
-  const width = Math.max(least, length) + 0.5;
-  const min = length ? Math.max(2, Math.min(length, least)) : least;
-  return html`<span class="${cx('an-in', o.est && 'est')}" style="${'--w:' + width + ';--min:' + min}">
-    ${o.prefix ? html`<span class="an-in-fix" aria-hidden="true">${o.prefix}</span>` : ''}
-    <input type="text" inputmode="${o.mode || 'decimal'}" autocomplete="off" enterkeyhint="done" value="${o.value}"
-      aria-label="${o.label}" data-change="${o.action || 'analysis.set'}" ${attrs({ 'data-field': o.field, 'data-fig': o.money !== false && String(o.value) !== '', placeholder: o.placeholder, ...(o.extra || {}) })}>
-    ${o.suffix ? html`<span class="an-in-fix" aria-hidden="true">${o.suffix}</span>` : ''}
-  </span>`;
 }
 
 function chart(kind, data) {
@@ -539,96 +514,6 @@ function scenarioSection(ctx) {
   </section>`;
 }
 
-/* ------------------------------------------------------------------ ladder */
-
-function ladderSection(ctx) {
-  const l = ctx.d.ladder;
-  const scenario = ctx.state.scenario;
-  const sharePct = Math.round((Number.isFinite(scenario.takeHomeRatio) ? scenario.takeHomeRatio : 1) * 100);
-  const rungs = l.ladder.slice().reverse();
-  // under 60 days of deposits a year's income is not a measure yet: the received amount and the day
-  // count are printed, and no yearly figure, rung or growth rate is offered from them
-  const thin = !!l.thin;
-  const nextTarget = l.next && !thin ? l.next.target : null;
-  const top = l.final.target;
-  const has = l.received > 0 && !thin;
-  const salary = l.byStream.filter((row) => row.kind === 'salary').reduce((n, row) => n + row.received, 0);
-
-  const head = html`<div class="sec-head">
-      <h2 class="lab" id="an-ladder-h"><b>Income ladder</b><span class="not-phone"><i class="sep"></i>annual gross</span></h2>
-      <span class="lab">apart from net worth</span>
-    </div>`;
-
-  return html`<section class="band an-income" aria-labelledby="an-ladder-h">${head}
-    <div class="tally tally-s tally-plain an-income-tally">
-      <div class="tally-item">
-        <span class="lab">Received<i class="sep"></i>${l.partial ? (l.days > 0 ? daysWord(l.days) : 'no record yet') : '12 months'}</span>
-        ${money(l.received)}
-        <span class="cap"><i class="bank-mark"></i>bank deposits</span>
-      </div>
-      ${l.partial ? html`<div class="tally-item">
-        <span class="lab">Annualized</span>
-        ${has ? money(l.annualised, { est: true, decimals: 0 }) : plainFig('—', { est: true })}
-        <span class="cap">${thin ? 'read from day 60 of deposits' : l.days > 0 ? daysWord(l.days) + ' scaled to 365' : 'read from the first deposit'}</span>
-      </div>` : ''}
-      <div class="tally-item">
-        <span class="lab">Approximate gross</span>
-        ${has ? money(l.grossApprox, { est: true, decimals: 0 }) : plainFig('—', { est: true })}
-        <span class="cap">${thin ? 'a year’s figure, from day 60' : salary > 0 ? 'salary before withholding' : 'no salary detected: as received'}</span>
-      </div>
-    </div>
-    <ol class="ladder an-ladder">
-      ${rungs.map((rung, i) => {
-    const isTop = rung.target === top;
-    const isNext = rung.target === nextTarget;
-    const reached = rung.reached && !thin;
-    const notes = [];
-    if (isNext) notes.push(pct(rung.fraction, 1) ? say('analysis.ladder.nextThere', ctx.words, { pct: pct(rung.fraction, 1) }) : say('analysis.ladder.next', ctx.words));
-    else if (reached) notes.push('reached');
-    if (isTop && l.final.by) notes.push('by ' + fmtDate(l.final.by, 'full'));
-    return html`<li class="${cx('rung', isNext && 'is-next', reached && 'is-done', !isNext && !reached && 'is-later')}" data-key="${rung.target}">
-          <span class="rung-title">${ctx.words !== 'finance'
-            ? RUNG_TITLES[i] || say('analysis.ladder.target', ctx.words, { n: rungs.length - i })
-            : rungNumber(i) ? say('analysis.ladder.target', ctx.words, { n: rungNumber(i) }) : ''}</span>
-          <span class="fig">${fmt(rung.target, { decimals: 0 })}</span>
-          <span class="cap" data-cover-keep>${notes.join(' · ')}</span>
-        </li>`;
-  })}
-      <li class="rung is-you" data-key="you">
-        <span class="bar rung-bar" style="${'--p:' + ((thin ? 0 : l.next ? l.next.fraction : 1) * 100).toFixed(1) + '%'}" aria-hidden="true"><i></i></span>
-        <span class="rung-title">You</span>
-        ${has ? money(l.grossApprox, { est: true, decimals: 0 }) : plainFig('—', { est: true })}
-        <span class="cap">${thin
-          ? html`A year’s income is read from day 60 of deposits: ${daysWord(l.days)} so far.`
-          : l.next ? sayHtml('analysis.ladder.gap', ctx.words, { amount: amt(l.next.gap, { est: true, decimals: 0 }) }) : say('analysis.ladder.all', ctx.words)}</span>
-        ${thin ? '' : html`<span class="cap rung-note">${l.partial && has
-          ? html`Annualized from ${daysWord(l.days)} of deposits, so a single payday moves it a long way. `
-          : ''}${top > 0 && l.final.requiredGrowth != null && l.grossApprox < top && pct(l.final.requiredGrowth, 0)
-          ? sayHtml('analysis.ladder.final', ctx.words, { amount: amt(top, { decimals: 0 }), date: fmtDate(l.final.by, 'full'), pct: pct(l.final.requiredGrowth, 0) })
-          : top > 0 && l.grossApprox >= top ? say('analysis.ladder.finalReached', ctx.words) : top > 0 && l.final.requiredGrowth != null ? '' : sayHtml('analysis.ladder.finalLater', ctx.words)}</span>`}
-      </li>
-    </ol>
-    <div class="an-sets">
-      <label class="an-set">
-        <span class="lab">Take-home share of salary</span>
-        ${field({ field: 'takeHome', value: String(sharePct), label: 'Share of gross salary that is taken home, in percent', suffix: '%', width: 2, est: true, mode: 'numeric', money: false })}
-      </label>
-    </div>
-    <p class="cap an-note">${salary > 0
-      ? html`Used for the approximate gross only: salary of ${amt(salary)} ÷ ${(sharePct / 100).toFixed(2)}; other income counts as received.`
-      : 'Used once a salary is detected; until then the gross is the income as received.'}</p>
-    <h3 class="lab an-sub">By stream<i class="sep"></i>${l.partial ? (l.days > 0 ? 'last ' + daysWord(l.days) : 'no record yet') : 'last 12 months'}</h3>
-    ${l.byStream.length ? html`<ul class="rows rows-plain an-streams">
-      ${l.byStream.map((row) => html`<li class="row" data-key="${row.id || 'other'}">
-        <span class="row-label">${row.name}<em class="row-note">${(STREAM_KINDS[row.kind] || STREAM_KINDS.other).label} · <span data-cover-keep>${pct(row.share, row.share < 0.1 ? 1 : 0)}</span></em></span>
-        <span class="row-value fig">${fmt(row.received)}</span>
-      </li>`)}
-    </ul>` : html`<p class="cap an-note">${l.days > 0
-      ? html`No income has been reported in ${daysWord(l.days)} of bank history.`
-      : html`No deposit is on record as of ${fmtDate(ctx.today, 'short')}. Streams are listed from the first one the bank reports.`}</p>`}
-  </section>`;
-}
-
 /* ------------------------------------------------- before a larger purchase */
 
 function buyState(ctx) {
@@ -773,10 +658,7 @@ export function render(ctx) {
     ${abstract(ctx)}
     <div class="cols">${reserveSection(ctx)}${cardsSection(ctx)}</div>
     <div class="cols">${retentionSection(ctx)}${scenarioSection(ctx)}</div>
-    <div class="cols">
-      <div class="col col-6">${ladderSection(ctx)}</div>
-      <div class="col col-6">${opponentSection(ctx)}</div>
-    </div>
+    ${opponentSection(ctx)}
     ${purchaseSection(ctx)}
   </div>`;
 }
@@ -793,7 +675,6 @@ const RANGE = {
   reserve: 'Not saved: the goal is an amount from $1 to $1,000,000,000.',
   takeHome: 'Not saved: the share is a whole number from 1 to 100.',
   money: 'Not saved: the amount is a number from $0 to $1,000,000,000.',
-  target: 'Not saved: a target is an amount from $0.01 to $1,000,000,000.',
 };
 
 /** Parse a money field; null when it is not an amount in range. */
@@ -841,24 +722,6 @@ export const actions = {
     const cents = Number(data.cents);
     if (!Number.isFinite(cents) || cents < 0) return;
     store.update((s) => { s.scenario.cardPayment = Math.round(cents); });
-  },
-
-  /** A category's monthly target changed; an empty field removes the target. */
-  'analysis.target': ({ el, data }) => {
-    const category = data.cat;
-    if (!category || !CATEGORIES[category]) return;
-    const text = String(el.value).trim();
-    // the target travels in the `flows` section (flowsection.js noteTarget), cleared as a removal
-    if (!text) {
-      const had = context().state.settings.targets[category] != null;
-      if (had) store.update((s) => { noteTarget(s, category, null, nowMs()); });
-      el.value = '';
-      return;
-    }
-    const cents = readMoney(el, { min: 1 });
-    if (cents == null) { restore(el, RANGE.target); return; }
-    store.update((s) => { noteTarget(s, category, cents, nowMs()); });
-    el.value = fieldText(cents);
   },
 
   /** The purchase tool: the amount as typed (kept in the interface state only). */
