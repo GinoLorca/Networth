@@ -42,7 +42,7 @@ import { evalName, glyphName, lowerFirst, phrase, say } from '../model/words.js'
 import { moveQueue } from '../model/flows.js';
 import { depositQueue } from '../model/inlets.js';
 import { sayHtml } from '../ui/say.js';
-import { money, inlineMoney, keptLine, statusLine, roundTitle, colourOf, crosstable, movesList, notableMoves, worstGlyph, spentUnposted, recentList, toneStyle, flowLookups, payFlowClass, unbankedWords, rungNumber } from './parts.js';
+import { money, inlineMoney, keptLine, statusLine, roundTitle, colourOf, crosstable, movesList, notableMoves, worstGlyph, spentUnposted, recentList, toneStyle, flowLookups, payFlowClass, unbankedWords, rungNumber, stoppedSince } from './parts.js';
 
 const TEN_MINUTES_MS = 10 * 60 * 1000;
 const WORTH_DAYS = 90;
@@ -57,9 +57,6 @@ const LONG_CASH = 1000000;
 /** From $1,000,000.00 (eight digits and more) the cash figure takes a size that fits its column. */
 const HUGE_CASH = 100000000;
 const NORM_TITLES = ['GM', 'IM', 'FM', 'CM', 'NM'];
-/** Past this many days a day is written with its year. */
-const FAR_DAYS = 180;
-
 /** Between the parts of a run-in line: the dot stays with the part before it when the line breaks. */
 const DOT = '\u00A0· ';
 
@@ -256,7 +253,7 @@ function heroCaption(ctx, v) {
         : v.lapsed.length || (v.stopped && v.stopped.replaced)
           ? html` Pay and bills count on the day they post.`
           : v.stopped
-            ? html` No regular deposit from ${stoppedSince(ctx, v.stopped)}, so pay and bills count on the day they post.`
+            ? html` No regular deposit from ${stoppedSince(v.stopped, ctx.today)}, so pay and bills count on the day they post.`
             : html` No regular pay is detected ${on}, so pay and bills count on the day they post.`;
     return html`<p class="cap board-compo">As the bank reported it ${reported}${byHand}.${plain}</p>${lapsedLines(v, ctx.words)}`;
   }
@@ -310,11 +307,6 @@ function inHand(ctx) {
 function countedDayByDay(v, id) {
   const stream = (v.streams || []).find((s) => s && s.id === id);
   return !stream || stream.accrue !== false;
-}
-
-/** "{name} since {day}" of a pay that stopped (ledger: stoppedPay), the day of its last payday; its year is said once it is long ago. */
-function stoppedSince(ctx, pay) {
-  return (pay.name || 'a payer') + ' since ' + oneLine(fmtDate(pay.since, diffDays(pay.since, ctx.today) > FAR_DAYS ? 'medium' : 'short'));
 }
 
 /**
@@ -456,7 +448,7 @@ function clockMain(ctx, v) {
 function clockDue(ctx, c, stopped) {
   if (!c.nextPayday && !c.due.length && stopped) {
     // other pay arrives since, and its next payday is not known before it has repeated
-    const pay = stopped.replaced ? 'The next payday is not known yet' : html`No regular deposit from ${stoppedSince(ctx, stopped)}`;
+    const pay = stopped.replaced ? 'The next payday is not known yet' : html`No regular deposit from ${stoppedSince(stopped, ctx.today)}`;
     return html`<p class="cap clock-note board-nodue">${pay}, and nothing is known to be due in the next 14 days.</p>`;
   }
   if (!c.nextPayday && !c.due.length) {

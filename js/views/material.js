@@ -22,7 +22,7 @@ import { largestCharges, firstTransactionDay } from '../model/cards.js';
 import { CASH_ROLE, cashAccountOf, isIdleCash } from '../model/income.js';
 import { emptiedStreams } from '../model/ledger.js';
 import { bankWhere, cashLineWords, cashNoteWords, countedWords, isCountedCash, recordEstimate, recordLead } from './income-words.js';
-import { figured, money, movesList, inlineMoney, toneStyle, flowLookups, unbankedWords } from './parts.js';
+import { figured, money, movesList, inlineMoney, toneStyle, flowLookups, unbankedWords, stoppedSince } from './parts.js';
 import { sayHtml } from '../ui/say.js';
 import { phrase, say } from '../model/words.js';
 
@@ -209,6 +209,7 @@ function head(ctx, m) {
   // ledger: a pay stream with no paycheck for more than 1.6 periods has lapsed and is no longer counted (a later deposit
   // that is no paycheck does not bring it back)
   const lapsed = (Array.isArray(p.lapsedPay) ? p.lapsedPay : []).filter((item) => item && typeof item === 'object');
+  const stopped = ctx.d.ledger.stoppedPay();
   const bankEst = m.estAssets || m.estDebts;
   const liveEst = bankEst || p.smoothing || m.provisional > 0 || m.provisionalIn > 0;
   const tappedOut = m.provisional > 0 ? html`<span data-fig>${fmtSigned(-m.provisional)}</span> ${unbankedWords(ctx.state)}, not yet at the bank` : null;
@@ -222,6 +223,8 @@ function head(ctx, m) {
       ? html`Nothing accrues, so ${same}`
       : pay === 'off'
       ? sayHtml('material.arrives', ctx.words, { same })
+      : stopped
+      ? (stopped.replaced ? html`The pay that arrives now does not accrue, so ${same}` : html`No regular deposit from ${stoppedSince(stopped, ctx.today)}, so nothing accrues and ${same}`)
       : html`No regular pay has been found yet, so nothing accrues and ${same}`;
   const figure = (cents, est) => {
     const text = fmt(cents);

@@ -324,6 +324,8 @@ export const PHRASES = Object.freeze({
   'book.cash.none': { chess: "Nothing draws on cash {window}.", finance: "Nothing is paid from cash {window}." },
   'book.beyond': { chess: "Counted from cash and not in the Book: {items}.", finance: "Counted from cash and not in Recurring: {items}." },
   'book.noPayday': { chess: "No payday is known yet, so the clock counts {days} days ahead instead.", finance: "No payday is known yet, so the runway check looks {days} days ahead instead." },
+  'book.noPayday.stopped': { chess: "{why}, so the clock counts {days} days ahead instead.", finance: "{why}, so the runway check looks {days} days ahead instead." },
+  'book.noPayday.unknown': { chess: "The next payday is not known yet, so the clock counts {days} days ahead instead.", finance: "The next payday is not known yet, so the runway check looks {days} days ahead instead." },
   'book.renewal.next': { chess: "; {aside} of it is set aside by time.", finance: "; {aside} of it is accrued to date (sinking fund)." },
   'book.renewal.none': { chess: "The Book holds no quarterly, half-yearly or yearly charge so far. One is entered after its second charge, and is announced here {days} days ahead.", finance: "Recurring holds no quarterly, half-yearly or yearly charge so far. One is entered after its second charge, and is announced here {days} days ahead." },
   'book.aside.aria': { chess: "{share}% of it set aside by time", finance: "{share}% of it accrued to date" },

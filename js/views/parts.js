@@ -15,6 +15,7 @@
  *   rungNumber(index)             an income-ladder rung's fixed number from the top: GM 5, IM 4, FM 3, CM 2, NM 1
  *   fmtScore(x, words) / scoreOf(s, n, words)   6.5 -> "6½"; (6.5, 10) -> "6½/10"; in Finance words "6.5", "6.5/10"
  *   nearDate(today, day)          a day named on its own: "Jun 9", with its year when that is not this one
+ *   stoppedSince(pay, today)     "Quillmere Studios since Sep 15": a pay that stopped, by the day of its last payday
  *   plainSigned(cents)            "+16.20" / "−6.40" — scoresheet notation, no currency sign
  *   resultText(round)             what a round's result cell prints: 1 · ½ · 0 · * · – · · · bye
  *   keptLine(round, words)        "+$16.20 kept" / "−$6.40" — the dollar margin of a round, in words
@@ -27,7 +28,7 @@
  *   worstGlyph(annotations)       the annotation to hang on a round in the crosstable
  */
 
-import { html, cx, attrs } from '../ui/dom.js';
+import { html, cx, attrs, oneLine } from '../ui/dom.js';
 import { fmt, fmtSigned, fmtPlain, MINUS, toneOf } from '../model/money.js';
 import { addDays, diffDays, fmtDate, fmtMonth, dow, parts as ymdParts, monthOf, ymd } from '../model/dates.js';
 import { moveGlyph } from '../ui/glyphs.js';
@@ -39,6 +40,16 @@ import { cashFlowOf, payFlowOf } from '../model/cashflow.js';
 const DOW_LETTER = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const HALF = '½';
 const NEGATIVE_ORDER = ['??', '?', '?!'];
+/** Past this many days the day of a last payday is written with its year. */
+const FAR_DAYS = 180;
+
+/**
+ * "{name} since {day}" of a pay that stopped (ledger.stoppedPay), the day of its last payday; its year is said once it is long
+ * ago. The pages say it only when no other pay arrives since (`replaced`).
+ */
+export function stoppedSince(pay, today) {
+  return (pay.name || 'a payer') + ' since ' + oneLine(fmtDate(pay.since, diffDays(pay.since, today) > FAR_DAYS ? 'medium' : 'short'));
+}
 
 /* ----------------------------------------------------------------- figures */
 

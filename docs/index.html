@@ -8,8 +8,8 @@
 <meta name="description" content="Networth: a private net-worth board. It reads your bank feed itself; your data stays on your device.">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
-<meta name="networth-build" content="45ea65ce5d62">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wHO/cyLZ5R92+U/dTJX5dgzOEPyieoOSjvyTESCVVfo=' 'sha256-UPPp7KrXEYbS0YivoXw8WeL0Ho26rXob1GWYtlqw2c8='; style-src 'self' 'unsafe-inline'; style-src-elem 'sha256-rrcgv2y0KMkdT76+jAxvRcNQTlj6UpNB9oKKC0whQNA=' 'sha256-e/tbGNncdNoZz13l4nvoF3bB1VC0tPaMfOMw7T5fyIM=' 'sha256-q15boxNGZjpSRYWNvxM646CAuwsm2QMApjzrifiAtJ4=' 'sha256-gnYLJzxOBPh5QgQbZIj2G+nvt/s7Fk7+giieAWglRVA=' 'sha256-mWyR0uEfYfOYn50RpiS4yHEIGUrIkBVIBlxANl9lID8=' 'sha256-YTRDt7PXjYzBkQkyfFA2AHGRdVUogW4SSHL9jbJ+Q08=' 'sha256-1CUa0sZUQ4JpPv4DC0AQgwjOwEnQ+0+T8bngLunVXyI=' 'sha256-KJiTeF/M4lGFKztBQaJXk0LHMtyiPjUf0BfwznxqC/I=' 'sha256-+ElYrGma4N+3tSxwcOSe/XcF2qrL5kwmS0kdm0bwZb0=' 'sha256-DteyLvNz/HtxRqT86M19HgoZfGS3Vjh7g7Qv8sqoXaE=' 'sha256-eAoKPya/ruITf5uUtSMR08ir0WDLMGsiVBK+s/UfCqk=' 'sha256-7++bcW6unXZ4TqF3yVZDWH2Zup0fPM9B6DVdnBZJtNk=' 'sha256-y0R0sGC9m2NVy5ezCDMVf+9AykMuwjyTSGMdoHg36xA=' 'sha256-eEeOYy22sdI6xurJjOLf6BpvLIG767+l4tB9zPSzXoo=' 'sha256-BH7SwzknVEcXg6G2n2ASkZcok2VcMPa1l1UiQf3zCeU='; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://beta-bridge.simplefin.org https://bridge.simplefin.org https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="networth-build" content="d0526a90345f">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wHO/cyLZ5R92+U/dTJX5dgzOEPyieoOSjvyTESCVVfo=' 'sha256-ELiUkzo5H/MQkwgqMRvl+oF9JJOTwa021JlEtyXtLG4='; style-src 'self' 'unsafe-inline'; style-src-elem 'sha256-rrcgv2y0KMkdT76+jAxvRcNQTlj6UpNB9oKKC0whQNA=' 'sha256-e/tbGNncdNoZz13l4nvoF3bB1VC0tPaMfOMw7T5fyIM=' 'sha256-q15boxNGZjpSRYWNvxM646CAuwsm2QMApjzrifiAtJ4=' 'sha256-gnYLJzxOBPh5QgQbZIj2G+nvt/s7Fk7+giieAWglRVA=' 'sha256-mWyR0uEfYfOYn50RpiS4yHEIGUrIkBVIBlxANl9lID8=' 'sha256-YTRDt7PXjYzBkQkyfFA2AHGRdVUogW4SSHL9jbJ+Q08=' 'sha256-1CUa0sZUQ4JpPv4DC0AQgwjOwEnQ+0+T8bngLunVXyI=' 'sha256-KJiTeF/M4lGFKztBQaJXk0LHMtyiPjUf0BfwznxqC/I=' 'sha256-+ElYrGma4N+3tSxwcOSe/XcF2qrL5kwmS0kdm0bwZb0=' 'sha256-DteyLvNz/HtxRqT86M19HgoZfGS3Vjh7g7Qv8sqoXaE=' 'sha256-eAoKPya/ruITf5uUtSMR08ir0WDLMGsiVBK+s/UfCqk=' 'sha256-7++bcW6unXZ4TqF3yVZDWH2Zup0fPM9B6DVdnBZJtNk=' 'sha256-y0R0sGC9m2NVy5ezCDMVf+9AykMuwjyTSGMdoHg36xA=' 'sha256-eEeOYy22sdI6xurJjOLf6BpvLIG767+l4tB9zPSzXoo=' 'sha256-BH7SwzknVEcXg6G2n2ASkZcok2VcMPa1l1UiQf3zCeU='; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://beta-bridge.simplefin.org https://bridge.simplefin.org https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#F3EDE1" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#15130F" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
@@ -4125,6 +4125,8 @@ const PHRASES = Object.freeze({
   'book.cash.none': { chess: "Nothing draws on cash {window}.", finance: "Nothing is paid from cash {window}." },
   'book.beyond': { chess: "Counted from cash and not in the Book: {items}.", finance: "Counted from cash and not in Recurring: {items}." },
   'book.noPayday': { chess: "No payday is known yet, so the clock counts {days} days ahead instead.", finance: "No payday is known yet, so the runway check looks {days} days ahead instead." },
+  'book.noPayday.stopped': { chess: "{why}, so the clock counts {days} days ahead instead.", finance: "{why}, so the runway check looks {days} days ahead instead." },
+  'book.noPayday.unknown': { chess: "The next payday is not known yet, so the clock counts {days} days ahead instead.", finance: "The next payday is not known yet, so the runway check looks {days} days ahead instead." },
   'book.renewal.next': { chess: "; {aside} of it is set aside by time.", finance: "; {aside} of it is accrued to date (sinking fund)." },
   'book.renewal.none': { chess: "The Book holds no quarterly, half-yearly or yearly charge so far. One is entered after its second charge, and is announced here {days} days ahead.", finance: "Recurring holds no quarterly, half-yearly or yearly charge so far. One is entered after its second charge, and is announced here {days} days ahead." },
   'book.aside.aria': { chess: "{share}% of it set aside by time", finance: "{share}% of it accrued to date" },
@@ -30374,7 +30376,7 @@ return { cashFlowOf, payFlowOf };
 
 // ---- js/views/parts.js
 __mods["js/views/parts.js"] = (function () {
-const { html, cx, attrs } = __mods["js/ui/dom.js"];
+const { html, cx, attrs, oneLine } = __mods["js/ui/dom.js"];
 const { fmt, fmtSigned, fmtPlain, MINUS, toneOf } = __mods["js/model/money.js"];
 const { addDays, diffDays, fmtDate, fmtMonth, dow, parts: ymdParts, monthOf, ymd } = __mods["js/model/dates.js"];
 const { moveGlyph } = __mods["js/ui/glyphs.js"];
@@ -30385,6 +30387,11 @@ const { cashFlowOf, payFlowOf } = __mods["js/model/cashflow.js"];
 const DOW_LETTER = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const HALF = '½';
 const NEGATIVE_ORDER = ['??', '?', '?!'];
+const FAR_DAYS = 180;
+
+function stoppedSince(pay, today) {
+  return (pay.name || 'a payer') + ' since ' + oneLine(fmtDate(pay.since, diffDays(pay.since, today) > FAR_DAYS ? 'medium' : 'short'));
+}
 
 /* ----------------------------------------------------------------- figures */
 
@@ -30769,7 +30776,7 @@ function recentList(ctx, rows, opts = {}) {
     })}
   </ol>`;
 }
-return { money, unbankedWords, inlineMoney, figured, tone, nearDate, scenarioTag, setField, flowClass, payFlowClass, flowLookups, rungNumber, fmtScore, scoreOf, plainSigned, resultText, keptLine, keepWhole, spentUnposted, statusLine, roundTitle, colourOf, worstGlyph, crosstable, txName, movesList, notableMoves, toneStyle, coverText, recentList };
+return { stoppedSince, money, unbankedWords, inlineMoney, figured, tone, nearDate, scenarioTag, setField, flowClass, payFlowClass, flowLookups, rungNumber, fmtScore, scoreOf, plainSigned, resultText, keptLine, keepWhole, spentUnposted, statusLine, roundTitle, colourOf, worstGlyph, crosstable, txName, movesList, notableMoves, toneStyle, coverText, recentList };
 })();
 
 // ---- js/views/board.js
@@ -30793,7 +30800,7 @@ const { evalName, glyphName, lowerFirst, phrase, say } = __mods["js/model/words.
 const { moveQueue } = __mods["js/model/flows.js"];
 const { depositQueue } = __mods["js/model/inlets.js"];
 const { sayHtml } = __mods["js/ui/say.js"];
-const { money, inlineMoney, keptLine, statusLine, roundTitle, colourOf, crosstable, movesList, notableMoves, worstGlyph, spentUnposted, recentList, toneStyle, flowLookups, payFlowClass, unbankedWords, rungNumber } = __mods["js/views/parts.js"];
+const { money, inlineMoney, keptLine, statusLine, roundTitle, colourOf, crosstable, movesList, notableMoves, worstGlyph, spentUnposted, recentList, toneStyle, flowLookups, payFlowClass, unbankedWords, rungNumber, stoppedSince } = __mods["js/views/parts.js"];
 const TEN_MINUTES_MS = 10 * 60 * 1000;
 const WORTH_DAYS = 90;
 const EDGE_ROUNDS_SHOWN = 92;
@@ -30804,8 +30811,6 @@ const PACE_FROM_DAY = 7;
 const LONG_CASH = 1000000;
 const HUGE_CASH = 100000000;
 const NORM_TITLES = ['GM', 'IM', 'FM', 'CM', 'NM'];
-const FAR_DAYS = 180;
-
 const DOT = '\u00A0· ';
 
 /* ---------------------------------------------------------------- helpers */
@@ -30966,7 +30971,7 @@ function heroCaption(ctx, v) {
         : v.lapsed.length || (v.stopped && v.stopped.replaced)
           ? html` Pay and bills count on the day they post.`
           : v.stopped
-            ? html` No regular deposit from ${stoppedSince(ctx, v.stopped)}, so pay and bills count on the day they post.`
+            ? html` No regular deposit from ${stoppedSince(v.stopped, ctx.today)}, so pay and bills count on the day they post.`
             : html` No regular pay is detected ${on}, so pay and bills count on the day they post.`;
     return html`<p class="cap board-compo">As the bank reported it ${reported}${byHand}.${plain}</p>${lapsedLines(v, ctx.words)}`;
   }
@@ -31016,10 +31021,6 @@ function inHand(ctx) {
 function countedDayByDay(v, id) {
   const stream = (v.streams || []).find((s) => s && s.id === id);
   return !stream || stream.accrue !== false;
-}
-
-function stoppedSince(ctx, pay) {
-  return (pay.name || 'a payer') + ' since ' + oneLine(fmtDate(pay.since, diffDays(pay.since, ctx.today) > FAR_DAYS ? 'medium' : 'short'));
 }
 
 function lapsedLines(v, words) {
@@ -31148,7 +31149,7 @@ function clockMain(ctx, v) {
 function clockDue(ctx, c, stopped) {
   if (!c.nextPayday && !c.due.length && stopped) {
     // other pay arrives since, and its next payday is not known before it has repeated
-    const pay = stopped.replaced ? 'The next payday is not known yet' : html`No regular deposit from ${stoppedSince(ctx, stopped)}`;
+    const pay = stopped.replaced ? 'The next payday is not known yet' : html`No regular deposit from ${stoppedSince(stopped, ctx.today)}`;
     return html`<p class="cap clock-note board-nodue">${pay}, and nothing is known to be due in the next 14 days.</p>`;
   }
   if (!c.nextPayday && !c.due.length) {
@@ -32587,7 +32588,7 @@ const { largestCharges, firstTransactionDay } = __mods["js/model/cards.js"];
 const { CASH_ROLE, cashAccountOf, isIdleCash } = __mods["js/model/income.js"];
 const { emptiedStreams } = __mods["js/model/ledger.js"];
 const { bankWhere, cashLineWords, cashNoteWords, countedWords, isCountedCash, recordEstimate, recordLead } = __mods["js/views/income-words.js"];
-const { figured, money, movesList, inlineMoney, toneStyle, flowLookups, unbankedWords } = __mods["js/views/parts.js"];
+const { figured, money, movesList, inlineMoney, toneStyle, flowLookups, unbankedWords, stoppedSince } = __mods["js/views/parts.js"];
 const { sayHtml } = __mods["js/ui/say.js"];
 const { phrase, say } = __mods["js/model/words.js"];
 const CARD_MONTHS = 6;
@@ -32762,6 +32763,7 @@ function head(ctx, m) {
   // ledger: a pay stream with no paycheck for more than 1.6 periods has lapsed and is no longer counted (a later deposit
   // that is no paycheck does not bring it back)
   const lapsed = (Array.isArray(p.lapsedPay) ? p.lapsedPay : []).filter((item) => item && typeof item === 'object');
+  const stopped = ctx.d.ledger.stoppedPay();
   const bankEst = m.estAssets || m.estDebts;
   const liveEst = bankEst || p.smoothing || m.provisional > 0 || m.provisionalIn > 0;
   const tappedOut = m.provisional > 0 ? html`<span data-fig>${fmtSigned(-m.provisional)}</span> ${unbankedWords(ctx.state)}, not yet at the bank` : null;
@@ -32775,6 +32777,8 @@ function head(ctx, m) {
       ? html`Nothing accrues, so ${same}`
       : pay === 'off'
       ? sayHtml('material.arrives', ctx.words, { same })
+      : stopped
+      ? (stopped.replaced ? html`The pay that arrives now does not accrue, so ${same}` : html`No regular deposit from ${stoppedSince(stopped, ctx.today)}, so nothing accrues and ${same}`)
       : html`No regular pay has been found yet, so nothing accrues and ${same}`;
   const figure = (cents, est) => {
     const text = fmt(cents);
@@ -33538,7 +33542,7 @@ const { nowMs } = __mods["js/model/dates.js"];
 const { moveGlyph, timeTroubleGlyph } = __mods["js/ui/glyphs.js"];
 const { sayHtml } = __mods["js/ui/say.js"];
 const { phrase, say } = __mods["js/model/words.js"];
-const { money } = __mods["js/views/parts.js"];
+const { money, stoppedSince } = __mods["js/views/parts.js"];
 const { stoppedWords } = __mods["js/views/sheet-stream.js"];
 const UPCOMING_DAYS = 30;
 const RENEWAL_DAYS = 120;
@@ -33824,6 +33828,7 @@ function upcomingSection(ctx, m) {
   }
   if (paydayInWindow && !paydayPrinted) body.push(paydayRow());
   const awaited = typeof m.clock.payAwaited === 'string' ? m.clock.payAwaited : null;
+  const stopped = ctx.d.ledger.stoppedPay();
   return html`<section class="band">${head}
     <table class="table bk-upcoming">
       <thead><tr><th>Date</th><th>Line</th><th class="num">Amount</th></tr></thead>
@@ -33837,9 +33842,13 @@ function upcomingSection(ctx, m) {
         : sayHtml('book.beforePayday.none', ctx.words, { day: fmtDate(payday, 'dowshort') })
       : awaited
         ? html`Pay expected ${fmtDate(awaited, 'dowshort')} is not on the bank’s record yet, so nothing is marked as falling before a payday.`
+      : stopped && stopped.replaced
+        ? html`The next payday is not known yet, so nothing is marked as falling before it. A paycheck is recognized after its third deposit.`
       : lapsedNote(ctx)
         ? html`No payday is expected, so nothing is marked as falling before it. ${lapsedNote(ctx)}`
-        : html`No payday is known yet, so nothing is marked as falling before it. A paycheck is recognized after its third deposit.`}
+        : stopped
+          ? html`No payday is expected, so nothing is marked as falling before it.`
+          : html`No payday is known yet, so nothing is marked as falling before it. A paycheck is recognized after its third deposit.`}
       ${rows.length ? html` An italic amount is the expected charge: none of the ${plural(rows.length, 'charge')} has posted yet.` : ''}</p>
   </section>`;
 }
@@ -33849,6 +33858,7 @@ function upcomingSection(ctx, m) {
 function paydayBand(ctx, m) {
   const clock = m.clock;
   const payday = m.payday;
+  const stopped = ctx.d.ledger.stoppedPay();
   // pay awaited (its day passed with no deposit): the window runs through the clock's last due day (R1c)
   const awaited = typeof clock.payAwaited === 'string' ? clock.payAwaited : null;
   const dueUntil = typeof clock.dueUntil === 'string' ? clock.dueUntil : null;
@@ -33882,7 +33892,7 @@ function paydayBand(ctx, m) {
       ${awaitedNote}`
     : payday
     ? html`<div class="sec-head"><h2 class="lab"><b>Before payday</b><i class="sep"></i>${fmtDate(payday, 'dowshort')}</h2><span class="lab">${relDay(payday, m.today)}</span></div>`
-    : html`<div class="sec-head"><h2 class="lab"><b>The next ${NO_PAYDAY_DAYS} days</b><i class="sep"></i>no payday known</h2></div>`;
+    : html`<div class="sec-head"><h2 class="lab"><b>The next ${NO_PAYDAY_DAYS} days</b><i class="sep"></i>${!stopped ? 'no payday known' : stopped.replaced ? 'payday not known yet' : 'no payday expected'}</h2></div>`;
 
   return html`<section class="band bk-payday-band">${head}
     <div class="tally tally-s bk-due-tally">
@@ -33897,7 +33907,12 @@ function paydayBand(ctx, m) {
         : sayHtml('book.cash.none', ctx.words, { window })}</p>
     ${overdue.length ? html`<p class="cap bk-foot">Due and not yet charged, still counted from cash: ${overdue.map((item, i) => html`${i ? '; ' : ''}${item.name} ${inFig(item.amount, true)}, due ${fmtDate(item.day, 'short')}`)}.</p>` : ''}
     ${beyondBook.length ? html`<p class="cap bk-foot">${sayHtml('book.beyond', ctx.words, { items: beyondBook.map((item, i) => html`${i ? '; ' : ''}${item.name} ${inFig(item.amount, true)} on ${fmtDate(item.day, 'short')}`) })}</p>` : ''}
-    ${clock.nextPayday !== null ? '' : html`<p class="cap bk-foot">${sayHtml('book.noPayday', ctx.words, { days: NO_PAYDAY_DAYS })}</p>`}
+    ${clock.nextPayday !== null ? '' : html`<p class="cap bk-foot">${!stopped
+      ? sayHtml('book.noPayday', ctx.words, { days: NO_PAYDAY_DAYS })
+      : stopped.replaced
+        ? sayHtml('book.noPayday.unknown', ctx.words, { days: NO_PAYDAY_DAYS })
+        // who stopped, and since when, is said once: under the rows of Income while the ledger lists the stream, else here
+        : sayHtml('book.noPayday.stopped', ctx.words, { why: lapsedNote(ctx) ? 'No payday is expected' : html`No regular deposit from ${stoppedSince(stopped, ctx.today)}`, days: NO_PAYDAY_DAYS })}</p>`}
   </section>`;
 }
 
@@ -36123,7 +36138,7 @@ const { emptiedStreams, retention } = __mods["js/model/ledger.js"];
 const { purchaseImpact } = __mods["js/model/forecast.js"];
 const { payoff } = __mods["js/model/loans.js"];
 const { firstTransactionDay } = __mods["js/model/cards.js"];
-const { money, scenarioTag, setField: field } = __mods["js/views/parts.js"];
+const { money, scenarioTag, setField: field, stoppedSince } = __mods["js/views/parts.js"];
 const { faceSwitch } = __mods["js/views/flows.js"];
 const { sayHtml } = __mods["js/ui/say.js"];
 const { say } = __mods["js/model/words.js"];
@@ -36501,6 +36516,7 @@ function retentionRows(ctx) {
 function retentionSection(ctx) {
   const rows = retentionRows(ctx);
   const est = ctx.d.position.smoothing;
+  const stopped = ctx.d.ledger.stoppedPay();
   const first = firstTransactionDay(ctx.state);
   return html`<section class="col col-4 an-retention" aria-labelledby="an-ret-h">
     <div class="sec-head">
@@ -36529,7 +36545,9 @@ function retentionSection(ctx) {
       ? say('analysis.retention.daily', ctx.words)
       : payCounting(ctx) === 'off'
         ? say('analysis.retention.arrives', ctx.words)
-        : 'Pay and bills are counted on the day they post: no regular pay has been detected yet.'}${rows.length <= RETENTION_MONTHS_BACK
+        : stopped
+          ? html`Pay and bills are counted on the day they post${stopped.replaced ? '' : html`: no regular deposit from ${stoppedSince(stopped, ctx.today)}`}.`
+          : 'Pay and bills are counted on the day they post: no regular pay has been detected yet.'}${rows.length <= RETENTION_MONTHS_BACK
       ? html` The bank’s record begins ${first ? fmtDate(first, 'short') : 'with the first sync'}; earlier months are not shown.` : ''}</p>
   </section>`;
 }
@@ -36830,7 +36848,7 @@ const { fmt } = __mods["js/model/money.js"];
 const { gameDay, diffDays, fmtDate, fmtTime, nowMs } = __mods["js/model/dates.js"];
 const { emptiedStreams, position } = __mods["js/model/ledger.js"];
 const { makeDerived } = __mods["js/derive.js"];
-const { coverText, inlineMoney } = __mods["js/views/parts.js"];
+const { coverText, inlineMoney, stoppedSince } = __mods["js/views/parts.js"];
 const { alertStatus } = __mods["js/model/alerts.js"];
 const { chooseWords } = __mods["js/model/prefs.js"];
 const { openFlows } = __mods["js/model/flowsection.js"];
@@ -37512,9 +37530,17 @@ function incomeSection(ctx) {
 function payLine(ctx) {
   // a stream that holds no deposit while its payer's are on record gives no pay (ledger emptiedStreams): not regular pay
   const emptied = emptiedStreams(ctx.state);
-  const stream = listOf(ctx.state.streams).find((x) => x && x.active && x.accrue && !emptied.has(x.id));
+  // nor is one whose paychecks stopped (ledger lapsedPay): nothing accrues from it any more
+  const lapsed = new Set(listOf(ctx.d.position.lapsedPay).map((item) => item.id));
+  const stream = listOf(ctx.state.streams).find((x) => x && x.active && x.accrue && !emptied.has(x.id) && !lapsed.has(x.id));
   const on = !!ctx.state.settings.smoothing;
   if (!stream) {
+    const stopped = ctx.d.ledger.stoppedPay();
+    if (stopped) {
+      return stopped.replaced
+        ? html`The pay that arrives now does not accrue yet. That starts by itself once it shows a steady rhythm, usually after 2 or 3 paydays.`
+        : html`No regular deposit from ${stoppedSince(stopped, ctx.today)}, so nothing accrues. It starts again by itself once regular pay arrives.`;
+    }
     return html`No regular pay has been found in the feed yet, so nothing accrues. It starts by itself once a salary shows its rhythm, usually after 2 or 3 paydays.`;
   }
   const cadence = CADENCES[stream.cadence] ? CADENCES[stream.cadence].label.toLowerCase() : 'regularly';

@@ -1038,11 +1038,27 @@ test('pay that has stopped is said to have stopped, with the day of the last pay
     assert.match(board, /No regular deposit from Quillmere Studios since Sep 15, and nothing is known to be due in the next 14 days\./, words);
     const said = page.noteTexts[page.notes.indexOf('no-pay')];
     assert.equal(said, 'No regular deposit from Quillmere Studios since Sep 15. Net worth now moves only when money posts.', words);
+    // so does Settings from the day the pay lapses, while its stream is still active
+    const lapsing = views('plain', words, 'alone', 'stopped-25');
+    assert.equal(lapsing.stream.active, true);
+    assert.match(text(lapsing.settings), /No regular deposit from Quillmere Studios since Oct 20, so nothing accrues/, words);
+    assert.doesNotMatch(text(lapsing.settings), /Regular pay found|rises a little every day/, words);
+    // the other pages say the same
+    const FALSE = /No regular pay has been (found|detected)|no regular pay has been detected|[Nn]o payday (is )?known/;
+    for (const id of ['settings', 'material', 'analysis', 'book']) {
+      assert.match(text(page[id]), /[Nn]o regular deposit from Quillmere Studios since Sep 15/, words + ' ' + id);
+      assert.doesNotMatch(text(page[id]), FALSE, words + ' ' + id);
+    }
+    assert.match(text(page.book), words === 'chess' ? /so the clock counts 14 days ahead instead/ : /so the runway check looks 14 days ahead instead/, words);
     // deposits that were let go of their stream are no paydays, so there never was one
     const never = views('emptied', words, 'alone');
     assert.match(text(never.board), /No payday is on record yet/, words);
     assert.doesNotMatch(text(never.board), /No regular deposit/, words);
     assert.match(never.noteTexts[never.notes.indexOf('no-pay')], /^No regular pay is detected in /, words);
+    assert.match(text(never.settings), /No regular pay has been found in the feed yet/, words);
+    assert.match(text(never.material), /No regular pay has been found yet/, words);
+    assert.match(text(never.analysis), /no regular pay has been detected yet/, words);
+    assert.match(text(never.book), /No payday is known yet/, words);
     // and while pay arrives neither is said
     const paid = views('plain', words, 'alone');
     assert.doesNotMatch(text(paid.board), NEVER, words);
@@ -1054,6 +1070,10 @@ test('pay that has stopped is said to have stopped, with the day of the last pay
       assert.doesNotMatch(text(other.board), /No regular deposit/, words + ' ' + flag);
       assert.match(text(other.board), /The next payday is not known yet, and nothing is known to be due in the next 14 days\./, words + ' ' + flag);
       assert.ok(!other.notes.includes('no-pay'), words + ' ' + flag);
+      for (const id of ['settings', 'material', 'analysis', 'book']) {
+        assert.doesNotMatch(text(other[id]), FALSE, words + ' ' + flag + ' ' + id);
+        assert.doesNotMatch(text(other[id]), /[Nn]o regular deposit/, words + ' ' + flag + ' ' + id);
+      }
     }
   }
 });

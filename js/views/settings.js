@@ -45,7 +45,7 @@ import { fmt } from '../model/money.js';
 import { gameDay, diffDays, fmtDate, fmtTime, nowMs } from '../model/dates.js';
 import { emptiedStreams, position } from '../model/ledger.js';
 import { makeDerived } from '../derive.js';
-import { coverText, inlineMoney } from './parts.js';
+import { coverText, inlineMoney, stoppedSince } from './parts.js';
 import { alertStatus } from '../model/alerts.js';
 import { chooseWords } from '../model/prefs.js';
 import { openFlows } from '../model/flowsection.js';
@@ -754,9 +754,17 @@ function incomeSection(ctx) {
 function payLine(ctx) {
   // a stream that holds no deposit while its payer's are on record gives no pay (ledger emptiedStreams): not regular pay
   const emptied = emptiedStreams(ctx.state);
-  const stream = listOf(ctx.state.streams).find((x) => x && x.active && x.accrue && !emptied.has(x.id));
+  // nor is one whose paychecks stopped (ledger lapsedPay): nothing accrues from it any more
+  const lapsed = new Set(listOf(ctx.d.position.lapsedPay).map((item) => item.id));
+  const stream = listOf(ctx.state.streams).find((x) => x && x.active && x.accrue && !emptied.has(x.id) && !lapsed.has(x.id));
   const on = !!ctx.state.settings.smoothing;
   if (!stream) {
+    const stopped = ctx.d.ledger.stoppedPay();
+    if (stopped) {
+      return stopped.replaced
+        ? html`The pay that arrives now does not accrue yet. That starts by itself once it shows a steady rhythm, usually after 2 or 3 paydays.`
+        : html`No regular deposit from ${stoppedSince(stopped, ctx.today)}, so nothing accrues. It starts again by itself once regular pay arrives.`;
+    }
     return html`No regular pay has been found in the feed yet, so nothing accrues. It starts by itself once a salary shows its rhythm, usually after 2 or 3 paydays.`;
   }
   const cadence = CADENCES[stream.cadence] ? CADENCES[stream.cadence].label.toLowerCase() : 'regularly';

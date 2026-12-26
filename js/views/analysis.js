@@ -27,7 +27,7 @@ import { emptiedStreams, retention } from '../model/ledger.js';
 import { purchaseImpact } from '../model/forecast.js';
 import { payoff } from '../model/loans.js';
 import { firstTransactionDay } from '../model/cards.js';
-import { money, scenarioTag, setField as field } from './parts.js';
+import { money, scenarioTag, setField as field, stoppedSince } from './parts.js';
 import { faceSwitch } from './flows.js';
 import { sayHtml } from '../ui/say.js';
 import { say } from '../model/words.js';
@@ -427,6 +427,7 @@ function retentionRows(ctx) {
 function retentionSection(ctx) {
   const rows = retentionRows(ctx);
   const est = ctx.d.position.smoothing;
+  const stopped = ctx.d.ledger.stoppedPay();
   const first = firstTransactionDay(ctx.state);
   return html`<section class="col col-4 an-retention" aria-labelledby="an-ret-h">
     <div class="sec-head">
@@ -455,7 +456,9 @@ function retentionSection(ctx) {
       ? say('analysis.retention.daily', ctx.words)
       : payCounting(ctx) === 'off'
         ? say('analysis.retention.arrives', ctx.words)
-        : 'Pay and bills are counted on the day they post: no regular pay has been detected yet.'}${rows.length <= RETENTION_MONTHS_BACK
+        : stopped
+          ? html`Pay and bills are counted on the day they post${stopped.replaced ? '' : html`: no regular deposit from ${stoppedSince(stopped, ctx.today)}`}.`
+          : 'Pay and bills are counted on the day they post: no regular pay has been detected yet.'}${rows.length <= RETENTION_MONTHS_BACK
       ? html` The bank’s record begins ${first ? fmtDate(first, 'short') : 'with the first sync'}; earlier months are not shown.` : ''}</p>
   </section>`;
 }

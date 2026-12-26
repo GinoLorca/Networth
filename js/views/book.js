@@ -31,7 +31,7 @@ import { nowMs } from '../model/dates.js';
 import { moveGlyph, timeTroubleGlyph } from '../ui/glyphs.js';
 import { sayHtml } from '../ui/say.js';
 import { phrase, say } from '../model/words.js';
-import { money } from './parts.js';
+import { money, stoppedSince } from './parts.js';
 import { stoppedWords } from './sheet-stream.js';
 
 const UPCOMING_DAYS = 30;
@@ -341,6 +341,7 @@ function upcomingSection(ctx, m) {
   }
   if (paydayInWindow && !paydayPrinted) body.push(paydayRow());
   const awaited = typeof m.clock.payAwaited === 'string' ? m.clock.payAwaited : null;
+  const stopped = ctx.d.ledger.stoppedPay();
   return html`<section class="band">${head}
     <table class="table bk-upcoming">
       <thead><tr><th>Date</th><th>Line</th><th class="num">Amount</th></tr></thead>
@@ -354,9 +355,13 @@ function upcomingSection(ctx, m) {
         : sayHtml('book.beforePayday.none', ctx.words, { day: fmtDate(payday, 'dowshort') })
       : awaited
         ? html`Pay expected ${fmtDate(awaited, 'dowshort')} is not on the bank’s record yet, so nothing is marked as falling before a payday.`
+      : stopped && stopped.replaced
+        ? html`The next payday is not known yet, so nothing is marked as falling before it. A paycheck is recognized after its third deposit.`
       : lapsedNote(ctx)
         ? html`No payday is expected, so nothing is marked as falling before it. ${lapsedNote(ctx)}`
-        : html`No payday is known yet, so nothing is marked as falling before it. A paycheck is recognized after its third deposit.`}
+        : stopped
+          ? html`No payday is expected, so nothing is marked as falling before it.`
+          : html`No payday is known yet, so nothing is marked as falling before it. A paycheck is recognized after its third deposit.`}
       ${rows.length ? html` An italic amount is the expected charge: none of the ${plural(rows.length, 'charge')} has posted yet.` : ''}</p>
   </section>`;
 }
@@ -366,6 +371,7 @@ function upcomingSection(ctx, m) {
 function paydayBand(ctx, m) {
   const clock = m.clock;
   const payday = m.payday;
+  const stopped = ctx.d.ledger.stoppedPay();
   // pay awaited (its day passed with no deposit): the window runs through the clock's last due day (R1c)
   const awaited = typeof clock.payAwaited === 'string' ? clock.payAwaited : null;
   const dueUntil = typeof clock.dueUntil === 'string' ? clock.dueUntil : null;
@@ -399,7 +405,7 @@ function paydayBand(ctx, m) {
       ${awaitedNote}`
     : payday
     ? html`<div class="sec-head"><h2 class="lab"><b>Before payday</b><i class="sep"></i>${fmtDate(payday, 'dowshort')}</h2><span class="lab">${relDay(payday, m.today)}</span></div>`
-    : html`<div class="sec-head"><h2 class="lab"><b>The next ${NO_PAYDAY_DAYS} days</b><i class="sep"></i>no payday known</h2></div>`;
+    : html`<div class="sec-head"><h2 class="lab"><b>The next ${NO_PAYDAY_DAYS} days</b><i class="sep"></i>${!stopped ? 'no payday known' : stopped.replaced ? 'payday not known yet' : 'no payday expected'}</h2></div>`;
 
   return html`<section class="band bk-payday-band">${head}
     <div class="tally tally-s bk-due-tally">
@@ -414,7 +420,12 @@ function paydayBand(ctx, m) {
         : sayHtml('book.cash.none', ctx.words, { window })}</p>
     ${overdue.length ? html`<p class="cap bk-foot">Due and not yet charged, still counted from cash: ${overdue.map((item, i) => html`${i ? '; ' : ''}${item.name} ${inFig(item.amount, true)}, due ${fmtDate(item.day, 'short')}`)}.</p>` : ''}
     ${beyondBook.length ? html`<p class="cap bk-foot">${sayHtml('book.beyond', ctx.words, { items: beyondBook.map((item, i) => html`${i ? '; ' : ''}${item.name} ${inFig(item.amount, true)} on ${fmtDate(item.day, 'short')}`) })}</p>` : ''}
-    ${clock.nextPayday !== null ? '' : html`<p class="cap bk-foot">${sayHtml('book.noPayday', ctx.words, { days: NO_PAYDAY_DAYS })}</p>`}
+    ${clock.nextPayday !== null ? '' : html`<p class="cap bk-foot">${!stopped
+      ? sayHtml('book.noPayday', ctx.words, { days: NO_PAYDAY_DAYS })
+      : stopped.replaced
+        ? sayHtml('book.noPayday.unknown', ctx.words, { days: NO_PAYDAY_DAYS })
+        // who stopped, and since when, is said once: under the rows of Income while the ledger lists the stream, else here
+        : sayHtml('book.noPayday.stopped', ctx.words, { why: lapsedNote(ctx) ? 'No payday is expected' : html`No regular deposit from ${stoppedSince(stopped, ctx.today)}`, days: NO_PAYDAY_DAYS })}</p>`}
   </section>`;
 }
 
