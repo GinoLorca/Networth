@@ -204,13 +204,13 @@ export const STREAM_KINDS = {
  *           the merge — how many of its four 44-day windows have been had (0 to 4), whether the account is done,
  *           whether it gave up, the answers counted against it, and the time (ms) of the last attempt (see
  *           ARCHITECTURE 3.1)
- * @property {{ first: number, last: number, readings: number, removed: boolean }|null} absent
+ * @property {{ first: number, last: number, readings: number, cut: number|null }|null} absent
  *           bank accounts: the sound readings in a row that did not carry the account (merge.noteAbsence): when the first
- *           and the latest were made (ms), how many, and whether the feed no longer lists its connection either
+ *           and the latest were made (ms), how many, and since which one (ms) every one lacked its connection too, or null
  * @property {{ at: number }|null} gone    bank accounts: the reading (ms) that settled that the bank link no longer carries it
  * @property {boolean} keep                the owner goes on counting an account that is gone, at its last balance
  * @property {{ at: number, out: boolean }|null} back   bank accounts: the reading (ms) that brought it back after it was gone,
- *           or under a new connection while it was left out (`out`)
+ *           or under a new id while it was left out (`out`)
  */
 
 /**
@@ -352,7 +352,7 @@ export function newId(prefix) {
 
 /** True for a bank account the bank link no longer carries (merge.noteAbsence): nothing more is reported for it. */
 export function hasLeftFeed(account) {
-  return !!account && account.source === 'bank' && !!account.gone && typeof account.gone === 'object';
+  return !!account && account.source === 'bank' && !!account.gone && Number.isFinite(account.gone.at);
 }
 
 /**

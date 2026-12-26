@@ -2,10 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { accountNotes, coachNotes, monthReview } from '../js/model/assess.js';
 import { makeLedger } from '../js/model/ledger.js';
-import { defaultState, makeAccount } from '../js/model/schema.js';
+import { defaultState, makeAccount, makeTx } from '../js/model/schema.js';
 import { mergeFeed } from '../js/model/merge.js';
 import { historyRequests, normalizeSimplefin } from '../js/model/feed.js';
 import { refresh } from '../js/model/detect.js';
+import { heardDays } from '../js/model/book.js';
 import { cardsNow } from '../js/model/cards.js';
 import { cardFor } from '../js/model/alerts.js';
 import { exportGlance } from '../js/model/glance.js';
@@ -200,6 +201,16 @@ test('gone: the adapter tells an unreadable account from an absent one', () => {
   assert.equal(normalizeSimplefin({ ...json, accounts: [...json.accounts, null] }, meta).unread, true);
 });
 
+test('gone: a connection missing only at the last of the readings waits its own day', () => {
+  const state = record();
+  without(state, NOW + HOUR, { connections: ['C1', 'C2'] });
+  without(state, NOW + 26 * HOUR);
+  assert.equal(cardOf(state).gone, null);
+  assert.match(noteOf(state, NOW + 26 * HOUR, 'leaving').text, /still missing on Sat, Jun 20,/);
+  without(state, NOW + 51 * HOUR);
+  assert.ok(cardOf(state).gone);
+});
+
 /* ------------------------------------------------------------- what stops counting */
 
 const LATER = NOW + 2 * DAY;
@@ -283,6 +294,103 @@ test('keep: the owner goes on counting it, and no day waits for it', () => {
   assert.deepEqual(keys(state, LATER), []);
 });
 
+/* --------------------------------------------------- closed by moving its money out */
+
+const move = (extId, amount, day, kind) => ({ extId, amount, day, kind });
+/** The same record, where checking also holds one side of a transfer or payment the other account never reported. */
+function movedFrom(state, at, { extId, amount, day, kind }) {
+  read(state, at, [checking(at, [row(extId, amount, day, { description: 'ONLINE TRANSFER', mcc: '' })]), card(cardOf(state).asOf)]);
+  Object.assign(state.txs.find((tx) => tx.accountId === named(state, 'Everyday Checking').id && tx.amount === Math.abs(amount)),
+    { kind, category: kind === 'payment' ? 'card_payment' : 'transfer', klass: 'transfer', review: false, locks: ['kind', 'category', 'klass'] });
+  return state;
+}
+
+test('moved: a card paid off and then removed is no loss on any day', () => {
+  const state = movedFrom(record(), NOW + 1, move('P1', -50000, 9, 'payment'));
+  without(state, NOW + HOUR);
+  without(state, LATER);
+  const ledger = makeLedger(state, LATER);
+  assert.deepEqual(ledger.departed().map(({ value, last, moved }) => [value, last, moved]), [[-50000, '2026-06-08', true]]);
+  for (const close of ledger.closes('2026-06-03', '2026-06-20')) assert.deepEqual([close.reval, close.result], [0, close.day === '2026-06-10' ? -2200 : 0], close.day);
+  assert.equal(monthReview(state, '2026-06', LATER).netWorth.change, -1200 - 900 - 2200);
+  assert.match(noteOf(state, LATER, 'gone').text, /−\$500\.00 on Jun 4\.$/, 'nothing is owed any more');
+  assert.equal(ledger.position().bank, 100000);
+});
+
+test('moved: savings sent to checking and then removed are no gain, and cash did not move', () => {
+  const build = (amount, day) => {
+    const state = record({ cardAsOf: NOW });
+    read(state, NOW + 1, [checking(NOW + 1), card(NOW + 1), entry('S1', 'C3', 'Third Bank', 'Rainy Day Savings', 300000, new Date(2026, 5, 8, 9).getTime())]);
+    movedFrom(state, NOW + 2, move('P2', amount, day, 'transfer'));
+    for (const at of [NOW + HOUR, LATER]) read(state, at, [checking(at), card(at)]);
+    return state;
+  };
+  const state = build(300000, 12);
+  const ledger = makeLedger(state, LATER);
+  assert.deepEqual(ledger.departed().map(({ last, moved }) => [last, moved]), [['2026-06-11', true]]);
+  assert.ok(ledger.closes('2026-06-03', '2026-06-20').every((c) => c.reval === 0 && Math.abs(c.result) <= 2200));
+  const june = monthReview(state, '2026-06', LATER);
+  assert.equal(june.netWorth.change, -1200 - 900 - 2200);
+  assert.equal(june.cash.change, -1200 - 2200);
+  assert.match(june.cash.sentence, /to \$1,000\.00\.$/);
+  // another amount, or a day before its last balance, is not that money
+  for (const other of [build(299999, 12), build(300000, 5)]) assert.deepEqual(makeLedger(other, LATER).departed().map((one) => one.moved), [false]);
+});
+
+test('moved: one row answers for one account', () => {
+  const state = movedFrom(record(), NOW + 1, move('P1', -50000, 9, 'payment'));
+  const at = NOW + 2;
+  read(state, at, [checking(at), card(cardOf(state).asOf), entry('B5', 'C2', 'Other Bank', 'Second Card', -50000, cardOf(state).asOf)]);
+  without(state, NOW + HOUR);
+  without(state, LATER);
+  assert.deepEqual(makeLedger(state, LATER).departed().map((one) => one.moved).sort(), [false, true]);
+});
+
+/* --------------------------------------------------------- what else read the account */
+
+test('gone: a cash account that left is in no later cash total', () => {
+  const state = record({ cardAsOf: NOW });
+  read(state, NOW + 1, [checking(NOW + 1), card(NOW + 1), entry('S1', 'C3', 'Third Bank', 'Rainy Day Savings', 300000, NOW - DAY)]);
+  for (const at of [NOW + HOUR, LATER]) read(state, at, [checking(at), card(at)]);
+  const { cash } = monthReview(state, '2026-06', LATER);
+  assert.equal(cash.change, -1200 - 2200);
+  assert.match(cash.sentence, /to \$1,000\.00\.$/);
+});
+
+test('gone: a day already played keeps a charge that was still pending, however long ago', () => {
+  const state = record();
+  read(state, NOW + 1, [checking(NOW + 1), card(cardOf(state).asOf, [row('U2', -700, 3, { pending: true })])]);
+  without(state, NOW + HOUR);
+  without(state, LATER);
+  const conv = makeLedger(state, LATER).round('2026-06-03').conv;
+  assert.equal(conv, 700);
+  const late = NOW + 60 * DAY;
+  without(state, late);
+  assert.equal(makeLedger(state, late).round('2026-06-03').conv, conv);
+});
+
+test('gone: a line of the Book on it is heard through the banks that still answer', () => {
+  const [before, after] = [record(), dropped()];
+  assert.equal(heardDays(before, '2026-06-18')({ accountId: cardOf(before).id }), '2026-06-04');
+  assert.equal(heardDays(after, '2026-06-20')({ accountId: cardOf(after).id }), '2026-06-20');
+});
+
+test('gone: a card alert on it takes nothing off net worth', () => {
+  const state = dropped();
+  const spend = { id: 'mv', source: 'manual', via: 'alert', accountId: cardOf(state).id, day: '2026-06-19', at: LATER - DAY, amount: 1500, flow: 'out', kind: 'spend', category: 'dining', klass: 'game', mkey: 'x', merchant: 'X' };
+  state.txs.push(makeTx(spend));
+  assert.equal(makeLedger(state, LATER).position().live, 100000);
+  cardOf(state).keep = true;
+  assert.equal(makeLedger(state, LATER).position().live, 50000 - 1500);
+});
+
+test('gone: a damaged record of it reads as present', () => {
+  const state = record();
+  Object.assign(cardOf(state), { gone: {}, absent: { cut: true, removed: true } });
+  assert.equal(makeLedger(state, NOW).position().bank, 50000);
+  assert.deepEqual(keys(state, NOW).filter((k) => k !== 'quiet'), []);
+});
+
 /* ---------------------------------------------------------------------- it returns */
 
 test('back: under its old id it counts again, whatever was chosen, and the Board says so', () => {
@@ -326,11 +434,16 @@ test('back: an account left out by hand that returns under a new connection stay
   }
 });
 
-test('back: an id a bank reissues on the same connection is no return', () => {
+test('back: an id reissued on the same connection is no return; of one left out it is said, once', () => {
+  const again = (state, id, at) => read(state, at, [checking(at), entry(id, 'C2', 'Other Bank', 'Rewards Card', -50000, at)]);
+  const shown = again(record({ cardAsOf: NOW }), 'B2', NOW + DAY);
+  assert.deepEqual(keys(shown, NOW + DAY), []);
   const state = record({ cardAsOf: NOW });
   cardOf(state).hidden = true;
-  read(state, NOW + DAY, [checking(NOW + DAY), entry('B2', 'C2', 'Other Bank', 'Rewards Card', -50000, NOW + DAY)]);
-  assert.deepEqual(keys(state, NOW + DAY), []);
+  again(state, 'B2', NOW + DAY);
+  assert.match(noteOf(state, NOW + DAY, 'back').text, /is still left out\./);
+  again(state, 'B3', NOW + 9 * DAY);
+  assert.deepEqual([state.accounts.length, cardOf(state).back.at], [2, NOW + DAY], 'a bank that changes its ids often is not news each time');
 });
 
 /* --------------------------------------------------------------------- two devices */

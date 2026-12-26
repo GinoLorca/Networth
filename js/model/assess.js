@@ -12,7 +12,7 @@ import { emptiedStreams, makeLedger } from './ledger.js';
 import { PACE_FROM_DAY, allCardsMonths, cardsNow, firstTransactionDay, historyDays as daysOnRecord } from './cards.js';
 import { annualCost, bookTotals, renewals } from './book.js';
 import { reviewRounds } from './annotate.js';
-import { absenceNeeded } from './merge.js';
+import { absentUntil } from './merge.js';
 import { evalName, phrase, say, wordsMode } from './words.js';
 
 /** Evaluation symbols, best to worst, plus 'unclear'. The UI draws each as an SVG glyph. */
@@ -328,7 +328,7 @@ function materialFactor(view) {
       + (MIN_HISTORY_DAYS + 1) + ' on record.');
   }
   const rows = view.ledger.closes(addDays(view.today, -MATERIAL_DAYS), view.today);
-  const change = rows.length ? rows[rows.length - 1].smooth - rows[0].smooth + departedBetween(view, rows) : 0;
+  const change = rows.length ? rows[rows.length - 1].smooth - rows[0].smooth + departedBetween(view, rows[0].day, rows[rows.length - 1].day) : 0;
   const pay = monthlyPay(view);
   const span = history <= MATERIAL_DAYS ? 'in the ' + history + ' days on record' : 'in the last ' + MATERIAL_DAYS + ' days';
   // A difference of two smoothed closes is computed, not reported: it carries the sign when an estimate is in it.
@@ -676,10 +676,10 @@ function quietNote(view) {
  */
 function leavingNote(view) {
   const leaving = shownBankAccounts(view)
-    .filter((account) => !hasLeftFeed(account) && isObject(account.absent) && (account.absent.removed === true || (account.everyday && isQuiet(view, account)))
+    .filter((account) => !hasLeftFeed(account) && isObject(account.absent) && Number.isFinite(account.absent.first) && (Number.isFinite(account.absent.cut) || (account.everyday && isQuiet(view, account)))
       && !isReported(view, account));
   if (!leaving.length) return null;
-  const day = leaving.map((account) => dayOfTime(view, account.absent.first + absenceNeeded(account.absent))).reduce((a, b) => (a > b ? a : b));
+  const day = leaving.map((account) => dayOfTime(view, absentUntil(account.absent))).reduce((a, b) => (a > b ? a : b));
   const one = leaving.length === 1;
   return note('leaving', 94, [
     'The bank link did not carry ' + namesOf(leaving.map((account) => nameOfAccount(view, account))) + ' at the last reading.',
@@ -690,7 +690,8 @@ function leavingNote(view) {
 
 /**
  * Said once, in the days after it happened: an account stopped counting because its bank link no longer carries it, with
- * the balance that left. What is owed on it may still be owed, and the account's page can count it again.
+ * the balance that left. What is owed on it may still be owed, and the account's page can count it again; not said when a
+ * payment or a transfer of exactly that balance is on the record (ledger departedOf `moved`).
  */
 function goneNote(view) {
   const values = new Map(view.ledger.departed().map((one) => [one.id, one]));
@@ -705,11 +706,11 @@ function goneNote(view) {
       'To go on counting one, open its page.',
     ], go(phrase('page.material', view.words), '#/material'), ACCOUNT_NOTE_LIMIT);
   }
-  const { value } = values.get(gone[0].id);
+  const { value, moved } = values.get(gone[0].id);
   return note(key, 93, [
     'The bank link no longer carries ' + nameOfAccount(view, gone[0]) + ', so net worth stopped counting its last balance, '
       + fmt(value) + ' on ' + dateOf(view, dayOfTime(view, gone[0].asOf)) + '.',
-    value < 0 ? 'If you still owe it, its page can count it again.' : value > 0 ? 'If the money is still there, its page can count it again.' : '',
+    moved ? '' : value < 0 ? 'If you still owe it, its page can count it again.' : value > 0 ? 'If the money is still there, its page can count it again.' : '',
   ], openSheet('Open the account', 'account', gone[0].id), ACCOUNT_NOTE_LIMIT);
 }
 
@@ -975,9 +976,9 @@ function reserveNote(view) {
   ], go('Analysis', '#/analysis'));
 }
 
-/** The reserve at the end of a day: cash accounts flagged as reserve, or all cash when none is. */
+/** The reserve at the end of a day: cash accounts flagged as reserve, or all cash when none is; of the accounts that count now. */
 function reserveOn(view, day) {
-  const cash = cashAccounts(view.doc);
+  const cash = cashAccounts(view.doc).filter((account) => !isGone(account));
   const flagged = cash.filter((account) => account.reserve);
   return sumOf(flagged.length ? flagged : cash, (account) => view.ledger.accountValueOn(account.id, day));
 }
@@ -1074,9 +1075,12 @@ function cardReview(view, ym) {
 }
 
 function cashReview(view, ym) {
-  const cashOn = (day) => sumOf(cashAccounts(view.doc), (account) => view.ledger.accountValueOn(account.id, day));
-  const end = cashOn(endOfMonth(ym));
-  const change = end - cashOn(endOfMonth(addMonthsYm(ym, -1)));
+  const cash = cashAccounts(view.doc);
+  const left = new Map(view.ledger.departed().map((one) => [one.id, one.last]));
+  const cashOn = (day) => sumOf(cash, (account) => (left.has(account.id) && day > left.get(account.id) ? 0 : view.ledger.accountValueOn(account.id, day)));
+  const [eve, last] = [endOfMonth(addMonthsYm(ym, -1)), endOfMonth(ym)];
+  const end = cashOn(last);
+  const change = end - cashOn(eve) + departedBetween(view, eve, last, new Set(cash.map((account) => account.id)));
   return { change, sentence: 'Cash moved ' + fmtSigned(change) + ' ' + monthSpan(view, ym) + ', to ' + fmt(end) + '.' };
 }
 
@@ -1084,19 +1088,17 @@ function netWorthReview(view, ym) {
   const eve = endOfMonth(addMonthsYm(ym, -1));
   const rows = view.ledger.closes(minYmd(eve, view.today), endOfMonth(ym));
   const end = rows.length ? rows[rows.length - 1].smooth : 0;
-  const change = rows.length ? end - rows[0].smooth + departedBetween(view, rows) : 0;
+  const change = rows.length ? end - rows[0].smooth + departedBetween(view, rows[0].day, rows[rows.length - 1].day) : 0;
   return { change, sentence: 'Net worth moved ' + fmtSigned(change) + ' ' + monthSpan(view, ym) + ', to ' + fmt(end) + '.' };
 }
 
 /**
- * What the accounts that stopped counting between the first and the last of these closes held when they did (signed
- * cents). Taking a balance out of the count is no movement of net worth: it is added back to a difference of two closes.
+ * What the accounts that stopped counting between the closes of two days held when they did (signed cents), of `ids`
+ * alone when given. Taking a balance out of the count is no movement of net worth: it is added back to a difference of
+ * two closes. A balance that moved to an account that counts is in that difference already.
  */
-function departedBetween(view, rows) {
-  if (!rows.length) return 0;
-  const from = rows[0].day;
-  const to = rows[rows.length - 1].day;
-  return sumOf(view.ledger.departed().filter((one) => one.last >= from && one.last < to), (one) => one.value);
+function departedBetween(view, from, to, ids) {
+  return sumOf(view.ledger.departed().filter((one) => !one.moved && one.last >= from && one.last < to && (!ids || ids.has(one.id))), (one) => one.value);
 }
 
 function monthSpan(view, ym) {

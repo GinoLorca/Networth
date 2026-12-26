@@ -231,8 +231,8 @@ export function makeLedger(state, nowMs) {
     habitFor: (day) => habitOn(core, day),
     convOn: (day) => convOf(bucketOn(core, core.cal.num(day))),
     accountValueOn: (accountId, day) => accountValueAt(core, accountId, day),
-    /** The accounts that stopped counting because the bank link no longer carries them: { id, value, last }, `last` the last day each counts (departedOf). */
-    departed: () => core.departed().map(({ holder, n, value }) => ({ id: holder.id, value, last: core.cal.day(n) })),
+    /** The accounts that stopped counting because the bank link no longer carries them: { id, value, last, moved }, `last` the last day each counts, `moved` when its balance was paid off or paid over to an account that counts (departedOf). */
+    departed: () => core.departed().map(({ holder, n, value, moved }) => ({ id: holder.id, value, last: core.cal.day(n), moved })),
     position: () => core.position(),
     closes: (fromDay, toDay) => closesBetween(core, fromDay, toDay),
     round: (day) => roundOn(core, day),
@@ -578,18 +578,49 @@ function readKnownFrom(core) {
  * The accounts that stopped counting because the bank link no longer carries them, each with its last balance and `n`,
  * the last day it counts: the day of the bank's last balance or of its last row, whichever is later (never today). The
  * bank's own dates decide, not the day a device noticed, so devices that read at different times draw the same history.
+ *
+ * An account closed by moving its money: savings sent to checking, a card paid off from it. When an account that counts
+ * holds the other side of exactly that balance (movedOn), the balance counts through the eve of that row and the two
+ * cancel on its day: nothing left the count, and the money that arrived is no gain. `moved` says so.
  */
 function departedOf(core) {
   const list = [];
+  const used = new Set();
   for (const holder of core.accounts().values()) {
     if (!holder.bank || holder.hidden || !holder.out) continue;
     const { asOf, gone } = holder.account;
     const dated = core.cal.num(gameDay(positive(asOf) ? asOf : timeOf(gone.at), core.rollover));
     let n = dated === null ? core.todayN - 1 : dated;
     for (const day of (core.index().effects.get(holder.id) || new Map()).keys()) if (day > n && day < core.todayN) n = day;
-    list.push({ holder, n: Math.min(n, core.todayN - 1), value: bankNowOf(core, holder) });
+    n = Math.min(n, core.todayN - 1);
+    const value = bankNowOf(core, holder);
+    const move = value === 0 ? null : movedOn(core, value, n, used);
+    if (move) used.add(move.tx);
+    list.push({ holder, n: move ? move.n - 1 : n, value, moved: !!move });
   }
   return list;
+}
+
+/** How long after an account's last balance a transfer of exactly that balance may still be the money of that account. */
+const MOVED_DAYS = 45;
+
+/**
+ * The bank row that moved the whole balance of an account that left: a transfer or a payment, on a bank account that
+ * counts, with no other leg on the record, of exactly that balance, in when money was held and out when it was owed,
+ * from the day of the last balance to MOVED_DAYS after it. The earliest one; a row answers for one account.
+ */
+function movedOn(core, value, from, used) {
+  const index = core.index();
+  let found = null;
+  for (const tx of listOf(core.doc.txs)) {
+    if (!isObject(tx) || tx.source !== 'bank' || (tx.kind !== 'transfer' && tx.kind !== 'payment') || tx.pairId || tx.matchId) continue;
+    if (tx.flow !== (value > 0 ? 'in' : 'out') || Math.round(tx.amount) !== Math.abs(value) || used.has(tx)) continue;
+    const n = core.cal.num(tx.day);
+    if (n === null || n < from || n > from + MOVED_DAYS || n > core.todayN || (found && found.n <= n)) continue;
+    const holder = core.accounts().get(tx.accountId);
+    if (holder && holder.bank && !holder.out && rowCounts(core, index, tx.id)) found = { tx, n };
+  }
+  return found;
 }
 
 /** A bank account's balance now: what the bank reported plus its counted pending rows. */
@@ -778,8 +809,10 @@ function indexProvisional(core, index, tx, n) {
   }
   if (core.todayN - n > PROVISIONAL_DAYS) return;
   const bucket = bucketFor(index, n);
-  bucket.provisional += amount;
-  bucket.unconfirmed = true;
+  // on an account that no longer counts the move stays on its day, takes nothing off net worth and waits for no row
+  const holder = tx.accountId == null ? null : core.accounts().get(tx.accountId);
+  if (!holder || !holder.out) bucket.provisional += amount;
+  if (!holder || !holder.left) bucket.unconfirmed = true;
   bucket.moves.push(tx);
   tallySpend(core, index, bucket, tx, n, amount);
 }
@@ -1401,7 +1434,7 @@ function dayClose(core, n) {
   const before = rawClose(core, n - 1);
   const bucket = bucketOn(core, n);
   const day = core.cal.day(n);
-  const reval = (core.manual().reval.get(n) || 0) - sumOf(core.departed(), (one) => (n === one.n + 1 ? one.value : 0));
+  const reval = (core.manual().reval.get(n) || 0) - sumOf(core.departed(), (one) => (n === one.n + 1 && !one.moved ? one.value : 0));
   const result = raw.smooth - before.smooth - reval;
   const earned = raw.receivable - before.receivable + bucket.income;
   const bills = raw.payable - before.payable + bucket.book - principalPaid(core, bucket, n);

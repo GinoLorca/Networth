@@ -32,7 +32,7 @@ import { closeSheet } from '../router.js';
 import { context, toast } from '../runtime.js';
 import { fmt, toCents } from '../model/money.js';
 import { addDays, addMonthsYm, fmtDate, fmtMonth, isYmd, monthOf, relDay } from '../model/dates.js';
-import { ACCOUNT_TYPES, CADENCES, CATEGORIES, KLASSES, PURPOSES, accountLabel, klassLabel, makeRecurring } from '../model/schema.js';
+import { ACCOUNT_TYPES, CADENCES, CATEGORIES, KLASSES, PURPOSES, accountLabel, isGone, klassLabel, makeRecurring } from '../model/schema.js';
 import { annualCost, dailyCost, idleLines, nextOccurrence } from '../model/book.js';
 import { merchantOf } from '../model/classify.js';
 import { refresh } from '../model/detect.js';
@@ -72,14 +72,19 @@ function groupOf(account) {
   return ACCOUNT_TYPES[account.type] ? ACCOUNT_TYPES[account.type].group : null;
 }
 
+/** May the entry be put on this account? Not on one that no longer counts, unless the entry (`kept` its account) is on it already. */
+function offered(account, kept) {
+  return !account.hidden && (!isGone(account) || account.id === kept);
+}
+
 /** Accounts a bill can pay down: loans, other debts and cards. */
-function debtAccounts(state) {
-  return state.accounts.filter((a) => !a.hidden && (groupOf(a) === 'debt' || groupOf(a) === 'card'));
+function debtAccounts(state, kept) {
+  return state.accounts.filter((a) => offered(a, kept) && (groupOf(a) === 'debt' || groupOf(a) === 'card'));
 }
 
 /** Accounts a bill can be charged to: cash accounts and cards. */
-function payingAccounts(state) {
-  return state.accounts.filter((a) => !a.hidden && (groupOf(a) === 'cash' || groupOf(a) === 'card'));
+function payingAccounts(state, kept) {
+  return state.accounts.filter((a) => offered(a, kept) && (groupOf(a) === 'cash' || groupOf(a) === 'card'));
 }
 
 /** Charges of this entry the bank has reported: how many, and the day of the latest. */
@@ -293,8 +298,8 @@ export function render(ctx, params) {
   const form = ctx.ui.recurringForm && ctx.ui.recurringForm.key === (id || 'new') ? ctx.ui.recurringForm : null;
   const errors = form ? form.errors : {};
   const purposes = ctx.state.settings.purposes || {};
-  const debts = debtAccounts(ctx.state);
-  const paying = payingAccounts(ctx.state);
+  const debts = debtAccounts(ctx.state, v.toAccountId);
+  const paying = payingAccounts(ctx.state, v.accountId);
   const manual = isNew || v.source === 'manual';
   const fed = isNew ? [] : Object.keys(FED_FIELDS).filter((field) => hasLock(v, field));
   const charges = isNew ? { count: 0, last: null } : chargesOf(ctx.state, v.id);
@@ -450,9 +455,9 @@ function readForm(values, rec, state) {
   fields.purpose = PURPOSES.includes(values.purpose) ? values.purpose : rec ? rec.purpose : 'personal';
   fields.essential = values.essential === 'on';
   fields.verdict = ['keep', 'review', 'cut'].includes(values.verdict) ? values.verdict : null;
-  fields.toAccountId = debtAccounts(state).some((a) => a.id === values.toAccountId) ? values.toAccountId : null;
+  fields.toAccountId = debtAccounts(state, rec && rec.toAccountId).some((a) => a.id === values.toAccountId) ? values.toAccountId : null;
   if (!rec || rec.source === 'manual') {
-    fields.accountId = payingAccounts(state).some((a) => a.id === values.accountId) ? values.accountId : null;
+    fields.accountId = payingAccounts(state, rec && rec.accountId).some((a) => a.id === values.accountId) ? values.accountId : null;
   }
   fields.note = text('note').slice(0, NOTE_MAX);
 

@@ -318,6 +318,8 @@ function adoptChangedIds(state, index, entries, ctx) {
     index.delete(former[0].ext.id);
     former[0].ext.id = entry.extId;
     index.set(entry.extId, former[0]);
+    // one the owner left out stays out, which is said once (a replacement card may come this way); some banks change ids often
+    if (former[0].hidden === true && !isRecord(former[0].back)) former[0].back = { at: ctx.fetchedAt, out: true };
   }
   adoptReconnected(state, index, entries, ctx);
 }
@@ -354,9 +356,13 @@ function adoptReconnected(state, index, entries, ctx) {
 
 /* ------------------------------------------------------ accounts the feed drops */
 
-/** How long an account must be missing from sound readings before it is gone (ms). */
-export function absenceNeeded(absent) {
-  return absent && absent.removed === true ? ABSENT_REMOVED_MS : ABSENT_LISTED_MS;
+/**
+ * The time (ms) from which a reading that still does not carry an account settles that it is gone: 3 days after the
+ * first that did not, or 24 hours after the first of an unbroken run in which its connection was missing too (`cut`).
+ */
+export function absentUntil(absent) {
+  const listed = absent.first + ABSENT_LISTED_MS;
+  return Number.isFinite(absent.cut) ? Math.min(listed, absent.cut + ABSENT_REMOVED_MS) : listed;
 }
 
 /**
@@ -385,9 +391,9 @@ function noteAbsence(state, feed, carried, ctx) {
     const removed = connections.size > 0 && !!conn && !connections.has(conn);
     const kept = isRecord(account.absent) && account.absent.first <= ctx.reading ? account.absent : null;
     if (kept && kept.last === ctx.reading) continue;
-    account.absent = { first: kept ? kept.first : ctx.reading, last: ctx.reading, readings: (kept ? kept.readings : 0) + 1, removed };
-    const { first, last, readings } = account.absent;
-    if (readings >= ABSENT_READINGS && last - first >= absenceNeeded(account.absent)) account.gone = { at: ctx.fetchedAt };
+    const cut = !removed ? null : kept && Number.isFinite(kept.cut) ? kept.cut : ctx.reading;
+    account.absent = { first: kept ? kept.first : ctx.reading, last: ctx.reading, readings: (kept ? kept.readings : 0) + 1, cut };
+    if (account.absent.readings >= ABSENT_READINGS && ctx.reading >= absentUntil(account.absent)) account.gone = { at: ctx.fetchedAt };
   }
 }
 
@@ -807,12 +813,14 @@ function noteCarried(account, count, zero, onRecord, ctx) {
  * accounts, whichever account it belongs to and whatever the feed says of that account: nothing stays pending
  * at a bank that long, and a reading never reaches further back for a pending row. (A pending row that old which
  * such a feed carries and the record does not hold is never stored: see mergeRows.) If the purchase does post
- * later it arrives as a posted row and is stored again.
+ * later it arrives as a posted row and is stored again. The rows of an account the bank link no longer carries stay:
+ * no reading will bring them as posted, and a day already played keeps its result.
  */
 function dropOverdue(state, ctx, removed) {
   const oldest = addDays(ctx.today, -PENDING_KEPT_DAYS);
+  const left = new Set(state.accounts.filter(hasLeftFeed).map((account) => account.id));
   for (const tx of state.txs) {
-    if (isFeedRow(tx) && tx.pending === true && isYmd(tx.day) && tx.day < oldest) removed.add(tx);
+    if (isFeedRow(tx) && tx.pending === true && isYmd(tx.day) && tx.day < oldest && !left.has(tx.accountId)) removed.add(tx);
   }
 }
 

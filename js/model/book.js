@@ -3,7 +3,7 @@
  * Pure. Imports: schema, dates, money only. Must NOT import ledger.
  */
 
-import { ACCOUNT_TYPES, CADENCES } from './schema.js';
+import { ACCOUNT_TYPES, CADENCES, hasLeftFeed } from './schema.js';
 import { addDays, addMonths, addMonthsYm, daysInMonth, diffDays, gameDay, isYmd, monthOf, parts, startOfMonth } from './dates.js';
 import { roundCents, sum } from './money.js';
 
@@ -235,7 +235,7 @@ export function idleLines(state, today) {
 /**
  * The day a line's silence is counted up to: the day of the bank data for its account. While a bank is silent no charge can
  * arrive, so those days are not days without one. The accounts of one connection are read together: the newest date among
- * them is the day the bank was heard. A line on no account of a bank, or on one the owner hid (closed, say), is read up to
+ * them is the day the bank was heard. A line on no account of a bank, or on one the owner hid (closed, say) or the bank link no longer carries, is read up to
  * the newest bank data there is, and with no bank on record up to `today`.
  * @returns {(rec: object) => string}
  */
@@ -246,7 +246,7 @@ export function heardDays(state, today) {
   for (const account of state && Array.isArray(state.accounts) ? state.accounts : []) {
     if (!account || account.source !== 'bank' || !(account.asOf > 0)) continue;
     const bank = (account.ext && account.ext.conn) || account.id;
-    if (!account.hidden) bankOf.set(account.id, bank);
+    if (!account.hidden && !hasLeftFeed(account)) bankOf.set(account.id, bank);
     const day = gameDay(account.asOf, Number.isFinite(hour) ? hour : 0);
     for (const key of [bank, null]) if (!(newest.get(key) >= day)) newest.set(key, day);
   }

@@ -29,7 +29,7 @@
  * Pure: no clock (every function that needs "now" takes nowMs), no DOM, no storage.
  */
 
-import { ACCOUNT_TYPES, CADENCES, CATEGORIES, FLOW_CATEGORIES, KLASSES, klassOf } from './schema.js';
+import { ACCOUNT_TYPES, CADENCES, CATEGORIES, FLOW_CATEGORIES, KLASSES, hasLeftFeed, klassOf } from './schema.js';
 import { addDays, diffDays, isYmd } from './dates.js';
 import { makeLedger } from './ledger.js';
 import { confirmMove, correctionReach, learnRule, ruleMarkedReview, ruleOfRow, spendIndex } from './classify.js';
@@ -812,7 +812,7 @@ export function cutLines(state, today) {
   const active = new Set(activeBook(state).map((rec) => rec.id));
   const idle = idleLines(state, today);
   const heard = heardDays(state, today);
-  const hidden = new Set((Array.isArray(state.accounts) ? state.accounts : []).filter((a) => a && a.hidden).map((a) => a.id));
+  const hidden = new Set((Array.isArray(state.accounts) ? state.accounts : []).filter((a) => a && (a.hidden || hasLeftFeed(a))).map((a) => a.id));
   const running = [];
   const stopped = [];
   const apart = [];
