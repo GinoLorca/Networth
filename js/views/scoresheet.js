@@ -22,6 +22,7 @@ import { fmtDate, fmtMonth, addDays, monthOf, daysInMonth, parts as ymdParts } f
 import { PURPOSES, accountShort } from '../model/schema.js';
 import { moveGlyph, resultMark } from '../ui/glyphs.js';
 import { icon } from '../ui/icons.js';
+import { isReturning } from '../ui/place.js';
 import { setParams } from '../router.js';
 import { crosstable, movesList, worstGlyph, scoreOf, statusLine, colourOf, inlineMoney, flowLookups, keepWhole } from './parts.js';
 import { sayHtml } from '../ui/say.js';
@@ -549,12 +550,16 @@ if (typeof HTMLElement !== 'undefined' && typeof customElements !== 'undefined')
     attributeChangedCallback(name, before, after) { if (this.isConnected && before !== after) this.go(); }
     go() {
       const id = this.getAttribute('target');
-      if (!id || this.pending === id) return;
+      // Back, or a reload, returns to where the owner was on the page and not to the day again
+      if (!id || this.pending === id || isReturning()) return;
       this.pending = id;
       requestAnimationFrame(() => {
         this.pending = null;
         const el = document.getElementById(id);
-        if (el) el.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+        if (!el) return;
+        el.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+        const head = el.querySelector('.ss-rd');
+        if (head) head.focus({ preventScroll: true });
       });
     }
   });

@@ -1026,6 +1026,38 @@ test('no screen calls a stream with no deposit on record regular pay: Settings, 
   }
 });
 
+test('pay that has stopped is said to have stopped, with the day of the last pay, once detection lets go of its stream; a record that never had a payday keeps its own words', () => {
+  const NEVER = /No payday is on record yet|No regular pay is detected/;
+  for (const words of ['chess', 'finance']) {
+    // the last paycheck came 60 days before 2026-11-14; the stream is no longer active
+    const page = views('plain', words, 'alone', 'stopped-60');
+    assert.equal(page.stream.active, false, 'the case: detection has made the stream inactive');
+    const board = text(page.board);
+    assert.doesNotMatch(board, NEVER, words);
+    assert.match(board, /No regular deposit from Quillmere Studios since Sep 15, so pay and bills count on the day they post\./, words);
+    assert.match(board, /No regular deposit from Quillmere Studios since Sep 15, and nothing is known to be due in the next 14 days\./, words);
+    const said = page.noteTexts[page.notes.indexOf('no-pay')];
+    assert.equal(said, 'No regular deposit from Quillmere Studios since Sep 15. Net worth now moves only when money posts.', words);
+    // deposits that were let go of their stream are no paydays, so there never was one
+    const never = views('emptied', words, 'alone');
+    assert.match(text(never.board), /No payday is on record yet/, words);
+    assert.doesNotMatch(text(never.board), /No regular deposit/, words);
+    assert.match(never.noteTexts[never.notes.indexOf('no-pay')], /^No regular pay is detected in /, words);
+    // and while pay arrives neither is said
+    const paid = views('plain', words, 'alone');
+    assert.doesNotMatch(text(paid.board), NEVER, words);
+    assert.doesNotMatch(text(paid.board), /No regular deposit/, words);
+    // another payer's first two paychecks since, or the same payer into another account: pay has not stopped
+    for (const flag of ['newjob', 'moved']) {
+      const other = views('plain', words, 'alone', 'stopped-60', flag);
+      assert.doesNotMatch(text(other.board), NEVER, words + ' ' + flag);
+      assert.doesNotMatch(text(other.board), /No regular deposit/, words + ' ' + flag);
+      assert.match(text(other.board), /The next payday is not known yet, and nothing is known to be due in the next 14 days\./, words + ' ' + flag);
+      assert.ok(!other.notes.includes('no-pay'), words + ' ' + flag);
+    }
+  }
+});
+
 test('nor do the Balance sheet, Analysis or the Book’s counting passage: a stream with no deposit on record is no pay counted on arrival', () => {
   const ARRIVES = /Pay is counted when it arrives|Pay is on a cash basis|counted when it arrives, so nothing accrues/;
   const BY_HAND = /switched off by hand on 1 stream/;

@@ -232,7 +232,7 @@ function queueSection(ctx, q, dq) {
   const more = nIn > QUEUE_FIRST || nOut > QUEUE_FIRST;
   return html`<section class="${cx('band fl-q', open && 'is-open', all && 'is-all', !n && 'is-empty')}" id="fl-q" aria-labelledby="fl-q-h">
     <div class="sec-head fl-q-head">
-      <h2 class="lab" id="fl-q-h"><b>${sayHtml('flows.queue', ctx.words)}</b><i class="sep"></i>${keep(say('flows.queue.count', ctx.words, { in: nIn, out: nOut }))}</h2>
+      <h2 class="lab" id="fl-q-h" tabindex="-1"><b>${sayHtml('flows.queue', ctx.words)}</b><i class="sep"></i>${keep(say('flows.queue.count', ctx.words, { in: nIn, out: nOut }))}</h2>
       ${n ? html`<button class="btn-link fl-q-toggle" type="button" data-action="flows.queue" aria-expanded="${open ? 'true' : 'false'}" aria-controls="fl-q-body">${open ? sayHtml('flows.queue.close', ctx.words) : html`${sayHtml('flows.queue.open', ctx.words)} ›`}</button>` : ''}
     </div>
     ${n ? html`<div class="fl-q-body" id="fl-q-body">
@@ -661,7 +661,12 @@ export const actions = {
     // the Board's line leads here (data-go) and opens the queue in place
     if (data && data.go) navigate(data.go);
     if (open && data && data.open === '1' && typeof document !== 'undefined') {
-      const go = () => { const el = document.getElementById('fl-q'); if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'start' }); };
+      const go = () => {
+        const el = document.getElementById('fl-q');
+        if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'start' });
+        const head = document.getElementById('fl-q-h');
+        if (head && typeof head.focus === 'function') head.focus({ preventScroll: true });
+      };
       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(go)); else go();
     }
   },

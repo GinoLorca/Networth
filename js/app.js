@@ -18,7 +18,7 @@ import { store } from './store.js';
 import { initStorage, loadDoc } from './db.js';
 import { defaultState, migrate, checkDoc } from './model/schema.js';
 import { nowMs, setNow, gameDay, diffDays, fmtDate, fmtMonth, fmtTime, parts, daysInMonth, monthOf, addDays } from './model/dates.js';
-import { startRouter, onRoute, currentRoute, navigate, openSheet, closeSheet } from './router.js';
+import { startRouter, onRoute, currentRoute, navigate, openSheet, closeSheet, buildHash, entryKey } from './router.js';
 import { setContext, setServices } from './runtime.js';
 import { makeDerived } from './derive.js';
 import { initSync, syncInfo, autoSync, syncNow } from './sync.js';
@@ -36,6 +36,7 @@ import { mergeFeed } from './model/merge.js';
 import { followIncome, refresh } from './model/detect.js';
 import { mountSheet, showSheet, hideSheet, isSheetOpen } from './ui/sheet.js';
 import { installPull } from './ui/pull.js';
+import { drawAt, initPlace } from './ui/place.js';
 import { initUpdate, checkVersion, reloadTo, reloadNow, pendingBuild, takeRefreshFlag, reachedAttempt } from './update.js';
 import { QUOTA } from './model/feed.js';
 import { toast } from './ui/toast.js';
@@ -196,6 +197,7 @@ async function boot() {
   store.setUi({ seen: store.state.meta.lastSeen });
 
   startRouter();
+  initPlace();
   onRoute(schedule);
   // a hand-kept account's field errors belong to the sheet they were made on: they go whenever a sheet opens or closes
   onRoute(() => { if (store.ui.accountErrors) store.setUi({ accountErrors: null }); });
@@ -454,7 +456,11 @@ function render() {
   const viewId = ready ? (VIEWS[ctx.route.view] ? ctx.route.view : 'board') : 'connect';
   const view = VIEWS[viewId];
   const framed = viewId !== 'connect';
+  // another page opens at its top, Back returns to where the owner was, a redraw moves nothing (ui/place.js)
+  drawAt({ key: entryKey(), page: [viewId, ...(ctx.route.segs || [])].join('/'), address: buildHash({ ...ctx.route, sheet: null }) }, () => draw(ctx, { ready, viewId, view, framed }));
+}
 
+function draw(ctx, { ready, viewId, view, framed }) {
   els.page.setAttribute('data-view', viewId);
   for (const el of [els.page, els.sheetHost]) {
     if (ctx.state.settings.cover) el.setAttribute('data-cover', '');

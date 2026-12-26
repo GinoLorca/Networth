@@ -1,4 +1,4 @@
-// node tests/helpers/render-stream.mjs <hidden|emptied|plain> <chess|finance> [alone] [sole] [arrival] [bonus] [anchored] [apart] [filed] [stopped-<n>] [lump-<n>]
+// node tests/helpers/render-stream.mjs <hidden|emptied|plain> <chess|finance> [alone] [sole] [arrival] [bonus] [anchored] [apart] [filed] [stopped-<n>] [lump-<n>] [newjob] [moved]
 // Renders what the owner sees of a pay stream under node, and prints it as JSON: the Book, the stream sheet of that
 // stream, the rent's sheet, Settings, the Board, and the assessment's notes. A payer pays every two weeks into a second checking account;
 // another payer pays into the main one, where the rent is paid. 'hidden': the owner hid the second account. 'emptied':
@@ -9,7 +9,8 @@
 // 'apart': the other payer pays a week earlier, so the two paychecks are a week apart. 'filed': the owner filed the payer
 // to a source paid by the job, so it is not salary (its sheet is printed too, `source`).
 // 'stopped-25': the payer's last paycheck came 25 days before today and none since. 'lump-4': a last $5,000 worded as
-// the payer came 4 days before today, off its paydays.
+// the payer came 4 days before today, off its paydays. 'newjob' (with 'alone'): the main account holds two paychecks of a
+// new payer, 17 and 3 days before today. 'moved' (with 'alone'): the same payer's, paid into the main account.
 // The few globals a browser has are stubbed here, in a process of its own, so no test file shares them. Every name and
 // figure is invented.
 const [kase = 'plain', words = 'chess', ...flags] = process.argv.slice(2);
@@ -59,12 +60,14 @@ if (flags.includes('bonus')) SIDE.push(row('QDEP-BONUS', 500000, '2026-11-14', '
 if (agoOf('lump') !== null) SIDE.push(row('QDEP-LUMP', 500000, dayAgo(agoOf('lump')), 'QUILLMERE STUDIOS'));
 const MAIN = [...(flags.includes('sole') ? [] : PAYDAYS.slice(2)).map((day) => (flags.includes('apart') ? dates.addDays(day, -7) : day)).map((day) => row('HDEP-' + day, 90000, day, 'HARROWGATE PAYROLL PPD')),
   row('RENT-1001', -145000, '2026-10-01', 'ALDERCREST PROPERTIES RENT'), row('RENT-1101', -145000, '2026-11-01', 'ALDERCREST PROPERTIES RENT')];
+const LATER = flags.includes('newjob') ? [17, 3].map((n) => row('NDEP-' + n, 170000, dayAgo(n), 'TAMARACK PAYROLL PPD'))
+  : flags.includes('moved') ? [17, 3].map((n) => row('MDEP-' + n, 182000, dayAgo(n), 'QUILLMERE STUDIOS')) : [];
 const account = (extId, name, txs) => ({ extId, connId: 'CON-1', institution: 'Example Bank', name, currency: 'USD', balance: 812345, available: 812345, asOf: now - 3600000, txs });
 
 const state = defaultState(now - 200 * DAY);
 state.meta.origin = 'bank';
 mergeFeed(state, { src: 'simplefin', fetchedAt: now, fromMs: now - 200 * DAY, toMs: now, errors: [],
-  accounts: [account('ACT-CHK-7', 'Main Checking', flags.includes('alone') ? [] : MAIN), account('ACT-CHK-9', 'Side Checking', SIDE)] }, now);
+  accounts: [account('ACT-CHK-7', 'Main Checking', flags.includes('alone') ? LATER : MAIN), account('ACT-CHK-9', 'Side Checking', SIDE)] }, now);
 refresh(state, now);
 const payer = state.txs.find((tx) => tx.ext && tx.ext.id === 'QDEP-' + PAID[PAID.length - 1]);
 if (flags.includes('arrival')) {

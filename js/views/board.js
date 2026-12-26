@@ -57,6 +57,9 @@ const LONG_CASH = 1000000;
 /** From $1,000,000.00 (eight digits and more) the cash figure takes a size that fits its column. */
 const HUGE_CASH = 100000000;
 const NORM_TITLES = ['GM', 'IM', 'FM', 'CM', 'NM'];
+/** Past this many days a day is written with its year. */
+const FAR_DAYS = 180;
+
 /** Between the parts of a run-in line: the dot stays with the part before it when the line breaks. */
 const DOT = '\u00A0· ';
 
@@ -182,6 +185,8 @@ function model(ctx) {
     // the figure at the bank still holds the owner's own estimates (equipment, a loan worked down)
     bankEst: ctx.state.accounts.some((account) => ownEstimate(ctx, account)),
     lapsed: (Array.isArray(pos.lapsedPay) ? pos.lapsedPay : []).filter((item) => item && typeof item === 'object'),
+    // the pay that stopped last, also once detection has made its stream inactive (ledger stoppedPay)
+    stopped: ctx.d.ledger.stoppedPay(),
     streams: Array.isArray(ctx.state.streams) ? ctx.state.streams : [],
     payOnArrival: payOnArrival(ctx),
     pay: payModel(ctx),
@@ -242,14 +247,17 @@ function heroCaption(ctx, v) {
   if (!showLive) {
     const byHand = v.manualCount ? sayHtml('board.byHand', ctx.words, { accounts: plural(v.manualCount, 'account', 'accounts') }) : '';
     const on = v.historyDays > 0 ? 'in the ' + plural(v.historyDays, 'day', 'days') + ' on record' : 'yet';
-    // "not found" is only for a record with no regular pay at all; pay the owner counts on arrival is said as that
+    // "not found" is only for a record with no regular pay at all; pay the owner counts on arrival is said as that, and pay
+    // that stopped by its last payday
     const plain = estimated ? '' : !ctx.state.settings.smoothing
       ? sayHtml('board.plain.off', ctx.words)
       : v.payOnArrival
         ? sayHtml('board.plain.arrives', ctx.words, { name: v.payOnArrival })
-        : v.lapsed.length
+        : v.lapsed.length || (v.stopped && v.stopped.replaced)
           ? html` Pay and bills count on the day they post.`
-          : html` No regular pay is detected ${on}, so pay and bills count on the day they post.`;
+          : v.stopped
+            ? html` No regular deposit from ${stoppedSince(ctx, v.stopped)}, so pay and bills count on the day they post.`
+            : html` No regular pay is detected ${on}, so pay and bills count on the day they post.`;
     return html`<p class="cap board-compo">As the bank reported it ${reported}${byHand}.${plain}</p>${lapsedLines(v, ctx.words)}`;
   }
   // the pay earned is each pay stream's since its own last paycheck: the day is the earliest of them, as the Book says it
@@ -302,6 +310,11 @@ function inHand(ctx) {
 function countedDayByDay(v, id) {
   const stream = (v.streams || []).find((s) => s && s.id === id);
   return !stream || stream.accrue !== false;
+}
+
+/** "{name} since {day}" of a pay that stopped (ledger: stoppedPay), the day of its last payday; its year is said once it is long ago. */
+function stoppedSince(ctx, pay) {
+  return (pay.name || 'a payer') + ' since ' + oneLine(fmtDate(pay.since, diffDays(pay.since, ctx.today) > FAR_DAYS ? 'medium' : 'short'));
 }
 
 /**
@@ -436,11 +449,16 @@ function clockMain(ctx, v) {
     <div class="runway" role="img" aria-label="${runwayLabel + (mark !== null ? '. ' + payday.replace(' · ', ', ') + '.' : '')}">${segments}${mark !== null
       ? html`<b class="runway-payday" style="${'--at:' + mark.toFixed(4)}"></b>` : ''}</div>
     <div class="runway-labs"><span class="lab">${sayHtml('board.flag', ctx.words)}</span><span class="lab">${sayHtml('board.runway.end', ctx.words)}</span></div>
-    ${clockDue(ctx, c)}`;
+    ${clockDue(ctx, c, v.stopped)}`;
 }
 
 /** What is due before the next payday (or in the next 14 days), whether cash covers it, and up to three of the items. */
-function clockDue(ctx, c) {
+function clockDue(ctx, c, stopped) {
+  if (!c.nextPayday && !c.due.length && stopped) {
+    // other pay arrives since, and its next payday is not known before it has repeated
+    const pay = stopped.replaced ? 'The next payday is not known yet' : html`No regular deposit from ${stoppedSince(ctx, stopped)}`;
+    return html`<p class="cap clock-note board-nodue">${pay}, and nothing is known to be due in the next 14 days.</p>`;
+  }
   if (!c.nextPayday && !c.due.length) {
     return html`<p class="cap clock-note board-nodue">No payday is on record yet and nothing is known to be due in the next 14 days. Both are read from the bank once they repeat.</p>`;
   }

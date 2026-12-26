@@ -1364,6 +1364,31 @@ test('T4: a stream counted on arrival whose deposits stopped is listed in lapsed
   assert.deepEqual(makeLedger(state, NOON).position().lapsedPay, []);
 });
 
+test('stoppedPay: the pay that stopped last, also once its stream is no longer active; none for a record without one', () => {
+  const state = household();
+  assert.equal(makeLedger(state, NOON).stoppedPay(), null, 'pay that is found and has no deposit yet');
+  state.txs.push(deposit('2026-05-01', 140000, { streamId: 'str_pay' }));
+  assert.deepEqual(makeLedger(state, NOON).stoppedPay(), { id: 'str_pay', name: 'Payroll', since: '2026-05-01', replaced: false }, 'active, and its deposits stopped');
+  state.streams[0].active = false;
+  assert.deepEqual(makeLedger(state, NOON).position().lapsedPay, []);
+  assert.deepEqual(makeLedger(state, NOON).stoppedPay(), { id: 'str_pay', name: 'Payroll', since: '2026-05-01', replaced: false }, 'and once detection has ended it');
+  // a trickle was never regular pay, however late it stopped
+  state.streams.push(makeStream({ id: 'str_interest', name: 'Interest earned', accountId: 'acc_sav', cadence: 'monthly', anchor: '2026-05-10', amount: 20, accrue: false, active: false }));
+  state.txs.push(deposit('2026-05-10', 20, { streamId: 'str_interest', accountId: 'acc_sav' }));
+  assert.equal(makeLedger(state, NOON).stoppedPay().id, 'str_pay');
+  // of two that stopped, the one that paid last
+  state.streams.push(makeStream({ id: 'str_side', name: 'Side work', accountId: 'acc_chk', cadence: 'biweekly', anchor: '2026-05-08', amount: 90000, accrue: false, active: false }));
+  state.txs.push(deposit('2026-05-08', 90000, { streamId: 'str_side' }));
+  assert.deepEqual(makeLedger(state, NOON).stoppedPay(), { id: 'str_side', name: 'Side work', since: '2026-05-08', replaced: false });
+  // pay that is on time beside it: other pay arrives, however uneven
+  state.streams.push(makeStream({ id: 'str_new', name: 'New work', accountId: 'acc_chk', cadence: 'biweekly', anchor: '2026-06-12', amount: 110000, accrue: false }));
+  state.txs.push(deposit('2026-06-12', 110000, { streamId: 'str_new' }));
+  assert.deepEqual(makeLedger(state, NOON).stoppedPay(), { id: 'str_side', name: 'Side work', since: '2026-05-08', replaced: true });
+  // without deposits of its own there was no payday
+  state.txs = state.txs.filter((one) => !one.streamId);
+  assert.equal(makeLedger(state, NOON).stoppedPay(), null);
+});
+
 test('clock: only a pay stream supplies the payday; a lapsed salary and a trickle of interest leave none', () => {
   const state = household();
   state.streams.push(makeStream({ id: 'str_interest', name: 'Interest earned', accountId: 'acc_sav', cadence: 'monthly', anchor: '2026-05-30', amount: 20, accrue: false }));

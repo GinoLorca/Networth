@@ -128,7 +128,7 @@ html { scroll-padding-bottom: calc(var(--bottom-bar) + env(safe-area-inset-botto
 .tabbar a { font-size: min(var(--t-label-s), 3.1vw); }   /* larger text: the label keeps to its column (3.1vw is 11px or more from 360px) */
 .tabbar a[aria-current] { color: var(--ink); }
 .tabbar a[aria-current]::after { content: ""; position: absolute; left: 18%; right: 18%; bottom: 11px; height: 2px; background-color: var(--ink); }
-.tabbar :is(.tabbar-move, .tab-move) { margin: 7px 2px; min-height: var(--tap); gap: 5px; background-color: var(--ink); color: var(--paper); font-size: .75rem; letter-spacing: .14em; }
+.tabbar :is(.tabbar-move, .tab-move) { margin: 7px 2px; min-height: var(--tap); gap: 5px; background-color: var(--ink); color: var(--paper); font-size: min(.75rem, 3.75vw); letter-spacing: .14em; }
 .tabbar :is(.tabbar-move, .tab-move):active { background-color: var(--spot); }
 .tabbar :focus-visible { outline-offset: -3px; }
 .tabbar :is(.tabbar-move, .tab-move):focus-visible { outline-offset: 2px; }
@@ -147,16 +147,16 @@ html { scroll-padding-bottom: calc(var(--bottom-bar) + env(safe-area-inset-botto
 /* Finance words (the root carries data-words): the labels are longer (Transactions, Balance sheet, + Purchase), so on a
    phone each column sizes to its label and the room left is shared out equally, so every label reads as its own word
    with a gap of 6px or more; a label of two words takes two lines (app.js sets each word in a .tabbar-word), and no
-   label breaks inside a word. Below 360px the text is 10px. */
+   label breaks inside a word. Below 360px the text is 10px, with larger text too (3.125vw is 10px at 320px). */
 @media (max-width: 719px) {
   [data-words="finance"] .tabbar { grid-template-columns: repeat(6, auto); column-gap: 2px; }
   [data-words="finance"] .tabbar a { flex-direction: column; text-align: center; line-height: 1.15; letter-spacing: 0; }
   [data-words="finance"] .tabbar-word { display: block; }
-  [data-words="finance"] .tabbar :is(.tabbar-move, .tab-move) { padding: 0 5px; gap: 3px; font-size: .6875rem; letter-spacing: .02em; }
+  [data-words="finance"] .tabbar :is(.tabbar-move, .tab-move) { padding: 0 5px; gap: 3px; font-size: min(.6875rem, 3.1vw); letter-spacing: .02em; }
 }
 @media (max-width: 359px) {
-  [data-words="finance"] .tabbar a { font-size: .625rem; }
-  [data-words="finance"] .tabbar :is(.tabbar-move, .tab-move) { padding: 0 4px; font-size: .625rem; }
+  [data-words="finance"] .tabbar a { font-size: min(.625rem, 3.125vw); }
+  [data-words="finance"] .tabbar :is(.tabbar-move, .tab-move) { padding: 0 4px; font-size: min(.625rem, 3.125vw); }
 }
 
 /* The typographic plus of "+ Move" and "+ Candidate move": <span class="plus">+</span> */
@@ -275,6 +275,7 @@ html { scroll-padding-bottom: calc(var(--bottom-bar) + env(safe-area-inset-botto
 .btn-icon.btn-s::after { inset: -5px; }
 @media (max-width: 719px) {
   .btn-fill { display: flex; width: 100%; }
+  .btn-fill, .btn-row > .btn { font-size: min(calc(var(--t-label) + .0625rem), 3.7vw); }   /* larger text: the label keeps inside its button */
 }
 
 .btn-link, .linkbtn {
@@ -299,7 +300,7 @@ html { scroll-padding-bottom: calc(var(--bottom-bar) + env(safe-area-inset-botto
 .btn-row > .btn { min-width: 0; padding: 0 var(--s-2); }
 .btn-row > :only-child { grid-column: 1 / -1; }
 @media (max-width: 359px) {
-  .btn-row > .btn { font-size: var(--t-label); letter-spacing: .1em; }
+  .btn-row > .btn { font-size: min(var(--t-label), 3.7vw); letter-spacing: .1em; }
 }
 .btn-row + .cap { margin-top: 9px; }
 @media (min-width: 720px) {
@@ -488,7 +489,7 @@ html { scroll-padding-bottom: calc(var(--bottom-bar) + env(safe-area-inset-botto
      <input class="money-input" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
    </label>
    ------------------------------------------------------------------------- */
-.money { display: flex; align-items: baseline; gap: .08em; border-bottom: var(--rule); font-family: var(--f-display); font-size: 2.75rem; line-height: 1; font-variant-numeric: lining-nums; }
+.money { display: flex; align-items: baseline; gap: .08em; border-bottom: var(--rule); font-family: var(--f-display); font-size: min(2.75rem, 14vw); line-height: 1; font-variant-numeric: lining-nums; }   /* larger text on a narrow phone: a six-digit amount still shows whole */
 .money-cur { color: var(--ink-2); }
 .money-input { flex: 1; min-width: 0; width: 100%; min-height: 60px; padding: 4px 0 6px; border: 0; background-color: transparent; color: var(--ink); font: inherit; -webkit-appearance: none; appearance: none; }
 .money:focus-within { border-bottom-color: var(--spot); }
@@ -861,19 +862,19 @@ a.row:hover .row-label, button.row:hover .row-label { text-decoration: underline
 .xt-score .fig { margin-left: 7px; font-size: 1.5rem; line-height: 1; }
 .xt-score .fig-xl { margin-left: 8px; font-size: calc(var(--t-fig-l) * 1.76); }
 .xt-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: var(--rule); border-left: var(--rule-hair); }
-.xt-grid.has-weeks { grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(0, 1.25fr); }
+.xt-grid.has-weeks { grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(max-content, 1.25fr); }
 .x { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 80px; padding: 5px 0 6px; text-align: center; border-right: var(--rule-hair); border-bottom: var(--rule-hair); }
 .x-rd { font-family: var(--f-label); font-weight: 600; font-size: .6875rem; line-height: 14px; letter-spacing: .08em; color: var(--ink-3); }
 .x-day { font-family: var(--f-label); font-weight: 500; font-size: .6875rem; line-height: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
 .x-res { position: relative; height: 30px; font-family: var(--f-figure); font-size: 1.5625rem; line-height: 30px; font-variant-numeric: lining-nums; white-space: nowrap; }
 .x-res sup { position: absolute; left: 100%; top: -3px; margin-left: 1px; font-size: .75rem; font-weight: 700; font-style: normal; line-height: 1; vertical-align: baseline; white-space: nowrap; }
-.x-edge { font-size: .6875rem; line-height: 14px; letter-spacing: -.01em; color: var(--ink-2); white-space: nowrap; }
+.x-edge { font-size: min(.6875rem, 3vw); line-height: 14px; letter-spacing: -.01em; color: var(--ink-2); white-space: nowrap; }   /* larger text on a phone: a day's figure still fits its cell */
 .x-cum { display: none; }
 .x.is-off { background-color: var(--paper-2); }
 .x.is-provisional .x-res, .x.is-provisional .x-edge, .x.is-live .x-edge, .x.is-today .x-edge { font-style: italic; }
 .x.is-future .x-res { color: var(--ink-3); }   /* 3:1 or more on the cell and the day-off tint, both themes */
 .x.is-awaiting .x-res { color: var(--ink-3); }
-.x.is-bye .x-res { font-family: var(--f-text); font-style: italic; font-size: .8125rem; color: var(--ink-2); }
+.x.is-bye .x-res { font-family: var(--f-text); font-style: italic; font-size: min(.8125rem, 4vw); color: var(--ink-2); }
 .x.is-today::before { content: ""; position: absolute; left: -1px; right: -1px; top: -1px; height: 3px; background-color: var(--spot); }
 .x.is-today .x-rd { color: var(--spot); }
 .x.is-pad { background-color: transparent; }
@@ -893,7 +894,7 @@ a.row:hover .row-label, button.row:hover .row-label { text-decoration: underline
 }
 @container xt (max-width: 340px) {
   .x-res { font-size: 1.375rem; }
-  .x-edge { font-size: .6875rem; letter-spacing: -.03em; }
+  .x-edge { font-size: min(.625rem, 3.125vw); letter-spacing: -.03em; }
   .x-week .x-res { font-size: 1rem; }
 }
 @container xt (min-width: 560px) {
@@ -1413,7 +1414,7 @@ a.row:hover .row-label, button.row:hover .row-label { text-decoration: underline
   border-top: var(--rule-hair); background-color: var(--paper);
 }
 .sheet-actions > .btn { min-width: 0; padding: 0 var(--s-2); }
-.sheet-actions:has(> .btn:nth-child(3)) > .btn { padding: 0 var(--s-1); font-size: var(--t-label); letter-spacing: .1em; }
+.sheet-actions:has(> .btn:nth-child(3)) > .btn { padding: 0 var(--s-1); font-size: min(var(--t-label), 3.4vw); letter-spacing: .1em; }   /* on the narrowest phone the longest label (Adjourn 10:00) keeps inside its button */
 .sheet-actions-stack { grid-auto-flow: row; }
 .sheet-actions-note { grid-column: 1 / -1; text-align: center; }
 @media (min-width: 720px) {

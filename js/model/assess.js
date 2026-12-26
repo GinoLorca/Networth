@@ -61,6 +61,8 @@ const NEWS_DAYS = 14;
 const RENEWAL_DAYS = 21;
 const REVIEW_DAYS = 90;
 const FIRST_WEEK = 7;
+/** Past this many days a day is written with its year. */
+const FAR_DAYS = 180;
 const DUE_WINDOW_DAYS = 14;
 const BILL_LAPSE_PERIODS = 1.5;
 const MAX_NAME = 24;
@@ -873,7 +875,9 @@ function reviewNote(view) {
 /**
  * Smoothing is wanted and nothing accrues: no stream has been found that pays on a schedule. A stream
  * the owner set to count on arrival, or one whose deposits stopped, is regular pay that was found:
- * neither is reported as missing (pay is counted when it arrives; a stopped stream has its own note).
+ * neither is reported as missing (pay is counted when it arrives; a stopped stream has its own note). Once detection has
+ * made the stopped stream inactive that note is gone: this one then names it, with the day of its last payday (ledger
+ * stoppedPay), and says "no regular pay is detected" only of a record that never had one.
  */
 function noPayNote(view) {
   const settings = isObject(view.doc.settings) ? view.doc.settings : {};
@@ -881,6 +885,14 @@ function noPayNote(view) {
   const position = view.ledger.position();
   if (!wanted || view.firstDay === null || position.smoothing) return null;
   if (hasRegularPay(view.doc) || listOf(position.lapsedPay).length) return null;
+  const stopped = view.ledger.stoppedPay();
+  if (stopped && stopped.replaced) return null;   // other pay arrives since: nothing stopped, and nothing is missing
+  if (stopped) {
+    return note('no-pay', 10, [
+      'No regular deposit from ' + shortName(stopped.name, view.words) + ' since ' + fmtDate(stopped.since, diffDays(stopped.since, view.today) > FAR_DAYS ? 'medium' : 'short') + '.',
+      'Net worth now moves only when money posts.',
+    ], go('Income', '#/settings'));
+  }
   return note('no-pay', 10, [
     'No regular pay is detected in ' + countOf(historyDays(view), 'day') + ' on record.',
     'Until one is, net worth steps up on each payday.',

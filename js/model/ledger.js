@@ -237,6 +237,8 @@ export function makeLedger(state, nowMs) {
     edge: () => edgeOf(core),
     clock: () => clockOf(core),
     payStreams: () => payStreamsOf(core),
+    /** The regular pay that stopped last, with the day of its last payday, and whether other pay arrives since (stoppedPayOf); null when none ever did. */
+    stoppedPay: () => stoppedPayOf(core),
     /**
      * The payday rule's reading of every stream with linked bank deposits, as of this ledger's game day (payrule.js):
      * stream id -> { paydays: the ids of its deposits on or after the shared floor that are a payday, ... }. Every other
@@ -1490,6 +1492,39 @@ function lapsedPayOf(core, items, point) {
     const stream = streams.get(item.id);
     return !(isNotPay(core.notPay, stream) && !(Array.isArray(stream.locks) && stream.locks.includes('accrue') && !!stream.accrue));
   });
+}
+
+/**
+ * The regular pay that stopped last: `{ id, name, since, replaced }`, `since` the day of its last payday (payrule.js), or null for a
+ * record in which no pay ever stopped. A stream that stopped is on Position.lapsedPay for as long as it is active; detection
+ * makes it inactive with the next reading of the bank, and it is then found here among the inactive ones, under the rules
+ * that made it pay (payStreamsOf): a cadence, an account that is shown, deposits of its own, $200.00 a month or counted
+ * day by day, and no word of the owner's that it is not salary. So a screen can tell a pay that stopped from a record that
+ * never had a payday. `replaced`: other pay arrives since (a new job, the same payer into another account, pay too uneven to
+ * be counted day by day), so that no screen says that pay stopped: a pay stream that is on time, or a paycheck after `since`
+ * of a stream that is salary, which one worded as pay is before its cadence is known, or of the same payer.
+ */
+function stoppedPayOf(core) {
+  const payDays = core.index().payDays;
+  if (!core.notPay) core.notPay = notPayKeys(core.doc);
+  const stopped = [...core.position().lapsedPay];
+  for (const stream of listOf(core.doc.streams)) {
+    if (!isObject(stream) || stream.active || !isScheduled(core, { ...stream, active: true })) continue;
+    if (!stream.accrue && dailyOf(stream) * 30.4375 < PAY_STREAM_MIN_MONTHLY) continue;
+    if (isNotPay(core.notPay, stream) && !(Array.isArray(stream.locks) && stream.locks.includes('accrue') && !!stream.accrue)) continue;
+    let latest = -Infinity;
+    for (const n of payDays.get(stream.id) || []) if (n > latest) latest = n;
+    if (latest > -Infinity) stopped.push({ id: stream.id, name: nameOf(stream), since: core.cal.day(latest) });
+  }
+  const last = stopped.reduce((best, one) => (!best || one.since > best.since || (one.since === best.since && one.id < best.id) ? one : best), null);
+  if (!last) return null;
+  const streams = listOf(core.doc.streams).filter(isObject);
+  const payer = (streams.find((one) => one.id === last.id) || {}).mkey;
+  const from = core.cal.num(last.since);
+  const replaced = payStreamsOf(core).length > 0 || streams.some((one) => one.id !== last.id
+    && ((one.kind === 'salary' && one.active) || (!!payer && one.mkey === payer)) && !isNotPay(core.notPay, one) && !heldHidden(core, one.accountId)
+    && (payDays.get(one.id) || []).some((n) => n > from));
+  return { ...last, replaced };
 }
 
 /** Now-values of the visible accounts by group; what is owned and what is owed, account by account. */

@@ -13,6 +13,7 @@
 const listeners = new Set();
 let memoryHash = null; // used only when the History API / location.hash is unavailable (sandboxed frames)
 let lastEmitted = null;
+let entry = null; // the key of the history entry on screen (entryKey)
 
 function readHash() {
   if (memoryHash != null) return memoryHash;
@@ -70,8 +71,36 @@ export function currentRoute() {
   return parseHash(readHash());
 }
 
+/** A key no other entry of this tab has, across reloads. */
+function newKey() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+/** Read the key of the entry now current; an entry the browser made itself (a tapped link) has none and is given `key`. */
+function readEntry(key) {
+  try {
+    const state = history.state;
+    if (state && typeof state.nwEntry === 'string') entry = state.nwEntry;
+    else {
+      entry = key;
+      history.replaceState({ ...state, nwEntry: key }, '');
+    }
+  } catch { entry = null; }
+}
+
+/**
+ * The key of the current history entry: it stays the entry's own when Back or Forward returns to it, through a replaced
+ * address and over a reload, so that what belongs to one visit of a page (where it was scrolled to: ui/place.js) can be
+ * found again. null where the History API is not available.
+ */
+export function entryKey() {
+  return entry;
+}
+
 function emit(force) {
   const h = readHash();
+  // the address did not change (a tap on the link of the page already open replaces its entry): it is the same visit
+  readEntry(h === lastEmitted && entry ? entry : newKey());
   if (!force && h === lastEmitted) return;
   lastEmitted = h;
   const route = parseHash(h);
@@ -80,8 +109,9 @@ function emit(force) {
 
 function go(hash, { replace = false, state = null } = {}) {
   try {
-    if (replace) history.replaceState(state, '', hash);
-    else history.pushState(state, '', hash);
+    const kept = { ...state, nwEntry: replace && entry ? entry : newKey() };
+    if (replace) history.replaceState(kept, '', hash);
+    else history.pushState(kept, '', hash);
     memoryHash = null;
   } catch {
     try {
@@ -150,4 +180,5 @@ export function startRouter() {
   window.addEventListener('hashchange', () => emit());
   window.addEventListener('popstate', () => emit());
   lastEmitted = readHash();
+  readEntry(newKey());
 }
