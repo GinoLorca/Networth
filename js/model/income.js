@@ -20,7 +20,7 @@
  * Every example in the tests is invented. Nothing here reads the clock: "now" is passed in.
  */
 
-import { ACCOUNT_TYPES, makeAccount, makeTx } from './schema.js';
+import { ACCOUNT_TYPES, isGone, makeAccount, makeTx } from './schema.js';
 import { addDays, gameDay, isYmd } from './dates.js';
 
 const DAY_MS = 86400000;
@@ -741,7 +741,7 @@ function receivingAccount(state, accounts, today) {
     if (!isObject(tx) || tx.source !== 'bank' || tx.flow !== 'in' || tx.kind !== 'income' || tx.pairId != null || tx.matchId) continue;
     if (!isYmd(tx.day) || tx.day < from || tx.day > today) continue;
     const account = accounts.get(tx.accountId);
-    if (!account || account.source !== 'bank' || account.hidden || groupOf(account) !== 'cash') continue;
+    if (!account || account.source !== 'bank' || account.hidden || isGone(account) || groupOf(account) !== 'cash') continue;
     counts.set(account.id, (counts.get(account.id) || 0) + 1);
   }
   let best = null;

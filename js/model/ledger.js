@@ -12,7 +12,7 @@
  * functions simply create a ledger and call the method. Views use one ledger per render.
  */
 
-import { ACCOUNT_TYPES, CADENCES, CATEGORIES, accountLabel, klassOf } from './schema.js';
+import { ACCOUNT_TYPES, CADENCES, CATEGORIES, accountLabel, hasLeftFeed, isGone, klassOf } from './schema.js';
 import {
   addDays, addMonths, addMonthsYm, daysInMonth, diffDays, dow, gameDay, gameDayFraction, gameDayStartMs, isYmd,
   monthOf, parts, startOfMonth, weekStart,
@@ -125,7 +125,8 @@ const MAX_LOAN_AGE_DAYS = 18263;
  * @property {number} spent          non-Book spends net of refunds and of capitalised value (>= 0 normally)
  * @property {number} conv           game-class part of `spent`
  * @property {number} other          result − (earned − bills − spent): transfers to unlinked accounts, loan principal steps…
- * @property {number} reval          change caused by owner revaluations of manual accounts entered for this day
+ * @property {number} reval          change caused by owner revaluations of manual accounts entered for this day, and by an
+ *                                  account that stopped counting this day because its bank link no longer carries it
  * @property {boolean} partial       true for today (the day is not over) and for days the bank has not fully reported
  */
 
@@ -230,6 +231,8 @@ export function makeLedger(state, nowMs) {
     habitFor: (day) => habitOn(core, day),
     convOn: (day) => convOf(bucketOn(core, core.cal.num(day))),
     accountValueOn: (accountId, day) => accountValueAt(core, accountId, day),
+    /** The accounts that stopped counting because the bank link no longer carries them: { id, value, last }, `last` the last day each counts (departedOf). */
+    departed: () => core.departed().map(({ holder, n, value }) => ({ id: holder.id, value, last: core.cal.day(n) })),
     position: () => core.position(),
     closes: (fromDay, toDay) => closesBetween(core, fromDay, toDay),
     round: (day) => roundOn(core, day),
@@ -422,7 +425,8 @@ function makeCore(state, nowMs) {
   core.floorN = once(() => cal.num(core.floor()));
   core.paydays = once(() => streamPaydays(doc, today, core.floor()));
   core.index = once(() => buildIndex(core));
-  core.bankNow = once(() => sumOf([...core.accounts().values()], (holder) => (holder.bank && !holder.hidden ? bankNowOf(core, holder) : 0)));
+  core.bankNow = once(() => sumOf([...core.accounts().values()], (holder) => (holder.bank && !holder.out ? bankNowOf(core, holder) : 0)));
+  core.departed = once(() => departedOf(core));
   core.manual = once(() => buildManual(core));
   core.accruals = once(() => buildAccruals(core));
   core.position = once(() => buildPosition(core));
@@ -513,7 +517,12 @@ function habitLines(segments, type, day) {
 
 /**
  * Every usable account by id: its group, whether its value comes from the bank, and whether it is
- * a manual loan amortised from its terms (ARCHITECTURE 4.2).
+ * a manual loan amortised from its terms (ARCHITECTURE 4.2). Two ways an account does not count:
+ *  - `hidden`, left out by the owner: neither its balance nor any of its rows counts, on any day;
+ *  - gone, its bank link no longer carries it (schema.isGone): its balance counts through the day of its last figure and
+ *    not after (departedOf), and its rows count on their own days, so a day already played keeps its result.
+ * `out` is either: nothing of the account counts now. `left` is true for every account the link dropped, one the owner
+ * goes on counting included: the bank reports nothing more for it, so no day waits for it.
  */
 function readAccounts(doc) {
   const byId = new Map();
@@ -525,6 +534,8 @@ function readAccounts(doc) {
     byId.set(account.id, {
       id: account.id, account, group, bank,
       hidden: !!account.hidden,
+      out: !!account.hidden || isGone(account),
+      left: hasLeftFeed(account),
       amortised: !bank && group === 'debt' && hasLoanTerms(account),
       cashInHand: !bank && account.role === 'cash-in-hand',
     });
@@ -547,7 +558,7 @@ function readDataAge(core) {
   let at = null;
   for (const holder of core.accounts().values()) {
     const { everyday, asOf } = holder.account;
-    if (!holder.bank || holder.hidden || !everyday || !positive(asOf)) continue;
+    if (!holder.bank || holder.out || holder.left || !everyday || !positive(asOf)) continue;
     if (at === null || asOf < at) at = asOf;
   }
   return { at, n: at === null ? null : core.cal.num(gameDay(at, core.rollover)) };
@@ -561,6 +572,24 @@ function readKnownFrom(core) {
   const from = core.cal.num(isObject(core.doc.sync) ? core.doc.sync.from : null);
   const { order } = core.index();
   return from === null || !order.length ? from : Math.min(from, order[0]);
+}
+
+/**
+ * The accounts that stopped counting because the bank link no longer carries them, each with its last balance and `n`,
+ * the last day it counts: the day of the bank's last balance or of its last row, whichever is later (never today). The
+ * bank's own dates decide, not the day a device noticed, so devices that read at different times draw the same history.
+ */
+function departedOf(core) {
+  const list = [];
+  for (const holder of core.accounts().values()) {
+    if (!holder.bank || holder.hidden || !holder.out) continue;
+    const { asOf, gone } = holder.account;
+    const dated = core.cal.num(gameDay(positive(asOf) ? asOf : timeOf(gone.at), core.rollover));
+    let n = dated === null ? core.todayN - 1 : dated;
+    for (const day of (core.index().effects.get(holder.id) || new Map()).keys()) if (day > n && day < core.todayN) n = day;
+    list.push({ holder, n: Math.min(n, core.todayN - 1), value: bankNowOf(core, holder) });
+  }
+  return list;
 }
 
 /** A bank account's balance now: what the bank reported plus its counted pending rows. */
@@ -783,7 +812,7 @@ function indexReported(core, index, tx, n) {
 
 function indexBankRow(core, index, tx, n, holder) {
   if (tx.pending) {
-    if (!holder.hidden) bucketFor(index, n).pending = true;
+    if (!holder.hidden && !holder.left) bucketFor(index, n).pending = true; // no reading will settle a row of an account that left
     if (!index.countPending) return;
   }
   const amount = Math.round(tx.amount);
@@ -1335,7 +1364,9 @@ function bankOn(core, n) {
   // Only rows up to today are run backward: a row dated after today (a posting date ahead of the
   // clock) is not in a past close and moves none of them; it counts on its own day, once that day comes.
   const later = at >= core.todayN ? 0 : totalThrough(index, index.effectRunning, core.todayN) - totalThrough(index, index.effectRunning, at);
-  return core.bankNow() - later + manualOn(core, at);
+  let departed = 0; // accounts that no longer count, on the days they still did
+  for (const one of core.departed()) if (at <= one.n) departed += one.value;
+  return core.bankNow() - later + departed + manualOn(core, at);
 }
 
 /**
@@ -1370,7 +1401,7 @@ function dayClose(core, n) {
   const before = rawClose(core, n - 1);
   const bucket = bucketOn(core, n);
   const day = core.cal.day(n);
-  const reval = core.manual().reval.get(n) || 0;
+  const reval = (core.manual().reval.get(n) || 0) - sumOf(core.departed(), (one) => (n === one.n + 1 ? one.value : 0));
   const result = raw.smooth - before.smooth - reval;
   const earned = raw.receivable - before.receivable + bucket.income;
   const bills = raw.payable - before.payable + bucket.book - principalPaid(core, bucket, n);
@@ -1531,7 +1562,7 @@ function stoppedPayOf(core) {
 function accountTotals(core) {
   const totals = { cash: 0, cards: 0, investments: 0, slowAssets: 0, loans: 0, assets: 0, liabilities: 0, bank: 0 };
   for (const holder of core.accounts().values()) {
-    if (holder.hidden) continue;
+    if (holder.out) continue;
     const value = nowValueOf(core, holder);
     totals[totalOf(holder)] += value;
     totals.bank += value;
@@ -1727,7 +1758,7 @@ function sweepOf(core) {
 
 function owesOnCard(core) {
   for (const holder of core.accounts().values()) {
-    if (!holder.hidden && holder.group === 'card' && nowValueOf(core, holder) < 0) return true;
+    if (!holder.out && holder.group === 'card' && nowValueOf(core, holder) < 0) return true;
   }
   return false;
 }
@@ -1790,7 +1821,7 @@ function cashAsOf(core) {
   let oldest = null;
   for (const holder of core.accounts().values()) {
     const { asOf } = holder.account;
-    if (!holder.bank || holder.hidden || holder.group !== 'cash' || !positive(asOf)) continue;
+    if (!holder.bank || holder.out || holder.left || holder.group !== 'cash' || !positive(asOf)) continue;
     if (oldest === null || asOf < oldest) oldest = asOf;
   }
   return oldest;
@@ -1988,7 +2019,7 @@ function cardMinimums(core, days) {
   const until = addDays(core.today, days - 1);
   for (const holder of core.accounts().values()) {
     const { minPayment, dueDay } = holder.account;
-    if (holder.hidden || holder.group !== 'card' || !positive(minPayment) || !isDayOfMonth(dueDay)) continue;
+    if (holder.out || holder.group !== 'card' || !positive(minPayment) || !isDayOfMonth(dueDay)) continue;
     const owed = -nowValueOf(core, holder);
     if (owed <= 0) continue;
     for (let ym = monthOf(core.today); ym <= monthOf(until); ym = addMonthsYm(ym, 1)) {
@@ -2018,7 +2049,7 @@ function reserveOf(core) {
   let any = false;
   let all = 0;
   for (const holder of core.accounts().values()) {
-    if (holder.hidden || holder.group !== 'cash') continue;
+    if (holder.out || holder.group !== 'cash') continue;
     const value = nowValueOf(core, holder);
     all += value;
     if (holder.account.reserve) {

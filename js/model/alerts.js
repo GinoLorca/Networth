@@ -8,7 +8,7 @@
  * kept. It is never stored, logged or shown.
  */
 
-import { ACCOUNT_TYPES } from './schema.js';
+import { ACCOUNT_TYPES, isGone } from './schema.js';
 import { diffDays, gameDay, isYmd, makeYmd } from './dates.js';
 import { addProvisional, confirmStored, pruneRemovedAlerts } from './merge.js';
 
@@ -167,7 +167,7 @@ export function alertDay(state, file, today) {
  * when exactly one bank card is shown, that one; else none.
  */
 export function cardFor(state, last4) {
-  const cards = (state && Array.isArray(state.accounts) ? state.accounts : []).filter((a) => a && !a.hidden
+  const cards = (state && Array.isArray(state.accounts) ? state.accounts : []).filter((a) => a && !a.hidden && !isGone(a)
     && a.source === 'bank' && ACCOUNT_TYPES[a.type] && ACCOUNT_TYPES[a.type].group === 'card');
   if (last4) {
     const named = cards.find((a) => [a.name, a.nick, a.institution].some((n) => typeof n === 'string' && n.includes(last4)));

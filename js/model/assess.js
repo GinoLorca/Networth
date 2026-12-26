@@ -2,16 +2,17 @@
  * The four-factor position assessment and the coach's notes. See ARCHITECTURE.md section 8.
  * Every function takes `opts.words`, the words of the interface ('chess' when absent, or 'finance': words.js), and
  * writes its titles, labels, sentences and calls to action in them.
- * Pure. Imports: schema, dates, money, ledger, cards, book, annotate, words.
+ * Pure. Imports: schema, dates, money, ledger, cards, book, annotate, merge, words.
  */
 
-import { ACCOUNT_TYPES, CADENCES, categoryLabel } from './schema.js';
+import { ACCOUNT_TYPES, CADENCES, accountLabel, categoryLabel, hasLeftFeed, isGone } from './schema.js';
 import { addDays, addMonthsYm, diffDays, endOfMonth, fmtDate, fmtMonth, gameDay, isYmd, minYmd, monthOf, parts, startOfMonth } from './dates.js';
 import { MINUS, fmt, fmtSigned, roundCents } from './money.js';
 import { emptiedStreams, makeLedger } from './ledger.js';
 import { PACE_FROM_DAY, allCardsMonths, cardsNow, firstTransactionDay, historyDays as daysOnRecord } from './cards.js';
 import { annualCost, bookTotals, renewals } from './book.js';
 import { reviewRounds } from './annotate.js';
+import { absenceNeeded } from './merge.js';
 import { evalName, phrase, say, wordsMode } from './words.js';
 
 /** Evaluation symbols, best to worst, plus 'unclear'. The UI draws each as an SVG glyph. */
@@ -50,12 +51,21 @@ const RETENTION_STEPS = [[20, 'clear_plus'], [8, 'slight_plus'], [0, 'equal'], [
 const MIN_MONTH_DAYS = 3;
 
 const NOTE_LIMIT = 110;
+/** The notes about one account that stopped reporting say what it does to net worth and what to do: they run longer. */
+const ACCOUNT_NOTE_LIMIT = 300;
+/**
+ * An everyday account is quiet when the last good reading is more than this many days later than its balance. The longest
+ * a balance stands still by itself is a holiday weekend: from the Wednesday before a Thursday holiday to the next Tuesday
+ * morning it is 6 days old.
+ */
+const QUIET_DAYS = 7;
+const DAY_MS = 24 * 3600 * 1000;
 const DEFAULT_NOTES = 3;
 /** A note is shown for this many days from its first, then rests until NOTE_REST_DAYS after that first day. */
 const NOTE_RUN_DAYS = 3;
 const NOTE_REST_DAYS = 14;
 /** The bank-link and old-data notes, which never rest. */
-const PINNED_KEYS = new Set(['relink', 'sync-error', 'bank-problem', 'stale']);
+const PINNED_KEYS = new Set(['relink', 'sync-error', 'bank-problem', 'stale', 'quiet', 'leaving']);
 /** Something that happened this recently is news. */
 const NEWS_DAYS = 14;
 const RENEWAL_DAYS = 21;
@@ -156,7 +166,7 @@ export function assess(state, nowMs, opts) {
  * CALLER records it once when it displays a note, and drops entries older than 14 days — this function
  * never mutates state). A note stays eligible on the day it was first shown and the two days after it
  * (so it does not vanish while the owner is reading), and is then suppressed until 14 days after that
- * first day. The bank-link and old-data notes are never suppressed.
+ * first day. The bank-link and old-data notes are never suppressed. What concerns one account is in accountNotes.
  * Candidates, roughly in priority order:
  *  - the bank link needs attention (sync.status 'relink' or 'error', or sync.problems) — never suppressed
  *  - bank data is old (position freshness 'aging' / 'old') — never suppressed
@@ -210,6 +220,28 @@ export function coachNotes(state, nowMs, opts) {
     .filter((candidate) => candidate && !isResting(candidate.key, seen, view.today))
     .sort((a, b) => b.priority - a.priority)
     .slice(0, limit);
+}
+
+/**
+ * The notes about single bank accounts, gravest first; the Board sets them under net worth, whose figure they are about,
+ * apart from the coach's notes. They rest by the same rule, except the two the owner can still act on:
+ *  - an everyday account's balance has stopped while the feed as a whole answers (quietNote) — never suppressed
+ *  - an account was missing from the last readings and is about to stop counting (leavingNote) — never suppressed
+ *  - an account stopped counting because its bank link no longer carries it (goneNote)
+ *  - an account came back (backNotes)
+ * While the link itself is broken or revoked the first two are not said: linkNote speaks for every account.
+ * @param {object} state
+ * @param {number} nowMs
+ * @param {{ ledger?: object, words?: string }} [opts]
+ * @returns {Note[]}
+ */
+export function accountNotes(state, nowMs, opts) {
+  const view = openView(state, nowMs, opts);
+  const seen = isObject(view.doc.meta) && isObject(view.doc.meta.notesSeen) ? view.doc.meta.notesSeen : {};
+  const link = linkNote(view);
+  const answering = !link || link.key === 'bank-problem';
+  return [answering ? quietNote(view) : null, answering ? leavingNote(view) : null, goneNote(view), ...backNotes(view)]
+    .filter((candidate) => candidate && !isResting(candidate.key, seen, view.today));
 }
 
 /**
@@ -296,7 +328,7 @@ function materialFactor(view) {
       + (MIN_HISTORY_DAYS + 1) + ' on record.');
   }
   const rows = view.ledger.closes(addDays(view.today, -MATERIAL_DAYS), view.today);
-  const change = rows.length ? rows[rows.length - 1].smooth - rows[0].smooth : 0;
+  const change = rows.length ? rows[rows.length - 1].smooth - rows[0].smooth + departedBetween(view, rows) : 0;
   const pay = monthlyPay(view);
   const span = history <= MATERIAL_DAYS ? 'in the ' + history + ' days on record' : 'in the last ' + MATERIAL_DAYS + ' days';
   // A difference of two smoothed closes is computed, not reported: it carries the sign when an estimate is in it.
@@ -530,11 +562,11 @@ function verdictSentence(symbol, factors, words) {
  * A note from its sentences. Sentences are dropped from the end until the text is under the limit;
  * a first sentence still too long (an unusually large figure) is cut.
  */
-function note(key, priority, sentences, cta) {
+function note(key, priority, sentences, cta, limit = NOTE_LIMIT) {
   const kept = sentences.filter(Boolean);
-  while (kept.length > 1 && kept.join(' ').length >= NOTE_LIMIT) kept.pop();
+  while (kept.length > 1 && kept.join(' ').length >= limit) kept.pop();
   const text = kept.join(' ');
-  return { key, priority, text: text.length < NOTE_LIMIT ? text : text.slice(0, NOTE_LIMIT - 2).trimEnd() + '…', cta: cta || null };
+  return { key, priority, text: text.length < limit ? text : text.slice(0, limit - 2).trimEnd() + '…', cta: cta || null };
 }
 
 /** True while a note that has had its run waits out the rest of its 14 days. */
@@ -579,6 +611,120 @@ function staleNote(view) {
     'Bank data is as of ' + fmtDate(dayOfTime(view, position.syncedAt), 'dowshort') + ', about ' + age + ' old.',
     'Net worth holds still until the next sync.',
   ], { label: 'Check the bank', action: 'app.refresh' });
+}
+
+/* ----------------------------------------------- an account that stops reporting */
+
+/** The bank accounts the owner has not left out. */
+function shownBankAccounts(view) {
+  return listOf(view.doc.accounts).filter((account) => isObject(account) && account.source === 'bank' && !account.hidden);
+}
+
+/** Does a problem the provider reported name this account or its connection? */
+function isReported(view, account) {
+  const ext = isObject(account.ext) ? account.ext : {};
+  const sync = isObject(view.doc.sync) ? view.doc.sync : {};
+  return listOf(sync.problems).filter(isObject).some((p) => (p.accountId ? p.accountId === ext.id : !!p.connId && p.connId === ext.conn));
+}
+
+/** Is the last good reading of the bank more than QUIET_DAYS later than this account's balance? */
+function isQuiet(view, account) {
+  const lastOk = isObject(view.doc.sync) ? view.doc.sync.lastOk : null;
+  return Number.isFinite(lastOk) && positive(account.asOf) && lastOk - account.asOf > QUIET_DAYS * DAY_MS;
+}
+
+function nameOfAccount(view, account) {
+  return shortName(accountLabel(account, view.words), view.words);
+}
+
+/** "May 21"; with its year once it is long ago. */
+function dateOf(view, day) {
+  return fmtDate(day, diffDays(day, view.today) > FAR_DAYS ? 'medium' : 'short');
+}
+
+/** "A", "A and B", "A, B and 2 more" of the account names. */
+function namesOf(items) {
+  if (items.length < 3) return items.join(' and ');
+  return items[0] + ', ' + items[1] + ' and ' + (items.length - 2) + ' more';
+}
+
+/**
+ * An everyday account whose balance has stopped while the feed goes on answering: the provider may call its connection
+ * sound all the while, so the balance's own date is the evidence. Every day since waits for it (ledger dataStatusOf).
+ * Everyday accounts alone: a savings account or a loan can go weeks without a new figure and holds up no day; its age is
+ * on Material. None for an account the provider reports a problem with (linkNote speaks), one the last readings did not
+ * carry (leavingNote), one left out, or one kept by hand.
+ */
+function quietNote(view) {
+  const quiet = shownBankAccounts(view)
+    .filter((account) => account.everyday && !hasLeftFeed(account) && !isObject(account.absent) && isQuiet(view, account) && !isReported(view, account))
+    .sort((a, b) => a.asOf - b.asOf);
+  if (!quiet.length) return null;
+  const since = (account) => nameOfAccount(view, account) + ' since ' + dateOf(view, dayOfTime(view, account.asOf));
+  const one = quiet.length === 1;
+  return note('quiet', 94, [
+    (one ? 'No new balance from ' : quiet.length + ' accounts have sent no new balance: ') + namesOf(quiet.map(since)) + '.',
+    'Net worth counts ' + (one ? 'it as it' : 'them as they') + ' stood then.',
+    one ? 'Check that bank at SimpleFIN Bridge. If the account is closed, remove it there or choose “Leave it out” here.'
+      : 'Check them at SimpleFIN Bridge. If one is closed, remove it there or choose “Leave it out” here.',
+  ], openSheet('Open the account', 'account', quiet[0].id), ACCOUNT_NOTE_LIMIT);
+}
+
+/**
+ * An account the latest readings did not carry, before that is settled (merge.noteAbsence): when its connection is gone
+ * too, or its balance had already stopped. Any other absence may be one incomplete answer, and is not spoken of.
+ */
+function leavingNote(view) {
+  const leaving = shownBankAccounts(view)
+    .filter((account) => !hasLeftFeed(account) && isObject(account.absent) && (account.absent.removed === true || (account.everyday && isQuiet(view, account)))
+      && !isReported(view, account));
+  if (!leaving.length) return null;
+  const day = leaving.map((account) => dayOfTime(view, account.absent.first + absenceNeeded(account.absent))).reduce((a, b) => (a > b ? a : b));
+  const one = leaving.length === 1;
+  return note('leaving', 94, [
+    'The bank link did not carry ' + namesOf(leaving.map((account) => nameOfAccount(view, account))) + ' at the last reading.',
+    'If ' + (one ? 'it is' : 'they are') + ' still missing ' + (day > view.today ? 'on ' + fmtDate(day, 'dowshort') : 'at the next one')
+      + ', net worth stops counting ' + (one ? 'it.' : 'them.') + ' You need to do nothing.',
+  ], openSheet('Open the account', 'account', leaving[0].id), ACCOUNT_NOTE_LIMIT);
+}
+
+/**
+ * Said once, in the days after it happened: an account stopped counting because its bank link no longer carries it, with
+ * the balance that left. What is owed on it may still be owed, and the account's page can count it again.
+ */
+function goneNote(view) {
+  const values = new Map(view.ledger.departed().map((one) => [one.id, one]));
+  const gone = shownBankAccounts(view).filter((account) => isGone(account) && values.has(account.id)
+    && diffDays(dayOfTime(view, account.gone.at), view.today) < NEWS_DAYS);
+  if (!gone.length) return null;
+  const key = 'gone:' + gone.map((account) => account.id + '@' + dayOfTime(view, account.gone.at)).sort().join(',');
+  if (gone.length > 1) {
+    return note(key, 93, [
+      'The bank link no longer carries ' + gone.length + ' accounts, so net worth stopped counting their last balances: '
+        + namesOf(gone.map((account) => nameOfAccount(view, account) + ' ' + fmt(values.get(account.id).value))) + '.',
+      'To go on counting one, open its page.',
+    ], go(phrase('page.material', view.words), '#/material'), ACCOUNT_NOTE_LIMIT);
+  }
+  const { value } = values.get(gone[0].id);
+  return note(key, 93, [
+    'The bank link no longer carries ' + nameOfAccount(view, gone[0]) + ', so net worth stopped counting its last balance, '
+      + fmt(value) + ' on ' + dateOf(view, dayOfTime(view, gone[0].asOf)) + '.',
+    value < 0 ? 'If you still owe it, its page can count it again.' : value > 0 ? 'If the money is still there, its page can count it again.' : '',
+  ], openSheet('Open the account', 'account', gone[0].id), ACCOUNT_NOTE_LIMIT);
+}
+
+/** Said in the days after it happened: an account came back. One the owner had left out stays out, which this says. */
+function backNotes(view) {
+  return listOf(view.doc.accounts).filter((account) => isObject(account) && account.source === 'bank' && isObject(account.back)
+    && Number.isFinite(account.back.at) && !hasLeftFeed(account) && (account.back.out === true) === !!account.hidden
+    && diffDays(dayOfTime(view, account.back.at), view.today) < NEWS_DAYS)
+    .map((account) => {
+      const day = dayOfTime(view, account.back.at);
+      const back = nameOfAccount(view, account) + ' came back with the bank reading of ' + dateOf(view, day);
+      return note('back:' + account.id + ':' + day, 92, account.hidden
+        ? [back + ' and is still left out.', 'To count it, turn off “Leave it out” on its page.']
+        : [back + ' and counts again.'], openSheet('Open the account', 'account', account.id), ACCOUNT_NOTE_LIMIT);
+    });
 }
 
 function shortfallNote(view) {
@@ -938,8 +1084,19 @@ function netWorthReview(view, ym) {
   const eve = endOfMonth(addMonthsYm(ym, -1));
   const rows = view.ledger.closes(minYmd(eve, view.today), endOfMonth(ym));
   const end = rows.length ? rows[rows.length - 1].smooth : 0;
-  const change = rows.length ? end - rows[0].smooth : 0;
+  const change = rows.length ? end - rows[0].smooth + departedBetween(view, rows) : 0;
   return { change, sentence: 'Net worth moved ' + fmtSigned(change) + ' ' + monthSpan(view, ym) + ', to ' + fmt(end) + '.' };
+}
+
+/**
+ * What the accounts that stopped counting between the first and the last of these closes held when they did (signed
+ * cents). Taking a balance out of the count is no movement of net worth: it is added back to a difference of two closes.
+ */
+function departedBetween(view, rows) {
+  if (!rows.length) return 0;
+  const from = rows[0].day;
+  const to = rows[rows.length - 1].day;
+  return sumOf(view.ledger.departed().filter((one) => one.last >= from && one.last < to), (one) => one.value);
 }
 
 function monthSpan(view, ym) {

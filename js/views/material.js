@@ -16,8 +16,8 @@
 
 import { html, cx, oneLine } from '../ui/dom.js';
 import { fmt, fmtSigned, fmtPct, toneBand } from '../model/money.js';
-import { fmtDate, fmtMonth, fmtTime, gameDay, diffDays, isYmd, monthOf, parts as ymdParts } from '../model/dates.js';
-import { ACCOUNT_TYPES, accountLabel } from '../model/schema.js';
+import { addDays, fmtDate, fmtMonth, fmtTime, gameDay, diffDays, isYmd, monthOf, parts as ymdParts } from '../model/dates.js';
+import { ACCOUNT_TYPES, accountLabel, isGone } from '../model/schema.js';
 import { largestCharges, firstTransactionDay } from '../model/cards.js';
 import { CASH_ROLE, cashAccountOf, isIdleCash } from '../model/income.js';
 import { emptiedStreams } from '../model/ledger.js';
@@ -177,6 +177,7 @@ function read(ctx) {
     credits: cards.concat(debts).filter((a) => d.valueOf(a) > 0),
     overdrawn: cash.concat(assets).filter((a) => d.valueOf(a) < 0),
     hidden: ctx.state.accounts.filter((a) => a.hidden),
+    gone: ctx.state.accounts.filter((a) => !a.hidden && isGone(a)),
     // Cash in hand is named in the sum's caption (the Board shows it apart, "in hand"), counted or not
     handCash: ctx.state.accounts.some((a) => a.role === CASH_ROLE && !a.hidden && !isIdleCash(ctx.state, a) && Math.round(d.valueOf(a)) !== 0),
     handOther: ctx.state.accounts.filter((a) => a.source !== 'bank' && a.role !== CASH_ROLE && !isIdleCash(ctx.state, a)).length,
@@ -446,7 +447,7 @@ function liabilitiesColumn(ctx, m) {
     <div class="mat-groups">
       ${group('Cards', html`revolving${used}`, m.cards.map((a) => cardRow(ctx, a)),
         subtotal(ctx, 'Cards', owedSum(m.cards), m.cards),
-        'No card is on the record.')}
+        m.gone.concat(m.hidden).some((a) => a.type === 'credit_card') ? 'No card counts now.' : 'No card is on the record.')}
       ${group('Loans', say('material.loans.note', ctx.words), m.loans.map((a) => debtRow(ctx, a)),
         subtotal(ctx, 'Loans', owedSum(m.loans), m.loans),
         'No loan is on the record. One the bank feed does not carry can be added by hand, with its terms.')}
@@ -526,6 +527,7 @@ function reckoning(ctx, m) {
           m.handCash ? ' ' + cashLineWords(ctx.state, ctx.words) : ''}</p>
         <p><button class="btn btn-fill" type="button" data-action="app.sheet" data-sheet="account"><span class="plus">+</span> Add what the bank cannot see</button></p>
       </div>
+      ${m.gone.length ? html`<p class="cap mat-left">No longer carried by the bank link, so not counted: ${m.gone.map((a, i) => html`${i ? ', ' : ''}<button class="mat-inline" type="button" data-action="app.sheet" data-sheet="account" data-id="${a.id}">${accountLabel(a, ctx.words)}</button>, last ${inlineMoney(ctx.d.valueOf(a))}`)}.</p>` : ''}
       ${m.hidden.length ? html`<p class="cap mat-left">Left out of everything: ${m.hidden.map((a, i) => html`${i ? ', ' : ''}<button class="mat-inline" type="button" data-action="app.sheet" data-sheet="account" data-id="${a.id}">${accountLabel(a, ctx.words)}</button>`)}.</p>` : ''}
     </section>
   </div>`;
@@ -620,7 +622,7 @@ function cardCycle(ctx, m, figNo) {
   if (!m.cards.length) {
     return html`<section class="band mat-cards">
       <div class="sec-head"><h2 class="lab"><b>Card cycle</b></h2></div>
-      <p class="cap mat-none">No card is on the record, so there is no cycle to show. A card the bank reports appears here month by month.</p>
+      <p class="cap mat-none">${m.gone.concat(m.hidden).some((a) => a.type === 'credit_card') ? 'No card counts now' : 'No card is on the record'}, so there is no cycle to show. A card the bank reports appears here month by month.</p>
     </section>`;
   }
   const months = m.months;
@@ -666,12 +668,19 @@ function cardCycle(ctx, m, figNo) {
 /**
  * Days on which the owner entered a new figure for a manual account, labelled with the account's name (never an amount);
  * a day on which the owner counted Cash in hand is labelled "Counted". `counted`: whether any label is a count.
+ * A day from which an account the bank link dropped no longer counts names that account (`left`: how many such days).
  */
 function revaluations(ctx, days) {
   const cash = cashAccountOf(ctx.state);
   const countDays = new Set((cash && Array.isArray(cash.counts) ? cash.counts : [])
     .filter((c) => c && Number.isFinite(c.at)).map((c) => gameDay(c.at, ctx.state.settings.rolloverHour)));
   const names = new Map();
+  const gone = new Map(); // day -> the accounts that no longer count from it (ledger departed)
+  for (const one of ctx.d.ledger.departed()) {
+    const day = addDays(one.last, 1);
+    const account = ctx.d.account(one.id);
+    if (account) gone.set(day, (gone.get(day) || []).concat(accountLabel(account, ctx.words)));
+  }
   for (const account of ctx.state.accounts) {
     // Cash in hand's days are its counts (above), never a revaluation
     if (account.source === 'bank' || account.hidden || account.role === CASH_ROLE) continue;
@@ -685,23 +694,28 @@ function revaluations(ctx, days) {
   const events = [];
   let counted = 0;
   let revalued = 0;
+  let marked = 0; // the owner's own
   for (const close of days) {
     if (!close.reval) continue;
+    const left = gone.get(close.day);
+    if (left) { events.push({ day: close.day, label: left.join(', ') + ' no longer counted' }); continue; }
     const list = names.get(close.day);
     const count = countDays.has(close.day);
     if (count) counted += 1;
     if ((list && list.length) || !count) revalued += 1;
     const label = list && list.length ? list.join(', ') + ' revalued' + (count ? ', counted' : '') : count ? 'Counted' : 'Revalued';
     events.push({ day: close.day, label });
+    marked += 1;
   }
-  return { events, counted, revalued };
+  return { events, counted, revalued, left: events.length - marked };
 }
 
 function record(ctx, m, figNo) {
   const first = firstTransactionDay(ctx.state);
   const from = first && first < ctx.today ? first : ctx.today;
   const days = ctx.d.closes(from, ctx.today);
-  const { events, counted, revalued } = revaluations(ctx, days);
+  const { events, counted, revalued, left } = revaluations(ctx, days);
+  const own = events.length - left;
   const pencil = m.provisional > 0 || m.provisionalIn > 0;
   const data = {
     days: days.map((c) => ({ day: c.day, smooth: c.smooth, bank: c.bank, partial: c.partial })),
@@ -718,7 +732,8 @@ function record(ctx, m, figNo) {
   const caption = span < 2
     ? 'One day is on the record. The line grows a day at a time from here.'
     : html`${m.position.smoothing ? say('material.record.solid', ctx.words) + ' Dotted: ' + bankWhere(m.handCash) + ', rising on payday and falling when rent is charged.' : recordLead(m, ctx.words)} ${
-      events.length ? count(events.length, 'open square marks', 'open squares mark') + ' a figure you ' + what + '.' : 'An open square will mark any figure you revalue.'} ${
+      own ? count(own, 'open square marks', 'open squares mark') + ' a figure you ' + what + '.' : left ? '' : 'An open square will mark any figure you revalue.'}${
+      left ? (own ? ' ' : '') + count(left, 'open square marks', 'open squares mark') + ' a day from which an account the bank link dropped no longer counts.' : ''} ${
       onRecord < 30 ? count(onRecord, 'day is', 'days are') + ' on record so far, ' + fmtDate(from, 'short') + ' through ' + fmtDate(ctx.today, 'short') + '.' : ''}`;
   return html`<section class="band mat-record">
     <div class="sec-head">

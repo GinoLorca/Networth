@@ -34,6 +34,7 @@
 
 import { toCents } from './money.js';
 import { addDays, isYmd, startOfDayMs, ymd } from './dates.js';
+import { hasLeftFeed } from './schema.js';
 
 /**
  * @typedef {Object} FeedTx
@@ -69,6 +70,9 @@ import { addDays, isYmd, startOfDayMs, ymd } from './dates.js';
  * @property {number} toMs             end of the window requested (ms)
  * @property {FeedAccount[]} accounts
  * @property {string[]} [only]         provider account ids the request was limited to (absent when it was not limited); such a feed says nothing about any other account
+ * @property {string[]} [listed]       every account id in the answer, one whose balance could not be read included
+ * @property {string[]} [connections]  the connections the answer lists ([] when the provider lists none)
+ * @property {boolean} [unread]        the answer holds an account entry with no usable id: it proves no account absent
  * @property {number} [reading]        timestamp (ms) the reading this feed belongs to began: feeds of one reading share it
  * @property {{ code: string, message: string, connId: string, accountId: string }[]} errors   provider-reported problems
  */
@@ -536,7 +540,12 @@ export function normalizeSimplefin(json, meta) {
   const accounts = [];
   const seen = new Set();
   const only = idsOf(info.only);
+  const listed = new Set();
+  let unread = !Array.isArray(source.accounts);
   for (const raw of listOf(source.accounts)) {
+    const id = isRecord(raw) ? idOf(raw.id) : '';
+    if (id) listed.add(id);
+    else unread = true;
     const account = readAccount(raw, names, fetchedAt);
     if (!account || seen.has(account.extId) || (only && !only.includes(account.extId))) continue;
     seen.add(account.extId);
@@ -549,6 +558,9 @@ export function normalizeSimplefin(json, meta) {
     toMs: finiteOr(info.toMs, fetchedAt),
     accounts,
     ...(only ? { only } : {}),
+    listed: [...listed],
+    connections: [...names.keys()],
+    unread,
     errors: readErrors(source),
   };
 }
@@ -637,12 +649,12 @@ export function openBackfill() {
 
 /**
  * Is this account still to be asked for its history? True for an account that came from the bank, is not left
- * out, and whose history state says there is a need that is not done. Nothing is derived from the age of rows.
+ * out, is still carried by the bank link, and whose history state says there is a need that is not done. Nothing is derived from the age of rows.
  * @param {object} account  one of the document's accounts
  * @returns {boolean}
  */
 export function lacksHistory(account) {
-  if (!providerIdOf(account) || account.hidden === true) return false;
+  if (!providerIdOf(account) || account.hidden === true || hasLeftFeed(account)) return false;
   const book = backfillOf(account);
   return !!book && !book.done;
 }

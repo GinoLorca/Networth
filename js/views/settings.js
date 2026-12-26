@@ -40,7 +40,7 @@ import { navigate, openSheet } from '../router.js';
 import { linkBank, unlinkBank } from '../sync.js';
 import { startShare, shareNow, forgetShare, shareInfo } from '../share.js';
 import { wipeStorage, listSnapshots } from '../db.js';
-import { ACCOUNT_TYPES, CADENCES, PURPOSES, SCHEMA_VERSION, accountLabel, accountTypeLabel, checkDoc, migrate, defaultState } from '../model/schema.js';
+import { ACCOUNT_TYPES, CADENCES, PURPOSES, SCHEMA_VERSION, accountLabel, accountTypeLabel, checkDoc, isGone, migrate, defaultState } from '../model/schema.js';
 import { fmt } from '../model/money.js';
 import { gameDay, diffDays, fmtDate, fmtTime, nowMs } from '../model/dates.js';
 import { emptiedStreams, position } from '../model/ledger.js';
@@ -130,7 +130,7 @@ function dangerous(ctx, what, { ask, sentence, go, action }) {
 
 function accountTag(a, words) {
   const type = ACCOUNT_TYPES[a.type] ? accountTypeLabel(a.type, words) : 'Account';
-  const more = a.hidden ? 'left out' : a.everyday ? 'everyday' : a.reserve ? phrase('settings.reserve', words) : '';
+  const more = a.hidden ? 'left out' : isGone(a) ? 'no longer counted' : a.everyday ? 'everyday' : a.reserve ? phrase('settings.reserve', words) : '';
   return html`<b>${type}</b>${more ? html`<i class="sep"></i>${more}` : ''}`;
 }
 

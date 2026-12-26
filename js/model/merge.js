@@ -15,7 +15,7 @@
  *    here treats them exactly like bank rows. Only `source: 'manual'` rows belong to the owner.
  */
 
-import { ACCOUNT_TYPES, CATEGORIES, klassOf, makeAccount, makeTx } from './schema.js';
+import { ACCOUNT_TYPES, CATEGORIES, hasLeftFeed, klassOf, makeAccount, makeTx } from './schema.js';
 import { addDays, diffDays, feedDay, feedHasTime, gameDay, isYmd } from './dates.js';
 import { roundCents } from './money.js';
 import { classify, inferAccountType, merchantOf, normalizeDescription, reclassify } from './classify.js';
@@ -49,6 +49,15 @@ const BALANCE_ONLY_DAYS = 4;
 /** An alert move the owner removed is remembered this many days (state.alertsRemoved). */
 export const ALERT_REMOVED_DAYS = 30;
 const PAIR_DAY_WINDOW = 3;
+/**
+ * What proves that the bank link no longer carries an account (noteAbsence): this many sound readings in a row without
+ * it, the first and the latest at least a day apart when its connection is gone from the feed too (the owner removed the
+ * bank), three days when the connection is still listed or the feed lists none. The provider reads a bank about once a
+ * day, so readings of one day can repeat one incomplete answer.
+ */
+export const ABSENT_READINGS = 2;
+const ABSENT_REMOVED_MS = 24 * 3600 * 1000;
+const ABSENT_LISTED_MS = 3 * 24 * 3600 * 1000;
 /** A debt reported as a positive number is recognised when its balance mirrors its own rows this closely. */
 const FLIP_TOLERANCE = 0.1;
 const FLIP_TOLERANCE_CENTS = 100;
@@ -338,7 +347,56 @@ function adoptReconnected(state, index, entries, ctx) {
     index.delete(former[0].ext.id);
     former[0].ext.id = entry.extId;
     index.set(entry.extId, former[0]);
+    // the owner's "Leave it out" is kept, and said (assess.backNote): a replacement card would stay out unseen
+    if (former[0].hidden === true) former[0].back = { at: ctx.fetchedAt, out: true };
   }
+}
+
+/* ------------------------------------------------------ accounts the feed drops */
+
+/** How long an account must be missing from sound readings before it is gone (ms). */
+export function absenceNeeded(absent) {
+  return absent && absent.removed === true ? ABSENT_REMOVED_MS : ABSENT_LISTED_MS;
+}
+
+/**
+ * Count the readings that did not carry an account, and settle when the bank link no longer carries it (`account.gone`):
+ * from then on it counts nowhere (schema.isGone) until a reading carries it again. Each device decides from its own
+ * readings; nothing is shared. A feed speaks of an account's absence only when it is sound:
+ *  - it was not limited to certain accounts, and it carried at least one account with a balance;
+ *  - every entry in it had an id (an entry that could not be read might be this one), and an account listed with an
+ *    unreadable balance is present;
+ *  - it reports no problem that names this account or its connection, nor one that names nobody.
+ * A feed that is not sound neither counts nor starts the count again. The windows of one reading are one reading, and an
+ * account one of them carried is present.
+ */
+function noteAbsence(state, feed, carried, ctx) {
+  if (!carried.size || feed.unread === true) return;
+  const problems = listOf(feed.errors).filter(isRecord);
+  if (problems.some((p) => !textOf(p.connId, MAX_NAME) && !textOf(p.accountId, MAX_NAME))) return;
+  const listed = new Set(listOf(feed.listed));
+  const connections = new Set(listOf(feed.connections));
+  for (const account of state.accounts) {
+    if (!isRecord(account) || account.source !== 'bank' || !isRecord(account.ext) || account.ext.src !== ctx.src) continue;
+    const { id, conn } = account.ext;
+    if (typeof id !== 'string' || !id || carried.has(id) || listed.has(id) || hasLeftFeed(account)) continue;
+    if (isRecord(account.feed) && account.feed.readAt === ctx.reading) continue;
+    if (ctx.isTroubled({ connId: conn, extId: id })) continue;
+    const removed = connections.size > 0 && !!conn && !connections.has(conn);
+    const kept = isRecord(account.absent) && account.absent.first <= ctx.reading ? account.absent : null;
+    if (kept && kept.last === ctx.reading) continue;
+    account.absent = { first: kept ? kept.first : ctx.reading, last: ctx.reading, readings: (kept ? kept.readings : 0) + 1, removed };
+    const { first, last, readings } = account.absent;
+    if (readings >= ABSENT_READINGS && last - first >= absenceNeeded(account.absent)) account.gone = { at: ctx.fetchedAt };
+  }
+}
+
+/** A reading carried the account: it is present, and one that was gone counts again as it did before. */
+function noteCarriedAgain(account, ctx) {
+  if (hasLeftFeed(account)) account.back = { at: ctx.fetchedAt, out: account.hidden === true };
+  account.absent = null;
+  account.gone = null;
+  account.keep = false;
 }
 
 /** A history state with everything still to do (account.backfill; the steps are in feed.js). */
@@ -1036,7 +1094,8 @@ function updateSync(state, feed, ctx, earliestDay) {
  * for other accounts are ignored, and state.sync keeps its lastOk, from, status and error (problems are added to).
  * Every account in the feed gets `account.feed`: what the latest reading carried for it.
  * A feed that was not limited also decides, once, whether an account needs its history asked for
- * (`account.backfill`, see noteNeed), and adopts an account whose provider id changed (adoptChangedIds).
+ * (`account.backfill`, see noteNeed), adopts an account whose provider id changed (adoptChangedIds), and settles
+ * which accounts the bank link no longer carries (`account.gone`, see noteAbsence).
  * @param {object} state      the document (mutated)
  * @param {import('./feed.js').Feed} feed
  * @param {number} nowMs
@@ -1070,7 +1129,9 @@ export function mergeFeed(state, feed, nowMs) {
     touched.push({ account: found.account, created: found.before === null, had: storedRows.has(found.account.id) });
     const postedDelta = mergeRows(state, found.account, entry, storedRows.get(found.account.id) || noRows, ctx, work);
     applyBalance(found.account, entry, found.before, postedDelta);
+    noteCarriedAgain(found.account, ctx);
   }
+  if (!ctx.only) noteAbsence(state, feed, merged, ctx);
 
   if (!ctx.only) dropOverdue(state, ctx, work.removed);
   dropRows(state, work.removed, summary);

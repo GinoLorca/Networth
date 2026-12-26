@@ -36,7 +36,7 @@ import { context, toast } from '../runtime.js';
 import { openSheet, closeSheet } from '../router.js';
 import { fmt, fmtPlain, toCents } from '../model/money.js';
 import { fmtDate, fmtTime, gameDay, diffDays, nowMs, parts as ymdParts } from '../model/dates.js';
-import { ACCOUNT_TYPES, accountLabel, accountTypeLabel, makeAccount } from '../model/schema.js';
+import { ACCOUNT_TYPES, accountLabel, accountTypeLabel, hasLeftFeed, isGone, makeAccount } from '../model/schema.js';
 import { lacksHistory } from '../model/feed.js';
 import { refresh } from '../model/detect.js';
 import { CASH_ROLE, COUNT_MAX_CENTS, countCash, removeCount } from '../model/income.js';
@@ -417,6 +417,12 @@ function carriedLine(ctx, account) {
 /** A reading that ends this long after the one that last carried an account is a later reading. */
 const READING_SPAN_MS = 10 * 60 * 1000;
 
+/** "today at 4:00 AM", "on Jun 3": a time inside a sentence. */
+function ageOn(ctx, ms) {
+  const age = ageText(ctx, ms);
+  return age.startsWith('at ') ? 'today ' + age : age;
+}
+
 /**
  * When this device has completed a reading of the bank and that reading did not carry this bank account,
  * that, plainly: it tells whether the bank link carries the account at all. '' otherwise.
@@ -429,6 +435,11 @@ function missedLine(ctx, account) {
   if (carried) return '';
   const when = ageText(ctx, sync.lastOk);
   const asOf = account.asOf ? ageText(ctx, account.asOf) : '';
+  if (hasLeftFeed(account)) {
+    return html`<p class="cap acct-feed acct-missed">The bank link no longer carries this account. ${isGone(account)
+      ? html`Its last balance stopped counting ${ageOn(ctx, account.gone.at)}; its transactions stay on their days. It counts again by itself if the bank link carries it again.`
+      : 'Its last balance goes on counting, as you chose.'}</p>`;
+  }
   return html`<p class="cap acct-feed acct-missed">The last reading of the bank, ${when.startsWith('at ') ? 'today ' + when : when}, did not include this account; ${asOf
     ? 'its balance is the one the bank gave ' + (asOf.startsWith('at ') ? 'today ' + asOf : asOf) + '.' : 'the bank has given it no balance yet.'}</p>`;
 }
@@ -488,7 +499,7 @@ function bankForm(ctx, account, type) {
         pending
           ? sayHtml('account.pending', ctx.words, { amount: html`<span data-fig>${fmt(Math.abs(account.balance))}</span>`, age: ageText(ctx, account.asOf) })
           : ', as the bank reported it ' + ageText(ctx, account.asOf)}${
-        account.hidden ? ' · left out of everything' : ''}</span>
+        account.hidden ? ' · left out of everything' : isGone(account) ? ' · no longer counted' : ''}</span>
     </p>
     ${movesBlock(ctx, account)}
 
@@ -507,6 +518,7 @@ function bankForm(ctx, account, type) {
           phrase('account.everyday', ctx.words)) : ''}
         ${group === 'cash' ? option('reserve', phrase('account.reserve', ctx.words), account.reserve,
           phrase('account.reserve.help', ctx.words)) : ''}
+        ${hasLeftFeed(account) ? option('keep', 'Go on counting it', account.keep, phrase('account.keep.help', ctx.words)) : ''}
         ${option('hidden', 'Leave it out', account.hidden,
           phrase('account.hidden.help', ctx.words))}
       </div>
@@ -743,6 +755,7 @@ function saveBank(ctx, account, values) {
     a.everyday = (group === 'cash' || group === 'card') && values.everyday != null;
     a.reserve = group === 'cash' && values.reserve != null;
     a.hidden = hidden;
+    a.keep = hasLeftFeed(a) && values.keep != null;
     if (a.flip !== flip) {
       // the stored balance carries the old reading: re-sign it now; the next sync keeps the new one
       const mirrored = a.available != null && a.available === a.balance;

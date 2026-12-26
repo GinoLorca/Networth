@@ -560,9 +560,9 @@ test('normalizeSimplefin: malformed accounts and rows are skipped, never thrown 
 test('normalizeSimplefin: nothing usable in, an empty feed out', () => {
   for (const json of [null, undefined, 'text', 7, [], {}, { accounts: null }, { accounts: {} }]) {
     const feed = normalizeSimplefin(json, META);
-    assert.deepEqual(feed, { src: 'simplefin', fetchedAt: NOW, fromMs: META.fromMs, toMs: NOW, accounts: [], errors: [] });
+    assert.deepEqual(feed, { src: 'simplefin', fetchedAt: NOW, fromMs: META.fromMs, toMs: NOW, accounts: [], listed: [], connections: [], unread: !(json && Array.isArray(json.accounts)), errors: [] });
   }
-  assert.deepEqual(normalizeSimplefin({}, undefined), { src: 'simplefin', fetchedAt: 0, fromMs: 0, toMs: 0, accounts: [], errors: [] });
+  assert.deepEqual(normalizeSimplefin({}, undefined), { src: 'simplefin', fetchedAt: 0, fromMs: 0, toMs: 0, accounts: [], listed: [], connections: [], unread: true, errors: [] });
 });
 
 test('normalizeSimplefin: bank text is carried as data, untouched', () => {

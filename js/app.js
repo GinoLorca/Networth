@@ -534,7 +534,7 @@ function guarded(draw, title) {
 /** Record which coach's notes were shown (first day only) so they do not repeat for two weeks. */
 function rememberNotes(ctx) {
   let notes;
-  try { notes = ctx.d.notes; } catch { return; }
+  try { notes = [...ctx.d.accountNotes, ...ctx.d.notes]; } catch { return; }
   const seen = ctx.state.meta.notesSeen;
   const fresh = notes.filter((n) => n && n.key && !seen[n.key]);
   const cutoff = addDays(ctx.today, -NOTE_MEMORY_DAYS);

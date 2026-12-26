@@ -3,7 +3,7 @@
  * Pure. Imports: schema, dates, money, ledger (for balances by day), loans (payoff), book (the schedule).
  */
 
-import { ACCOUNT_TYPES, accountLabel } from './schema.js';
+import { ACCOUNT_TYPES, accountLabel, isGone } from './schema.js';
 import { addDays, addMonthsYm, daysInMonth, diffDays, endOfMonth, isYmd, monthOf, parts, startOfMonth } from './dates.js';
 import { roundCents } from './money.js';
 import { makeLedger } from './ledger.js';
@@ -226,14 +226,14 @@ function isCounted(tx) {
   return tx.kind !== 'decline' && !tx.matchId && tx.source !== 'manual';
 }
 
-/** Non-hidden card accounts, each id once, in document order. */
+/** The card accounts that count (not left out, still carried by the bank link), each id once, in document order. */
 function visibleCards(doc) {
   const seen = new Set();
   const cards = [];
   for (const account of listOf(doc.accounts)) {
     if (!isObject(account) || typeof account.id !== 'string' || seen.has(account.id)) continue;
     seen.add(account.id);
-    if (!account.hidden && Object.hasOwn(ACCOUNT_TYPES, account.type) && ACCOUNT_TYPES[account.type].group === 'card') cards.push(account);
+    if (!account.hidden && !isGone(account) && Object.hasOwn(ACCOUNT_TYPES, account.type) && ACCOUNT_TYPES[account.type].group === 'card') cards.push(account);
   }
   return cards;
 }

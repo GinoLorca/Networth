@@ -866,6 +866,18 @@ function askBand(ctx) {
   </section>`;
 }
 
+/** What concerns one bank account's place in the figure above it (assess.accountNotes): under net worth, only when there is something. */
+function accountBand(ctx, cls) {
+  const notes = ctx.d.accountNotes;
+  if (!notes.length) return '';
+  return html`<section class="${cls}" aria-labelledby="b-acct">
+    <div class="sec-head"><h2 class="lab" id="b-acct"><b>From the bank</b><i class="sep"></i>${plural(notes.length, 'note', 'notes')}</h2></div>
+    <ol class="notes">${notes.map((n, i) => html`<li class="note" data-key="${n.key}">
+      <b class="note-n">${i + 1}</b><span class="note-text">${figText(n.text, true)}</span>${noteAction(n.cta)}
+    </li>`)}</ol>
+  </section>`;
+}
+
 function notesBlock(ctx) {
   const notes = ctx.d.notes.filter((n) => n && n.text);
   const sweep = ctx.d.edge.sweep;
@@ -900,10 +912,12 @@ function worthData(ctx, v) {
   const cash = cashAccountOf(ctx.state);
   const countDays = new Set((cash && Array.isArray(cash.counts) ? cash.counts : [])
     .filter((c) => c && Number.isFinite(c.at)).map((c) => gameDay(c.at, ctx.state.settings.rolloverHour)));
+  const leftDays = new Set(ctx.d.ledger.departed().map((one) => addDays(one.last, 1)));
   const data = {
     days: closes.map((c) => ({ day: c.day, smooth: c.smooth, bank: c.bank, partial: c.partial })),
     // a day on which the owner counted Cash in hand says "counted", as the sheet and the toasts do
-    events: closes.filter((c) => c.reval !== 0).map((c) => ({ day: c.day, label: countDays.has(c.day) ? 'counted' : 'revalued' })),
+    // and one from which an account no longer counts, its bank link having dropped it, says that
+    events: closes.filter((c) => c.reval !== 0).map((c) => ({ day: c.day, label: leftDays.has(c.day) ? 'no longer counted' : countDays.has(c.day) ? 'counted' : 'revalued' })),
   };
   // the hero shows cents it has reached (floored), so the figure's last point is cut the same way
   if (v.estimated) data.live = Math.floor(v.pos.live);
@@ -1112,7 +1126,7 @@ function wideBoard(ctx, v) {
   return html`<div class="board">
     <h1 class="vh">${sayHtml('board.title', ctx.words, { date: fmtDate(ctx.today, 'long') })}</h1>
     <div class="cols">
-      <section class="col col-8 hero" aria-labelledby="b-nw">${heroMain(ctx, v)}${heroMore(ctx, v)}</section>
+      <section class="col col-8 hero" aria-labelledby="b-nw">${heroMain(ctx, v)}${accountBand(ctx, 'board-acct')}${heroMore(ctx, v)}</section>
       <section class="col col-4 clock" aria-labelledby="b-clock">${clockMain(ctx, v)}<div class="clock-reserve">${reserveBlock(ctx)}</div>${v.pay ? html`<section class="board-pay-col" aria-labelledby="b-pay">${payBlock(ctx, v)}</section>` : ''}</section>
     </div>
     <div class="cols">
@@ -1146,6 +1160,7 @@ function narrowBoard(ctx, v) {
   return html`<div class="board board-narrow">
     <h1 class="vh">${sayHtml('board.title', ctx.words, { date: fmtDate(ctx.today, 'long') })}</h1>
     <section class="band hero board-top" aria-labelledby="b-nw">${heroMain(ctx, v)}</section>
+    ${accountBand(ctx, 'band board-acct')}
     <section class="band clock board-top" aria-labelledby="b-clock">${clockMain(ctx, v)}</section>
     ${v.pay ? html`<section class="band board-pay-band" aria-labelledby="b-pay">${payBlock(ctx, v)}</section>` : ''}
     <section class="band" aria-labelledby="b-today">${v.matchOn ? todayBlock(ctx, v) : prematchBlock(ctx, v)}</section>

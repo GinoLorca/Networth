@@ -990,6 +990,7 @@ a.row:hover .row-label, button.row:hover .row-label { text-decoration: underline
 .clock-due > .tally-item:last-child:not(:first-child) { text-align: right; }
 .clock-due > .tally-item:last-child:not(:first-child) .fig { margin-left: auto; }
 .clock-reserve { margin-top: var(--s-3); padding-top: 9px; border-top: var(--rule-hair); }
+.hero > .board-acct { margin-top: var(--s-3); padding-top: 9px; border-top: var(--rule-hair); }   /* beside the clock the band sits inside the net worth column */
 .clock-reserve-row { display: flex; align-items: baseline; gap: 9px; }
 .clock-reserve-row .fig { font-size: var(--t-fig-s); line-height: 1; }
 .clock-reserve-row .cap { font-size: .78125rem; margin-left: auto; }

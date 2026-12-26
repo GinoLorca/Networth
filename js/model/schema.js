@@ -204,6 +204,13 @@ export const STREAM_KINDS = {
  *           the merge — how many of its four 44-day windows have been had (0 to 4), whether the account is done,
  *           whether it gave up, the answers counted against it, and the time (ms) of the last attempt (see
  *           ARCHITECTURE 3.1)
+ * @property {{ first: number, last: number, readings: number, removed: boolean }|null} absent
+ *           bank accounts: the sound readings in a row that did not carry the account (merge.noteAbsence): when the first
+ *           and the latest were made (ms), how many, and whether the feed no longer lists its connection either
+ * @property {{ at: number }|null} gone    bank accounts: the reading (ms) that settled that the bank link no longer carries it
+ * @property {boolean} keep                the owner goes on counting an account that is gone, at its last balance
+ * @property {{ at: number, out: boolean }|null} back   bank accounts: the reading (ms) that brought it back after it was gone,
+ *           or under a new connection while it was left out (`out`)
  */
 
 /**
@@ -343,6 +350,19 @@ export function newId(prefix) {
   return prefix + '_' + s;
 }
 
+/** True for a bank account the bank link no longer carries (merge.noteAbsence): nothing more is reported for it. */
+export function hasLeftFeed(account) {
+  return !!account && account.source === 'bank' && !!account.gone && typeof account.gone === 'object';
+}
+
+/**
+ * True for an account that stopped counting because its bank link no longer carries it. Unlike an account left out by
+ * hand (`hidden`), its rows stay in the days they were made: the days already played keep their results.
+ */
+export function isGone(account) {
+  return hasLeftFeed(account) && account.keep !== true;
+}
+
 /** @returns {Account} */
 export function makeAccount(fields = {}) {
   const type = fields.type || 'checking';
@@ -355,7 +375,7 @@ export function makeAccount(fields = {}) {
     apr: null, limit: null, minPayment: null, dueDay: null,
     quickSale: type === 'equipment' ? 0.5 : null,
     loan: null, history: [], purpose: 'personal', note: '',
-    feed: null, backfill: null,
+    feed: null, backfill: null, absent: null, gone: null, keep: false, back: null,
     ...fields,
   };
 }
