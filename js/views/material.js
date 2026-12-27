@@ -1,6 +1,7 @@
 /**
  * Material — what the owner owns and owes, set like a statement in a printed report.
  *
+ *   faces        Material | Investments: the investments have a page of their own (views/investments.js)
  *   head         net worth at the bank and smoothed, side by side, over the assets | liabilities split bar
  *   statement    assets by how fast they turn into money (now · in days · slow) beside liabilities
  *                (cards · loans · other · bills used, not yet charged); every row opens the account sheet
@@ -21,8 +22,10 @@ import { ACCOUNT_TYPES, accountLabel, isGone } from '../model/schema.js';
 import { largestCharges, firstTransactionDay } from '../model/cards.js';
 import { CASH_ROLE, cashAccountOf, isIdleCash } from '../model/income.js';
 import { emptiedStreams } from '../model/ledger.js';
+import { isAside } from '../model/stocks.js';
 import { bankWhere, cashLineWords, cashNoteWords, countedWords, isCountedCash, recordEstimate, recordLead } from './income-words.js';
 import { behindWords } from './bank-age.js';
+import { materialFaces } from './investments.js';
 import { figured, money, movesList, inlineMoney, toneStyle, flowLookups, unbankedWords, stoppedSince } from './parts.js';
 import { sayHtml } from '../ui/say.js';
 import { phrase, say } from '../model/words.js';
@@ -169,7 +172,8 @@ function read(ctx) {
   return {
     position,
     cash,
-    days: assets.filter((a) => tierOf(a) === 'days'),
+    invested: assets.filter((a) => a.type === 'investment'),
+    days: assets.filter((a) => tierOf(a) === 'days' && a.type !== 'investment'),
     slow,
     cards,
     loans: debts.filter((a) => a.type === 'loan'),
@@ -181,7 +185,7 @@ function read(ctx) {
     gone: ctx.state.accounts.filter((a) => !a.hidden && isGone(a)),
     // Cash in hand is named in the sum's caption (the Board shows it apart, "in hand"), counted or not
     handCash: ctx.state.accounts.some((a) => a.role === CASH_ROLE && !a.hidden && !isIdleCash(ctx.state, a) && Math.round(d.valueOf(a)) !== 0),
-    handOther: ctx.state.accounts.filter((a) => a.source !== 'bank' && a.role !== CASH_ROLE && !isIdleCash(ctx.state, a)).length,
+    handOther: ctx.state.accounts.filter((a) => a.source !== 'bank' && a.role !== CASH_ROLE && !isIdleCash(ctx.state, a) && !isAside(a)).length,
     haircut,
     shared,
     quickNet: position.bank - haircut,
@@ -405,6 +409,17 @@ function grand(label, cents, note, est) {
   return html`<p class="row mat-grand"><span class="row-label lab"><b>${label}</b>${note ? html` <span class="rows-title-note">${note}</span>` : ''}</span>${money(cents, { est, cls: 'row-value' })}</p>`;
 }
 
+/** The investments, in a group of their own: each account, their total, and the way to the page that breaks them down. */
+function investedGroup(ctx, m, total) {
+  const stocks = ctx.d.investments.reduce((n, i) => n + i.holdings.length, 0);
+  return html`<section class="rows-group mat-group mat-invested">
+    <h3 class="rows-title lab"><b>Investments</b> <span class="rows-title-note">${stocks ? countLower(stocks, 'holding', 'holdings') : 'stocks and funds'}</span></h3>
+    ${m.invested.length ? html`<ul class="rows">${m.invested.map((a) => assetRow(ctx, a))}</ul>` : html`<p class="cap mat-none">No investment is on the record yet. A linked brokerage appears here by itself.</p>`}
+    ${subtotal(ctx, 'Investments', total, m.invested)}
+    <p class="mat-more-link"><a class="btn-link" href="#/investments">${m.invested.length ? 'Open Investments' : 'Add stocks in Investments'}</a></p>
+  </section>`;
+}
+
 function assetsColumn(ctx, m) {
   const p = m.position;
   const sum = (list) => list.reduce((n, a) => n + Math.max(0, ctx.d.valueOf(a)), 0);
@@ -420,10 +435,11 @@ function assetsColumn(ctx, m) {
       ${group(say('material.tier.now', ctx.words), say('material.tier.now.note', ctx.words, { accounts: countLower(m.cash.length, 'account', 'accounts') }), m.cash.map((a) => cashRow(ctx, a)),
         subtotal(ctx, 'Cash', sum(m.cash), m.cash),
         'The bank has reported no cash account yet. Cash appears here as soon as it does.')}
+      ${investedGroup(ctx, m, sum(m.invested))}
       ${group(say('material.tier.days', ctx.words), say('material.tier.days.note', ctx.words), dayRows,
         subtotal(ctx, say('material.tier.days.total', ctx.words), sum(inDays), inDays),
         p.smoothing
-          ? 'No investments and nothing owed to you is on the record.'
+          ? 'Nothing owed to you is on the record.'
           : payCounting(ctx) === 'off'
             ? say('material.tier.days.off', ctx.words)
             : say('material.tier.days.later', ctx.words))}
@@ -431,7 +447,7 @@ function assetsColumn(ctx, m) {
         subtotal(ctx, say('material.tier.slow', ctx.words), sum(m.slow), m.slow),
         'The bank cannot see equipment or a vehicle. Added by hand, each is counted here at your own figure.')}
     </div>
-    ${grand('Total assets', p.assets, byHandNote(ctx, m.cash.concat(inDays, m.slow), false), m.estAssets)}
+    ${grand('Total assets', p.assets, byHandNote(ctx, m.cash.concat(m.invested, inDays, m.slow), false), m.estAssets)}
   </section>`;
 }
 
@@ -757,6 +773,7 @@ function record(ctx, m, figNo) {
 export function render(ctx) {
   const m = read(ctx);
   return html`<div class="mat">
+    ${materialFaces('material', ctx.words)}
     ${head(ctx, m)}
     <div class="cols mat-statement">
       ${assetsColumn(ctx, m)}

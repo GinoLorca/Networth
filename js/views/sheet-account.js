@@ -45,6 +45,7 @@ import { icon } from '../ui/icons.js';
 import { coverText, money, recentList } from './parts.js';
 import { sayHtml } from '../ui/say.js';
 import { phrase, say } from '../model/words.js';
+import { isTypedList } from '../model/stocks.js';
 
 /** What can be added by hand, in the order offered. */
 const KINDS = [
@@ -158,7 +159,7 @@ function plainNumber(n) {
 /* --------------------------------------------------------------- form parts */
 
 /** A text field. opts: { value, placeholder, help, error, inputmode, maxlength, unit: '$'|'%', fig, cover, autofocus } */
-function field(name, label, opts = {}) {
+export function field(name, label, opts = {}) {
   const control = html`<input ${attrs({
     class: cx('input', (opts.fig || opts.unit) && 'input-fig'),
     type: 'text', name, value: opts.value || '', placeholder: opts.placeholder,
@@ -554,6 +555,21 @@ function bankForm(ctx, account, type) {
 
 /* ------------------------------------------------------------------ render */
 
+/** The typed list of stocks is kept on Investments, stock by stock: its figure is worked out there and never typed here. */
+function listSheet(ctx, account) {
+  const value = ctx.d.valueOf(account);
+  return html`<div class="sheet-body"${coverAttr(ctx)}>
+    <p class="sheet-head lab"><b>By hand</b><i class="sep"></i>Investments</p>
+    <h2 class="sheet-title">${accountLabel(account, ctx.words)}</h2>
+    <p class="acct-now">${money(value, { est: true })} <span class="cap">counted today, from the shares and prices you typed</span></p>
+    <p class="cap">Each stock is kept on Investments, where its shares and price can be changed.</p>
+    <div class="sheet-actions">
+      <button class="btn" type="button" data-action="app.sheet-close">Close</button>
+      <a class="btn btn-solid" href="#/investments">Open Investments</a>
+    </div>
+  </div>`;
+}
+
 function gone() {
   return html`<div class="sheet-body">
     <p class="sheet-head lab"><b>Account</b></p>
@@ -574,6 +590,7 @@ export function render(ctx, params = {}) {
     const account = findAccount(ctx.state, params.id);
     if (!account) return gone();
     if (account.role === CASH_ROLE && account.source !== 'bank') return cashForm(ctx, account);
+    if (isTypedList(account)) return listSheet(ctx, account);
     const type = shownType(account, params);
     return account.source === 'bank' ? bankForm(ctx, account, type) : manualForm(ctx, account, type);
   }
@@ -592,7 +609,7 @@ function text(v) {
 const MAX_AMOUNT = 1000000000000;
 
 /** A typed amount in cents; null when empty, undefined when it is not an amount from 0 to MAX_AMOUNT (a negative is refused, not flipped). */
-function parseAmount(v) {
+export function parseAmount(v) {
   const s = text(v);
   if (!s) return null;
   const cents = toCents(s);
@@ -853,7 +870,7 @@ export const actions = {
   'account.remove': ({ data }) => {
     const ctx = context();
     const account = ctx ? findAccount(ctx.state, data.id) : null;
-    if (!account || account.source === 'bank' || account.role === CASH_ROLE) return;
+    if (!account || account.source === 'bank' || account.role === CASH_ROLE || isTypedList(account)) return;
     const id = account.id;
     const undoLabel = accountLabel(account, ctx.words) + ' removed';
     const wasDebt = groupOf(account.type) === 'debt';

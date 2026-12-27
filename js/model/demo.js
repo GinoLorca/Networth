@@ -955,6 +955,68 @@ export function buildDemoState(nowMs, opts) {
   return state;
 }
 
+/* ------------------------------------------------------------------ stocks */
+
+/** The invented brokerage of the sample with investments: when it was linked, and what was bought when. */
+const STOCK_DAYS = 48;
+const STOCKS = [
+  { symbol: 'TMKT', name: 'Total Market Index ETF', price: 214.6, drift: 0.0011, swing: 0.012, phase: 0.4, buys: [[0, 6], [16, 2.5], [37, 2]] },
+  { symbol: 'NGTE', name: 'Northgate Audio Inc', price: 58.2, drift: 0.0024, swing: 0.031, phase: 2.1, buys: [[0, 12]] },
+  { symbol: 'DVDY', name: 'Dividend Growers Fund', price: 31.45, drift: -0.0009, swing: 0.008, phase: 4.4, buys: [[16, 20]] },
+];
+/** Money sent from checking: [day, cents]. */
+const STOCK_DEPOSITS = [[14, 120000], [36, 50000]];
+
+function stockPrice(stock, i) {
+  const wave = Math.sin(i / 4.7 + stock.phase) + 0.6 * Math.sin(i / 1.9 + stock.phase * 3) - Math.sin(stock.phase) - 0.6 * Math.sin(stock.phase * 3);
+  return Math.round(stock.price * (1 + stock.drift * i + stock.swing * wave) * 100) / 100;
+}
+
+/**
+ * Add an invented brokerage to a sample document, read once a day over the last STOCK_DAYS days as a linked one would be:
+ * three stocks, two deposits from checking, purchases and a dividend (?demo=stocks).
+ * @param {object} state  (mutated)
+ * @param {number} nowMs
+ */
+export function addDemoBrokerage(state, nowMs) {
+  const today = todayOf(nowMs);
+  const checking = state.accounts.find((a) => a.source === 'bank' && a.type === 'checking');
+  let cash = 220000;
+  const held = STOCKS.map(() => ({ shares: 0, cost: 0 }));
+  for (let i = 0; i <= STOCK_DAYS; i++) {
+    const day = addDays(today, i - STOCK_DAYS);
+    const at = gameDayStartMs(day, ROLLOVER_HOUR) + 2 * HOUR_MS;
+    const noon = Math.floor((at + 6 * HOUR_MS) / 1000);
+    const rows = [];
+    const out = [];
+    const row = (id, amount, description) => ({ extId: 'stk-' + i + '-' + id, amount, posted: noon, at: noon, pending: false, description, payee: '', memo: '', mcc: null });
+    for (const [on, cents] of STOCK_DEPOSITS) {
+      if (on !== i) continue;
+      cash += cents;
+      rows.push(row('in', cents, 'Electronic transfer received'));
+      out.push(row('out', -cents, 'Fernhill Brokerage transfer'));
+    }
+    STOCKS.forEach((stock, k) => {
+      for (const [on, count] of stock.buys) {
+        if (on !== i) continue;
+        const cost = Math.round(count * stockPrice(stock, i) * 100);
+        cash -= cost;
+        held[k].shares += count;
+        held[k].cost += cost;
+        rows.push(row('buy' + k, -cost, 'Bought ' + count + ' ' + stock.symbol));
+      }
+    });
+    if (i === 30) { cash += 412; rows.push(row('div', 412, 'Cash dividend DVDY')); }
+    const holdings = STOCKS.map((stock, k) => ({ key: stock.symbol, symbol: stock.symbol, name: stock.name, shares: held[k].shares,
+      value: Math.round(held[k].shares * stockPrice(stock, i) * 100), cost: held[k].cost, currency: 'USD', since: null })).filter((h) => h.shares > 0);
+    const accounts = [{ extId: 'demo-brokerage', connId: 'demo-fernhill', institution: 'Fernhill Brokerage', name: 'Individual', currency: 'USD',
+      balance: cash + holdings.reduce((n, h) => n + h.value, 0), available: cash, asOf: at, txs: rows, holdings }];
+    if (out.length && checking) accounts.push({ extId: checking.ext.id, connId: checking.ext.conn, institution: checking.institution, name: checking.name, currency: 'USD', balance: null, available: null, asOf: at, txs: out });
+    mergeFeed(state, { src: 'demo', fetchedAt: at, fromMs: at - 7 * 24 * HOUR_MS, toMs: at, only: accounts.map((a) => a.extId), accounts, errors: [] }, Math.min(at, nowMs));
+  }
+  refresh(state, nowMs);
+}
+
 /* ------------------------------------------------------------------ money in */
 
 /** What another app of the sample owner reports (ARCHITECTURE 3.7), read once some months back and again today. */

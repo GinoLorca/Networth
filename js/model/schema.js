@@ -22,6 +22,7 @@
  */
 
 import { GLYPH_NAMES, phrase, wordsMode } from './words.js';
+import { isSoundStocks } from './stocks.js';
 
 export const SCHEMA_VERSION = 2;
 
@@ -211,6 +212,8 @@ export const STREAM_KINDS = {
  * @property {boolean} keep                the owner goes on counting an account that is gone, at its last balance
  * @property {{ at: number, out: boolean }|null} back   bank accounts: the reading (ms) that brought it back after it was gone,
  *           or under a new id while it was left out (`out`)
+ * @property {object|null} stocks          investment accounts: the stocks inside, and the account's figure a day (model/stocks.js).
+ *           It stays on this device, like every balance
  */
 
 /**
@@ -376,6 +379,7 @@ export function makeAccount(fields = {}) {
     quickSale: type === 'equipment' ? 0.5 : null,
     loan: null, history: [], purpose: 'personal', note: '',
     feed: null, backfill: null, absent: null, gone: null, keep: false, back: null,
+    stocks: null,
     ...fields,
   };
 }
@@ -580,6 +584,7 @@ export function checkDoc(doc, opts) {
   // known words only (an inherited name such as "constructor" is not one), and money as whole cents of a sane size
   for (const a of doc.accounts) {
     if (a.backfill != null && !isBackfill(a.backfill)) return 'This copy contains an unreadable account.';
+    if (!isSoundStocks(a.stocks)) return 'This copy contains an unreadable account.';
     if (!Object.hasOwn(ACCOUNT_TYPES, a.type) || !isCents(a.balance)) return 'This copy contains an unreadable account.';
   }
   for (const t of doc.txs) {

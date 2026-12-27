@@ -150,6 +150,8 @@
 .acct-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s-3); padding-bottom: var(--s-3); border-bottom: var(--rule); }
 .acct-now .fig { font-family: var(--f-display); font-size: 2.125rem; line-height: 1.1; white-space: nowrap; }
 .acct-now .cap { flex: 1 1 180px; }
+/* a figure inside the caption is part of its sentence, not a second headline */
+.acct-now .cap .fig { font-family: inherit; font-size: inherit; line-height: inherit; }
 /* Cash in hand: Remove the latest count, a link under the figure (the actions row keeps Close | Count it) */
 .acct-now .acct-uncount { flex-basis: 100%; }
 
@@ -212,3 +214,35 @@
 }
 .mat-cycle thead th { font-size: .6875rem; }
 .mat-cycle tfoot th .not-phone { white-space: nowrap; }
+
+/* ------------------------------------------------------------ investments */
+
+/* the page of its own (js/views/investments.js) and its sheet (js/views/sheet-stock.js); prefix .inv- */
+.mat-more-link { padding-top: 7px; }
+.inv > .band, .inv > .cols { margin-top: var(--s-5); }
+.inv > .inv-head { margin-top: 0; }
+/* the page says what it is in the display face, larger than any label on it */
+.inv-title { font-family: var(--f-display); font-weight: 400; font-size: var(--t-title); line-height: 1.15; }
+.inv-facts { margin-top: var(--s-2); }
+.inv-text { font-family: var(--f-text); font-size: var(--t-body); text-align: right; }
+.inv-account + .inv-account { margin-top: var(--s-5); }
+.inv-note { margin-top: var(--s-2); max-width: 62ch; }
+.inv-actions { margin-top: var(--s-4); display: flex; flex-direction: column; gap: var(--s-2); }
+.inv-fig { --chart-ratio: 1.15; --chart-min-h: 320px; }
+
+/* a stock's name is the button of its row: the ticker in ink, its full name and its shares under it */
+.inv-stock { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; min-height: var(--tap); justify-content: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+button.inv-stock { cursor: pointer; }
+.inv-stock b { font-weight: 600; }
+.inv-name, .inv-at { font-size: .8125rem; line-height: 1.3; color: var(--ink-2); font-style: italic; }
+.inv-table td, .inv-table tbody th { vertical-align: middle; }
+.inv-table .cap { white-space: nowrap; }
+.inv-gain .fig { display: block; }
+.inv-pct { display: block; font-size: .8125rem; color: var(--ink-2); }
+
+@media (hover: hover) {
+  button.inv-stock:hover b { text-decoration: underline; text-underline-offset: 3px; }
+}
+@media (min-width: 720px) {
+  .inv-fig { --chart-ratio: 1.5; --chart-min-h: 380px; }
+}

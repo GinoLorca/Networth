@@ -26,6 +26,8 @@
  *     and `errors: [strings]` instead of errlist — accept both.)
  *    transaction: { id, posted: epochSeconds (0 when pending), amount: "-4.75" (negative = money out),
  *                   description, payee?, memo?, transacted_at?: epochSeconds, pending?: boolean, mcc?: "5814" }
+ *    account.holdings (not in the published protocol; the Bridge sends it on every account, empty on a bank's):
+ *    { id, symbol, description, shares, market_value, cost_basis, purchase_price, currency, created } (stocks.js)
  *    connections: [{ conn_id, name, org_id, org_name, org_url }]
  *  - HTTP 403: the access URL was revoked -> relink. HTTP 402: the subscription lapsed.
  *  - Expect at most 24 requests a day per access URL.
@@ -35,6 +37,7 @@
 import { toCents } from './money.js';
 import { addDays, isYmd, startOfDayMs, ymd } from './dates.js';
 import { hasLeftFeed } from './schema.js';
+import { readHoldings } from './stocks.js';
 
 /**
  * @typedef {Object} FeedTx
@@ -60,6 +63,7 @@ import { hasLeftFeed } from './schema.js';
  * @property {number|null} available   signed cents, when reported
  * @property {number} asOf             timestamp (ms) the balance was true
  * @property {FeedTx[]} txs
+ * @property {object[]} [holdings]     the stocks of an investment account (stocks.readHoldings); absent when the answer holds no list
  */
 
 /**
@@ -488,6 +492,7 @@ function readAccount(raw, names, fetchedAt) {
   const balance = centsOf(raw.balance);
   if (!extId || balance == null) return null;
   const balanceAt = secondsOf(raw['balance-date']);
+  const holdings = readHoldings(raw.holdings);
   return {
     extId,
     ...readConnection(raw, names),
@@ -497,6 +502,7 @@ function readAccount(raw, names, fetchedAt) {
     available: centsOf(raw['available-balance']),
     asOf: balanceAt != null ? balanceAt * 1000 : fetchedAt,
     txs: listOf(raw.transactions).map(readTx).filter(Boolean),
+    ...(holdings ? { holdings } : {}),
   };
 }
 

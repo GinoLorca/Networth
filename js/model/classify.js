@@ -17,7 +17,7 @@ import { ACCOUNT_TYPES, CATEGORIES, FLOW_CATEGORIES, KLASSES, PURPOSES, isLive, 
 import { addDays, isYmd } from './dates.js';
 import { roundCents } from './money.js';
 import {
-  ACCOUNT_TYPE_HINTS, ACRONYMS, MCC, MCC_RANGES, MERCHANT_RULES, NOISE, PENALTY_RE, REFUND_RE,
+  ACCOUNT_TYPE_HINTS, ACRONYMS, BROKERAGES, MCC, MCC_RANGES, MERCHANT_RULES, NOISE, PENALTY_RE, REFUND_RE,
   STATE_TAIL_RE, STRUCTURED, TAIL_NOISE,
 } from './rules-data.js';
 
@@ -134,6 +134,7 @@ const ACRONYM_SET = new Set(ACRONYMS);
 const ACCOUNT_HINTS = ACCOUNT_TYPE_HINTS
   .map(([type, source]) => ({ type, re: compile(source) }))
   .filter((hint) => hint.re && Object.hasOwn(ACCOUNT_TYPES, hint.type));
+const BROKERAGE = compile(BROKERAGES);
 
 function matches(re, source) {
   return !!re && (re.test(source.norm) || re.test(source.light));
@@ -1040,7 +1041,7 @@ export function topMerchants(state, opts) {
  * checking: checking, chk, spending, "360 checking", debit · savings: saving(s), money market, mma, " cd", reserve ·
  * credit_card: card, credit, visa, mastercard, amex, discover, rewards, cash back and well-known card product names ·
  * loan: loan, mortgage, auto, student, line of credit · investment: brokerage, invest, ira, 401, roth, retirement.
- * No keyword: negative balance -> credit_card, else checking.
+ * No keyword: negative balance -> credit_card; an account at a brokerage (rules-data BROKERAGES) -> investment; else checking.
  * @param {{ name: string, institution?: string, balance: number }} account  balance = signed cents as reported
  * @returns {string} key of schema.ACCOUNT_TYPES
  */
@@ -1048,5 +1049,17 @@ export function inferAccountType(account) {
   const name = lightClean(account && account.name);
   const hint = name ? ACCOUNT_HINTS.find(({ re }) => re.test(name)) : null;
   if (hint) return hint.type;
-  return account && Number.isFinite(account.balance) && account.balance < 0 ? 'credit_card' : 'checking';
+  if (account && Number.isFinite(account.balance) && account.balance < 0) return 'credit_card';
+  return isBrokerage(account && account.institution) ? 'investment' : 'checking';
+}
+
+/** Whether an institution's name is a brokerage's. */
+export function isBrokerage(institution) {
+  return BROKERAGE.test(lightClean(institution));
+}
+
+/** Whether an account's name says what kind of account it is. */
+export function namesType(name) {
+  const clean = lightClean(name);
+  return !!clean && ACCOUNT_HINTS.some(({ re }) => re.test(clean));
 }

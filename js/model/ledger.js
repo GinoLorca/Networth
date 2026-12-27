@@ -1,8 +1,8 @@
 /**
  * The engine: positions, accruals, daily closes, rounds, edge and the clock.
  * See ARCHITECTURE.md section 4 — it is the specification; this file implements it exactly.
- * Pure. Imports: schema, dates, money, book, loans, flowsection (the pay fix, the shared floor) and payrule (the
- * payday rule). Must NOT import detect, cards, assess or forecast.
+ * Pure. Imports: schema, dates, money, book, loans, flowsection (the pay fix, the shared floor), payrule (the
+ * payday rule) and stocks (the figure a day of an account that holds stocks). Must NOT import detect, cards, assess or forecast.
  *
  * Performance: every function may be called several times per render with the same state.
  * Build shared indexes once per (state, nowMs) call chain — e.g. a WeakMap keyed by the state
@@ -22,6 +22,7 @@ import { BILL_LAPSE_PERIODS, byHandStandingOf, byHandUnpaid, earlyDays, lastOccu
 import { dailyInterest, loanValueOn } from './loans.js';
 import { floorOf, isNotPay, notPayKeys } from './flowsection.js';
 import { streamPaydays } from './payrule.js';
+import { isMarked, stocksOf, transfersBefore } from './stocks.js';
 
 const EPOCH = '1970-01-01';
 const HOUR_MS = 3600000;
@@ -81,6 +82,9 @@ const MAX_LOAN_AGE_DAYS = 18263;
  *  - A capitalised purchase steps its manual asset account on the day of the purchase; a later
  *    history entry is a revaluation only for what the purchase does not explain.
  *  - A lapsed Book entry (no charge for 1.5 periods) releases what it had accrued.
+ *  - An account that holds stocks is valued by its marks (stocks.js), never by running its balance back over its rows: a
+ *    price move is in no row, and a purchase inside the account changes nothing. What prices did is `market`, apart from
+ *    the day's result, so a pace never projects it. Its marks begin with its first reading: that figure is no gain.
  */
 
 /**
@@ -123,7 +127,7 @@ const MAX_LOAN_AGE_DAYS = 18263;
  * @property {'work'|'off'} type
  * @property {number} bank           net worth at the bank at the end of the day (rounded cents)
  * @property {number} smooth         smoothed net worth at the end of the day (rounded cents)
- * @property {number} result         smooth(day) − smooth(day−1) − reval
+ * @property {number} result         smooth(day) − smooth(day−1) − reval − market
  * @property {number} earned         accrued pay + other income received + pay variance (>= 0 normally)
  * @property {number} bills          accrued bills + variance on charge days; actual Book charges when smoothing is off (>= 0)
  * @property {number} spent          non-Book spends net of refunds and of capitalised value (>= 0 normally)
@@ -131,6 +135,7 @@ const MAX_LOAN_AGE_DAYS = 18263;
  * @property {number} other          result − (earned − bills − spent): transfers to unlinked accounts, loan principal steps…
  * @property {number} reval          change caused by owner revaluations of manual accounts entered for this day, and by an
  *                                  account that stopped counting this day because its bank link no longer carries it
+ * @property {number} market         change caused by the prices of stocks held (stocks.js); 0 without any
  * @property {boolean} partial       true for today (the day is not over) and for days the bank has not fully reported
  */
 
@@ -237,6 +242,11 @@ export function makeLedger(state, nowMs) {
     accountValueOn: (accountId, day) => accountValueAt(core, accountId, day),
     /** The accounts that stopped counting because the bank link no longer carries them: { id, value, last, moved }, `last` the last day each counts, `moved` when its balance was paid off or paid over to an account that counts (departedOf). */
     departed: () => core.departed().map(({ holder, n, value, moved }) => ({ id: holder.id, value, last: core.cal.day(n), moved })),
+    /**
+     * The accounts that hold stocks, together, on each day of a stretch that has a figure of one: { day, value, added },
+     * `added` the money put in so far. An account counts from its first figure through the last day it counts.
+     */
+    invested: (fromDay, toDay) => investedBetween(core, fromDay, toDay),
     position: () => core.position(),
     closes: (fromDay, toDay) => closesBetween(core, fromDay, toDay),
     round: (day) => roundOn(core, day),
@@ -429,7 +439,7 @@ function makeCore(state, nowMs) {
   core.floorN = once(() => cal.num(core.floor()));
   core.paydays = once(() => streamPaydays(doc, today, core.floor()));
   core.index = once(() => buildIndex(core));
-  core.bankNow = once(() => sumOf([...core.accounts().values()], (holder) => (holder.bank && !holder.out ? bankNowOf(core, holder) : 0)));
+  core.bankNow = once(() => sumOf([...core.accounts().values()], (holder) => (holder.bank && !holder.out && !holder.marked ? bankNowOf(core, holder) : 0)));
   core.departed = once(() => departedOf(core));
   core.manual = once(() => buildManual(core));
   core.accruals = once(() => buildAccruals(core));
@@ -542,6 +552,7 @@ function readAccounts(doc) {
       left: hasLeftFeed(account),
       amortised: !bank && group === 'debt' && hasLoanTerms(account),
       cashInHand: !bank && account.role === 'cash-in-hand',
+      marked: isMarked(account),
     });
   }
   return byId;
@@ -642,8 +653,9 @@ function movedOn(core, value, from, used) {
   return found;
 }
 
-/** A bank account's balance now: what the bank reported plus its counted pending rows. */
+/** A bank account's balance now: what the bank reported plus its counted pending rows (none on a holder of stocks: a purchase on its way moves nothing). */
 function bankNowOf(core, holder) {
+  if (holder.marked) return wholeSigned(holder.account.balance);
   return wholeSigned(holder.account.balance) + (core.index().pendingNow.get(holder.id) || 0);
 }
 
@@ -656,7 +668,7 @@ function accountValueAt(core, accountId, day) {
   if (!holder) return 0;
   const n = core.cal.num(day);
   if (n === null || n >= core.todayN) return nowValueOf(core, holder);
-  if (!holder.bank) return valueAt(seriesOf(core, holder), n);
+  if (!holder.bank || holder.marked) return valueAt(seriesOf(core, holder), n);
   let later = 0;
   for (const [m, effect] of core.index().effects.get(holder.id) || []) if (m > n && m <= core.todayN) later += effect;
   return bankNowOf(core, holder) - later;
@@ -702,6 +714,7 @@ function newBucket() {
   return {
     moves: [], sorted: false,
     effect: 0,          // change of the bank balances
+    inside: 0,          // income and fees inside accounts that hold stocks: their marks carry them
     income: 0,          // income received
     spent: 0,           // non-Book spends net of refunds and of capitalised value
     book: 0,            // Book charges
@@ -876,7 +889,8 @@ function indexBankRow(core, index, tx, n, holder) {
   if (holder.hidden) return;
 
   const bucket = bucketFor(index, n);
-  bucket.effect += effect;
+  if (!holder.marked) bucket.effect += effect;
+  else if (tx.kind !== 'transfer' && tx.kind !== 'payment') bucket.inside += effect;
   bucket.moves.push(tx);
   if (effect < 0 && holder.group === 'cash' && tx.kind !== 'transfer') bucket.cashOut += amount;
   if (tx.kind === 'income') {
@@ -994,7 +1008,7 @@ function provisionalInThrough(core, n) {
 function seriesOf(core, holder) {
   let series = core.series.get(holder.id);
   if (!series) {
-    series = holder.amortised ? loanSeries(core, holder) : holder.cashInHand ? cashSeries(core, holder) : historySeries(core, holder);
+    series = holder.marked ? markSeries(core, holder) : holder.amortised ? loanSeries(core, holder) : holder.cashInHand ? cashSeries(core, holder) : historySeries(core, holder);
     core.series.set(holder.id, series);
   }
   return series;
@@ -1006,7 +1020,77 @@ function valueAt(series, n) {
 }
 
 function newSeries(initial) {
-  return { initial, nums: [], values: [], reval: new Map() };
+  return { initial, nums: [], values: [], reval: new Map(), market: new Map() };
+}
+
+/**
+ * An account that holds stocks (stocks.js): its figure on each day it was read (or, typed, priced), standing until the
+ * next. Between two figures, what is not money put in is a price move (`market`). Before its first figure a linked
+ * account is worth that figure less the transfers that had not reached it yet, and nothing when a typed list was counted
+ * in its place; a typed list is worth nothing before its first purchase. `starts` is the first figure's day.
+ */
+function markSeries(core, holder) {
+  const { account } = holder;
+  const { marks, after, aside } = stocksOf(account);
+  const first = marks[0];
+  const sent = holder.bank && !after ? transfersBefore(account, core.doc.txs, first.day, addDays) : [];
+  // never below nothing: when more was sent than the account was first worth, it began empty
+  const series = newSeries(holder.bank && !after ? Math.max(0, first.value - sumOf(sent, (one) => one[1])) : 0);
+  series.starts = core.cal.num(first.day);
+  let value = series.initial;
+  for (const [day, cents] of sent) {
+    const n = core.cal.num(day);
+    if (n >= series.starts) break;
+    value = Math.max(0, Math.min(first.value, value + cents));
+    if (series.nums[series.nums.length - 1] === n) series.values[series.values.length - 1] = value;
+    else addStep(series, n, value);
+  }
+  let last = null;
+  for (const mark of marks) {
+    const n = core.cal.num(mark.day);
+    if (n > core.todayN) break;
+    if (last && n > last.n) {
+      const move = (mark.value - last.value) - (mark.added - last.added);
+      if (aside && mark.day === aside.day) noteReval(series, n, aside.diff);
+      else if (move) series.market.set(n, move);
+    }
+    addStep(series, n, mark.value);
+    last = { n, value: mark.value, added: mark.added };
+  }
+  // the balance now can be newer than the last figure (a reading that sent no list): what stands is what is counted
+  const now = holder.bank ? wholeSigned(account.balance) : last ? last.value : 0;
+  if (last && holder.bank && now !== last.value && !holder.out) {
+    series.market.set(core.todayN, (series.market.get(core.todayN) || 0) + now - last.value);
+    if (last.n === core.todayN) series.values[series.values.length - 1] = now;
+    else addStep(series, core.todayN, now);
+  }
+  return series;
+}
+
+/** Money put in by the end of a day, by an account's marks; null before the first. */
+function addedOn(core, account, n) {
+  let added = null;
+  for (const mark of stocksOf(account).marks) {
+    if (core.cal.num(mark.day) > n) break;
+    added = mark.added;
+  }
+  return added;
+}
+
+function investedBetween(core, fromDay, toDay) {
+  const from = core.cal.num(fromDay);
+  const to = core.cal.num(toDay);
+  if (from === null || to === null) return [];
+  const ends = new Map(core.departed().map((one) => [one.holder.id, one.n]));
+  const held = [...core.accounts().values()].filter((h) => h.marked && !h.hidden)
+    .map((holder) => ({ holder, series: seriesOf(core, holder), end: ends.has(holder.id) ? ends.get(holder.id) : Infinity }));
+  const rows = [];
+  for (let n = from; n <= Math.min(to, core.todayN); n++) {
+    const on = held.filter((one) => n >= one.series.starts && n <= one.end);
+    if (!on.length) continue;
+    rows.push({ day: core.cal.day(n), value: sumOf(on, (one) => valueAt(one.series, n)), added: sumOf(on, (one) => addedOn(core, one.holder.account, n) || 0) });
+  }
+  return rows;
 }
 
 function addStep(series, n, value) {
@@ -1018,13 +1102,17 @@ function addStep(series, n, value) {
 function buildManual(core) {
   const series = [];
   const reval = new Map();
+  const market = new Map();
   for (const holder of core.accounts().values()) {
-    if (holder.bank || holder.hidden) continue;
+    // a linked account that holds stocks is read the same way, by its own figures; one that left counts in departedOf
+    if (holder.hidden || (holder.bank && !holder.marked)) continue;
     const own = seriesOf(core, holder);
+    for (const [n, change] of own.market) addTo(market, n, change);
+    if (holder.out) continue;
     series.push(own);
     for (const [n, change] of own.reval) addTo(reval, n, change);
   }
-  return { series, reval };
+  return { series, reval, market };
 }
 
 function manualOn(core, n) {
@@ -1417,7 +1505,7 @@ function bankOn(core, n) {
   // clock) is not in a past close and moves none of them; it counts on its own day, once that day comes.
   const later = at >= core.todayN ? 0 : totalThrough(index, index.effectRunning, core.todayN) - totalThrough(index, index.effectRunning, at);
   let departed = 0; // accounts that no longer count, on the days they still did
-  for (const one of core.departed()) if (at <= one.n) departed += one.value;
+  for (const one of core.departed()) if (at <= one.n) departed += one.holder.marked ? valueAt(seriesOf(core, one.holder), at) : one.value;
   return core.bankNow() - later + departed + manualOn(core, at);
 }
 
@@ -1454,7 +1542,8 @@ function dayClose(core, n) {
   const bucket = bucketOn(core, n);
   const day = core.cal.day(n);
   const reval = (core.manual().reval.get(n) || 0) - sumOf(core.departed(), (one) => (n === one.n + 1 && !one.moved ? one.value : 0));
-  const result = raw.smooth - before.smooth - reval;
+  const market = (core.manual().market.get(n) || 0) - bucket.inside;
+  const result = raw.smooth - before.smooth - reval - market;
   const earned = raw.receivable - before.receivable + bucket.income;
   const bills = raw.payable - before.payable + bucket.book - principalPaid(core, bucket, n);
   return {
@@ -1469,6 +1558,7 @@ function dayClose(core, n) {
     conv: convOf(bucket),
     other: roundCents(result - (earned - bills - bucket.spent)),
     reval,
+    market,
     partial: n >= core.todayN || dataStatusOf(core, n, bucket) !== 'final',
   };
 }

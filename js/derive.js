@@ -25,6 +25,7 @@
  *   d.chips                    the owner's most frequent convenience purchases (for one-tap chips)
  *   d.reviewCount              moves waiting for a decision
  *   d.account(id)              an account by id                d.accounts(group)   non-hidden accounts of a group ('cash'|'card'|'asset'|'debt')
+ *   d.investments              the investment accounts with their stocks   d.invested(from, to) their value and money put in by day
  *   d.valueOf(account)         an account's value now, signed cents (bank: reported + pending; manual: its latest value / amortised)
  *   d.sweepTxIds               Set of transaction ids recorded as sweeps
  */
@@ -32,6 +33,7 @@
 import { gameDay, addDays, monthOf } from './model/dates.js';
 import { ACCOUNT_TYPES, isGone } from './model/schema.js';
 import { isIdleCash } from './model/income.js';
+import { investmentOf, isAside } from './model/stocks.js';
 import { makeLedger } from './model/ledger.js';
 import { annotateRound } from './model/annotate.js';
 import { accountNotes, assess, coachNotes, monthReview } from './model/assess.js';
@@ -150,9 +152,16 @@ export function makeDerived(state, now, opts) {
 
     account(id) { return state.accounts.find((a) => a.id === id) || null; },
     accounts(group) {
-      // an idle Cash in hand (nothing counted, nothing paid in cash) is not listed (3.7)
-      return state.accounts.filter((a) => !a.hidden && !isGone(a) && ACCOUNT_TYPES[a.type] && ACCOUNT_TYPES[a.type].group === group && !isIdleCash(state, a));
+      // an idle Cash in hand (nothing counted, nothing paid in cash) is not listed (3.7), nor a typed list of stocks a linked brokerage took over
+      return state.accounts.filter((a) => !a.hidden && !isGone(a) && ACCOUNT_TYPES[a.type] && ACCOUNT_TYPES[a.type].group === group && !isIdleCash(state, a) && !isAside(a));
     },
+    /** The investment accounts that count, the largest first, each with its stocks (stocks.investmentOf). */
+    get investments() {
+      return once('investments', () => d.accounts('asset').filter((a) => a.type === 'investment')
+        .map((a) => investmentOf(a, d.valueOf(a), today)).sort((a, b) => b.value - a.value));
+    },
+    /** The accounts that hold stocks, together, day by day: { day, value, added } (ledger.invested). */
+    invested(from, to) { return once('invested:' + from + ':' + to, () => led().invested(from, to)); },
     valueOf(account) { return once('value:' + account.id, () => led().accountValueOn(account.id, today)); },
 
     /** The latest transactions on every account, newest first; `seenAt` (ms) marks what arrived since the last look. */

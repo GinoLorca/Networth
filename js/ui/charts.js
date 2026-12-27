@@ -6,7 +6,7 @@
  *
  *   <nw-chart data-island kind="worth" data="${JSON.stringify(data)}"></nw-chart>
  *
- *   kind   one of: worth · edge · months · lines · payoff · spark · inlets
+ *   kind   one of: worth · edge · months · lines · payoff · spark · inlets · stocks
  *   data   a JSON string (html`` escapes it; always quote the attribute)
  *   cover  optional bare attribute: replace every figure with a redaction bar. The same happens
  *          under any ancestor carrying data-cover (the app sets it on the page). While covered,
@@ -77,6 +77,11 @@
  *           Fig. 1, money in by source over 12 months (model/inlets.js figOne): one row per source on one scale, a dot
  *           for a month with no money, hatched pencil money, months before the record blank behind a hairline, a dashed
  *           tick for a goal a month. As tall as its rows, like months; under 480px two lines a source.
+ *
+ *  stocks   { days: [{ day, worth, value?, added? }], est?: true, typed?: true }   (est: net worth, typed: investments)
+ *           Net worth above, investments below, on one day axis and each on its own money scale. value = what the
+ *           investments are worth (solid), added = the money put in (dashed); the space between, hatched, is what prices
+ *           did. Days before the first investment carry worth alone.
  *
  * EXPORTS
  *   niceScale(min, max, count)   tick values on round numbers covering [min, max]
@@ -1120,6 +1125,93 @@ function drawInlets(d, W, H, id) {
   return { body: out, height: H2 };
 }
 
+/* ------------------------------------------------------------------ stocks */
+
+function readStocks(raw) {
+  const src = Array.isArray(raw) ? { days: raw } : obj(raw);
+  const days = [];
+  for (const d of arr(src.days)) {
+    if (!d || !isYmd(d.day) || num(d.worth) == null) continue;
+    const value = num(d.value);
+    days.push({ day: d.day, t: dayNum(d.day), worth: d.worth, value, added: value == null ? null : num(d.added) });
+  }
+  days.sort((a, b) => a.t - b.t);
+  return { days, est: src.est === true, typed: src.typed === true, summary: src.summary };
+}
+
+function sumStocks(d) {
+  const held = d.days.filter((x) => x.value != null);
+  if (!held.length) return 'Net worth and investments: ' + NOTE + '.';
+  const first = held[0], last = held[held.length - 1];
+  return 'Net worth above investments. On ' + fmtDate(last.day) + ' net worth was ' + (d.est ? 'about ' : '') + fmt(Math.floor(last.worth)) +
+    ' and investments ' + fmt(last.value) + (last.added == null ? '' : ', with ' + fmt(last.added) + ' put in') +
+    '; on ' + fmtDate(first.day) + ' investments were ' + fmt(first.value) + '.';
+}
+
+/** Two panels on one day axis: what the owner is worth, and what the investments are worth against the money put in. */
+function drawStocks(d, W, H, id) {
+  const { days } = d;
+  const held = days.filter((x) => x.value != null);
+  if (!held.length) return null;
+  const first = days[0], last = days[days.length - 1];
+  const span = last.t - first.t;
+  const t = 34, gap = 46, b = 30;
+  const ph = Math.max(40, H - t - gap - b);
+  const h1 = Math.round(ph * 0.44), h2 = ph - h1;
+  const scale = (values, top, height) => {
+    const [lo, hi] = extent(values);
+    const ticks = niceScale(lo, hi, 2);
+    const a = ticks[0], z = ticks[ticks.length - 1];
+    return { ticks, labels: axisLabels(ticks), y: (v) => top + (1 - (v - a) / (z - a)) * height };
+  };
+  const one = scale(days.map((x) => x.worth), t, h1);
+  const top2 = t + h1 + gap;
+  const two = scale(held.flatMap((x) => (x.added == null ? [x.value] : [x.value, x.added])), top2, h2);
+  const l = Math.ceil(Math.max(...one.labels.map(wNum), ...two.labels.map(wNum))) + 13;
+  const r = 10;
+  const pw = Math.max(20, W - l - r);
+  const x = (tt) => l + (span ? (tt - first.t) / span : 0.5) * pw;
+  const line = (list, pick, y, step) => list.map((p, i) => (i ? (step ? 'H' + f1(x(p.t)) + 'V' + f1(y(pick(p))) : 'L' + f1(x(p.t)) + ' ' + f1(y(pick(p)))) : 'M' + f1(x(p.t)) + ' ' + f1(y(pick(p))))).join('');
+  const put = held.filter((p) => p.added != null);
+  // money that came in or went out lifts the line at once, on its day, as it lifts the money put in: only prices slope it
+  const line2 = (list) => list.map((p, i) => {
+    const before = list[i - 1];
+    const at = f1(x(p.t)) + ' ' + f1(two.y(p.value));
+    if (!before) return 'M' + at;
+    return (before.added != null && p.added != null && before.added !== p.added ? 'H' + f1(x(p.t)) : '') + 'L' + at;
+  }).join('');
+  let out = hatchDefs(id) + yAxis(one.ticks, one.labels, one.y, l, l + pw) + yAxis(two.ticks, two.labels, two.y, l, l + pw);
+  if (put.length > 1) {
+    // the money put in moves in steps, so the space between is closed along the same steps
+    let back = '';
+    for (let i = put.length - 1; i >= 0; i--) back += (i === put.length - 1 ? 'L' : 'V' + f1(two.y(put[i].added)) + 'H') + (i === put.length - 1 ? f1(x(put[i].t)) + ' ' + f1(two.y(put[i].added)) : f1(x(put[i].t)));
+    out += '<path fill="url(#' + id + 'c)" style="fill:url(#' + id + 'c)" d="' + line2(put) + back + 'Z"/>';
+    out += '<path class="nwc-scn nwc-thin" d="' + line(put, (p) => p.added, two.y, true) + '"/>';
+  }
+  if (days.length > 1) out += '<path class="nwc-line" d="' + line(days, (p) => p.worth, one.y) + '"/>';
+  if (held.length > 1) out += '<path class="nwc-line" d="' + line2(held) + '"/>';
+  const end = held[held.length - 1];
+  out += '<circle class="nwc-ring" cx="' + f1(x(last.t)) + '" cy="' + f1(one.y(last.worth)) + '" r="3.2"/>' +
+    '<circle class="nwc-ring" cx="' + f1(x(end.t)) + '" cy="' + f1(two.y(end.value)) + '" r="3.2"/>';
+  // each panel is headed by its name and its figure now, on a line of its own above the frame
+  out += txt('nwc-t', l, t - 17, 'NET WORTH') + fig('nwc-f', l + pw, t - 15, fmt(Math.floor(last.worth)), 'end', d.est);
+  out += txt('nwc-t', l, top2 - 17, 'INVESTMENTS') + fig('nwc-f', l + pw, top2 - 15, fmt(end.value), 'end', d.typed);
+  const ay = hp(top2 + h2 + 9);
+  out += '<path class="nwc-ax" d="M' + f1(l) + ' ' + ay + 'H' + f1(l + pw) + 'M' + hp(l) + ' ' + ay + 'v5M' + (hp(l + pw) - 1) + ' ' + ay + 'v5"/>';
+  const short = (day) => fmtDate(day, span > 330 ? 'medium' : 'short').toUpperCase();
+  if (span === 0) out += txt('nwc-t', x(first.t), ay + 17, short(first.day), 'middle');
+  else {
+    out += txt('nwc-t', l, ay + 17, short(first.day)) + txt('nwc-t', l + pw, ay + 17, short(last.day), 'end');
+    const at = x(held[0].t), s = short(held[0].day), half = wCaps(s) / 2;
+    // the day the investments begin is named when it is not an end of the axis and there is room for it
+    if (held[0].t > first.t) {
+      out += '<path class="nwc-ax" d="M' + hp(at) + ' ' + ay + 'v5"/>';
+      if (at - half > l + wCaps(short(first.day)) + 10 && at + half < l + pw - wCaps(short(last.day)) - 10) out += txt('nwc-t', at, ay + 17, s, 'middle');
+    }
+  }
+  return { body: out };
+}
+
 /* --------------------------------------------------------------- the kinds */
 
 const KINDS = {
@@ -1130,6 +1222,7 @@ const KINDS = {
   payoff: { read: readPayoff, sum: sumPayoff, draw: drawPayoff },
   spark: { read: readSpark, sum: sumSpark, draw: drawSpark },
   inlets: { read: readInlets, sum: sumInlets, draw: drawInlets },
+  stocks: { read: readStocks, sum: sumStocks, draw: drawStocks },
 };
 
 /**
@@ -1158,7 +1251,7 @@ export function chartSummary(kind, data) {
 }
 
 const COVER_NAMES = { worth: 'Net worth by day', edge: 'Kept versus habit by round', months: 'Card months',
-  lines: 'Scenario lines', payoff: 'Card payoff', spark: 'Trend', inlets: 'Money in by source' };
+  lines: 'Scenario lines', payoff: 'Card payoff', spark: 'Trend', inlets: 'Money in by source', stocks: 'Net worth and investments by day' };
 
 /** The text alternative while figures are covered: what the chart is, and no amounts. */
 function coverLabel(kind) {

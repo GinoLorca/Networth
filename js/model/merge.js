@@ -1,6 +1,6 @@
 /**
  * Folds a bank feed into the document. See ARCHITECTURE.md section 3.2.
- * Pure (mutates only the state it is given). Imports: schema, dates, money, classify. Must NOT import detect or ledger.
+ * Pure (mutates only the state it is given). Imports: schema, dates, money, classify, stocks. Must NOT import detect or ledger.
  *
  * How a feed row is read
  *  - Its text is the bank's description; when the bank sent none, the payee, else the memo. The
@@ -18,8 +18,9 @@
 import { ACCOUNT_TYPES, CATEGORIES, hasLeftFeed, klassOf, makeAccount, makeTx } from './schema.js';
 import { addDays, diffDays, feedDay, feedHasTime, gameDay, isYmd } from './dates.js';
 import { roundCents } from './money.js';
-import { classify, inferAccountType, merchantOf, normalizeDescription, reclassify } from './classify.js';
+import { classify, inferAccountType, isBrokerage, merchantOf, namesType, normalizeDescription, reclassify } from './classify.js';
 import { rebuildIncome } from './income.js';
+import { settleTyped, takeReading } from './stocks.js';
 
 /**
  * @typedef {Object} MergeSummary
@@ -280,6 +281,7 @@ function readAccount(raw, ctx) {
     available: centsOf(raw.available),
     asOf: Number.isFinite(raw.asOf) ? raw.asOf : ctx.fetchedAt,
     txs: raw.txs,
+    holdings: Array.isArray(raw.holdings) ? raw.holdings : null,
   };
 }
 
@@ -530,6 +532,31 @@ function applyBalance(account, entry, before, postedDelta) {
   account.available = entry.available == null ? null : entry.available === entry.balance ? account.balance : entry.available;
   account.asOf = entry.asOf;
   account.basis = 'bank';
+}
+
+/**
+ * An account the record holds as checking because its name says nothing ("Individual") is an investment account when it
+ * carries stocks, or is held at a brokerage; one whose own name says savings or checking stays what it is, and so does
+ * one whose type the owner set. Its rows are read again as an investment account's.
+ */
+function fileHolder(state, account, entry, work) {
+  if (account.typeLocked || account.type === 'investment' || isDebtSide(account) || namesType(account.name)) return;
+  if (!(entry.holdings && entry.holdings.length) && !isBrokerage(account.institution)) return;
+  account.type = 'investment';
+  account.everyday = false;
+  account.reserve = false;
+  for (const tx of state.txs) if (isFeedRow(tx) && tx.accountId === account.id) work.rereadIds.push(tx.id);
+}
+
+/** The stocks a reading carried, and the figure of its day (stocks.takeReading), once the reading's rows are stored. */
+function takeStocks(state, account, entry, ctx, summary) {
+  if (account.type !== 'investment' || (!entry.holdings && !account.stocks)) return;
+  const fresh = new Set(summary.newTxIds);
+  const day = gameDay(account.asOf, ctx.rollover);
+  takeReading(account, entry.holdings, {
+    day: day > ctx.today ? ctx.today : day, asOf: entry.asOf,
+    rows: state.txs.filter((tx) => tx.accountId === account.id && fresh.has(tx.id)),
+  });
 }
 
 /* -------------------------------------------------------------- transactions */
@@ -1134,7 +1161,8 @@ export function mergeFeed(state, feed, nowMs) {
   for (const entry of entries) {
     const found = upsertAccount(state, accounts, entry, ctx, summary);
     if (!found) continue;
-    touched.push({ account: found.account, created: found.before === null, had: storedRows.has(found.account.id) });
+    touched.push({ account: found.account, entry, created: found.before === null, had: storedRows.has(found.account.id) });
+    fileHolder(state, found.account, entry, work);
     const postedDelta = mergeRows(state, found.account, entry, storedRows.get(found.account.id) || noRows, ctx, work);
     applyBalance(found.account, entry, found.before, postedDelta);
     noteCarriedAgain(found.account, ctx);
@@ -1146,6 +1174,8 @@ export function mergeFeed(state, feed, nowMs) {
   if (!ctx.only) noteNeed(state, touched, later);
   if (work.rereadIds.length) reclassify(state, work.rereadIds);
   pairTransfers(state, summary);
+  for (const { account, entry } of touched) takeStocks(state, account, entry, ctx, summary);
+  settleTyped(state, ctx.today, ctx.nowMs, (account) => account.hidden !== true && !hasLeftFeed(account));
   confirmProvisional(state, work.arrivals, summary);
   takeIntoBalance(state, touched.map((t) => t.account));
   flagStaleProvisional(state, ctx.today);

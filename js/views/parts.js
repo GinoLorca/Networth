@@ -542,10 +542,12 @@ function recentDay(ctx, day) {
  * its cash flow (flowClass): red for money that left, green for money that arrived, ink otherwise.
  * @param {object} ctx
  * @param {{ tx: object, account: object|null, isNew: boolean, provisional: boolean }[]} rows  from recent.recentTransactions
- * @param {{ label?: string, account?: boolean, cls?: string }} [opts]
- *   account false leaves the account's name out (the list is one account's own); cls adds a class to the list
+ * @param {{ label?: string, account?: boolean, cls?: string, tickers?: string[] }} [opts]
+ *   tickers: the stocks held, printed as tickers are where a name holds one ("Bought 2 VTI"); account false leaves the account's name out (the list is one account's own); cls adds a class to the list
  */
 export function recentList(ctx, rows, opts = {}) {
+  const tickers = new Set(opts.tickers || []);
+  const named = (name) => (tickers.size ? name.replace(/[A-Za-z][A-Za-z.]*/g, (w) => (tickers.has(w.toUpperCase()) ? w.toUpperCase() : w)) : name);
   const { accountOf, pairOf } = flowLookups(ctx);
   return html`<ol class="${cx('board-recent', opts.cls)}" aria-label="${opts.label || 'Transactions, newest first'}">
     ${rows.map(({ tx, account, isNew, provisional }) => {
@@ -558,7 +560,7 @@ export function recentList(ctx, rows, opts = {}) {
       else if (tx.inBalance === true) notes.push('Alert · in the balance');
       else if (isCashPayment(tx) && !(opts.account !== false && account)) notes.push('Cash'); // the account already says Cash in hand
       return html`<li data-key="${tx.id}"><button class="recent-row" type="button" data-action="app.sheet" data-sheet="tx" data-id="${tx.id}">
-        <span class="recent-name">${txName(tx)}${isNew ? html` <span class="recent-new">New</span>` : ''}${notes.length
+        <span class="recent-name">${named(txName(tx))}${isNew ? html` <span class="recent-new">New</span>` : ''}${notes.length
           ? html`<em class="recent-note">${notes.join(' · ')}</em>` : ''}</span>
         <span class="lab">${recentDay(ctx, tx.day)}</span>
         ${money(tx.amount, { est: unsettled, signed: incoming && flowClass(tx, accountOf, pairOf) !== 'flow-out', cls: flowClass(tx, accountOf, pairOf) })}

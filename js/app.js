@@ -5,6 +5,7 @@
  * URL switches (before the #), for demos, tests and screenshots:
  *   ?demo=1                 show the sample game (nothing is saved, nothing syncs)
  *   ?demo=thin              a sample with only nine days of history: no match yet, no pay detected, nothing typed in
+ *   ?demo=stocks            the sample game with an invented brokerage linked, for Investments
  *   ?now=2026-06-10T14:36   pretend it is this local time
  *   ?theme=paper|night      force a theme for this visit
  *   ?words=chess|finance    force the words of the interface for this visit (model/words.js); nothing is saved
@@ -31,7 +32,7 @@ import { restampByHand } from './model/byhand.js';
 import { restampCorrections, seedCorrections } from './model/corrections.js';
 import { noteGame, restampGame, seedGame } from './model/game.js';
 import { openFlows, restampFlows } from './model/flowsection.js';
-import { buildDemoState, demoFeed } from './model/demo.js';
+import { addDemoBrokerage, buildDemoState, demoFeed } from './model/demo.js';
 import { mergeFeed } from './model/merge.js';
 import { followIncome, refresh } from './model/detect.js';
 import { mountSheet, showSheet, hideSheet, isSheetOpen } from './ui/sheet.js';
@@ -48,6 +49,7 @@ import { syncStatus } from './views/bank-age.js';
 import { render as boardView, actions as boardActions } from './views/board.js';
 import { render as scoresheetView, actions as scoresheetActions } from './views/scoresheet.js';
 import { render as materialView, actions as materialActions } from './views/material.js';
+import { render as investmentsView } from './views/investments.js';
 import { render as bookView, actions as bookActions } from './views/book.js';
 import { render as analysisView, actions as analysisActions } from './views/analysis.js';
 import { render as flowsView, actions as flowsActions } from './views/flows.js';
@@ -66,6 +68,7 @@ import { render as habitSheet, actions as habitActions, label as habitLabel } fr
 import { render as inletSheet, actions as inletActions, label as inletLabel } from './views/sheet-inlet.js';
 import { actions as inflowsActions } from './views/inflows.js';
 import { actions as flowplanActions } from './views/flowplan.js';
+import { render as stockSheet, actions as stockActions, label as stockLabel } from './views/sheet-stock.js';
 import { render as wordsSheet, label as wordsLabel } from './views/sheet-words.js';
 import { phrase, say as sayWords, wordsMode, wordsOf } from './model/words.js';
 
@@ -73,6 +76,8 @@ const VIEWS = {
   board: { title: 'Board', render: boardView },
   scoresheet: { title: 'Scoresheet', render: scoresheetView },
   material: { title: 'Material', render: materialView },
+  // the Material cell's second face: the investments on a page of their own
+  investments: { title: 'Investments', render: investmentsView },
   book: { title: 'Book', render: bookView },
   analysis: { title: 'Analysis', render: analysisView },
   // the Analysis cell's first face: money in and out (Imbalances / Cash flow); #/analysis opens the second face
@@ -88,7 +93,7 @@ const NAV = ['board', 'scoresheet', 'material', 'book', 'analysis'];
  * money in and out (#/flows), and is current on both faces; old links to #/analysis still open today's Analysis.
  */
 const CELL_HREF = { analysis: '#/flows' };
-const CELL_FACES = { analysis: ['analysis', 'flows'] };
+const CELL_FACES = { analysis: ['analysis', 'flows'], material: ['material', 'investments'] };
 
 function cellHref(id) {
   return CELL_HREF[id] || '#/' + id;
@@ -109,6 +114,7 @@ const SHEETS = {
   stream: { render: streamSheet, label: streamLabel },
   habit: { render: habitSheet, label: habitLabel },
   inlet: { render: inletSheet, label: inletLabel },
+  stock: { render: stockSheet, label: stockLabel },
   words: { render: wordsSheet, label: wordsLabel },
 };
 
@@ -189,19 +195,19 @@ async function boot() {
 
   registerActions({ ...appActions, ...boardActions, ...scoresheetActions, ...materialActions, ...bookActions, ...analysisActions, ...flowsActions,
     ...settingsActions, ...connectActions, ...moveActions, ...planActions, ...sweepActions, ...txActions, ...dayActions,
-    ...accountActions, ...recurringActions, ...streamActions, ...habitActions, ...inletActions, ...inflowsActions, ...flowplanActions });
+    ...accountActions, ...recurringActions, ...streamActions, ...habitActions, ...inletActions, ...stockActions, ...inflowsActions, ...flowplanActions });
   bindActions(root);
   setServices({ toast, rerender: schedule });
 
   const demo = search.get('demo');
-  if (demo === '1' || demo === 'thin') enterDemo(demo === 'thin' ? 'thin' : 'full');
+  if (demo === '1' || demo === 'thin' || demo === 'stocks') enterDemo(demo === '1' ? 'full' : demo);
   store.setUi({ seen: store.state.meta.lastSeen });
 
   startRouter();
   initPlace();
   onRoute(schedule);
   // a hand-kept account's field errors belong to the sheet they were made on: they go whenever a sheet opens or closes
-  onRoute(() => { if (store.ui.accountErrors) store.setUi({ accountErrors: null }); });
+  onRoute(() => { if (store.ui.accountErrors || store.ui.stockErrors) store.setUi({ accountErrors: null, stockErrors: null }); });
   // Settings reads the night key as it opens, so that a tap on Turn on subscribes with no wait (3.10)
   onRoute(() => { if (currentRoute().view === 'settings') readWrapFiles(30000).catch(() => {}); });
   store.subscribe(schedule);
@@ -308,6 +314,7 @@ function enterDemo(kind = 'full') {
   if (store.status.readonly) return;
   savedDocBeforeDemo = store.state;
   const sample = kind === 'thin' ? thinDemoState(nowMs()) : buildDemoState(nowMs(), { moneyIn: true });
+  if (kind === 'stocks') addDemoBrokerage(sample, nowMs());
   // the sample game speaks the words the owner chose (a change made inside it is kept nowhere, like the rest of it)
   sample.settings.words = wordsOf(savedDocBeforeDemo);
   sample.settings.wordsAt = 0;
@@ -499,7 +506,7 @@ function draw(ctx, { ready, viewId, view, framed }) {
  * (R5), which is all a static label prints of it; the ticking hero animates itself. Settings and
  * the first-run screen are cheap and print times of day, so they are always redrawn.
  */
-const SHEET_UI = new Set(['move', 'adjourn', 'txError', 'accountErrors']);
+const SHEET_UI = new Set(['move', 'adjourn', 'txError', 'accountErrors', 'stockErrors']);
 const ALWAYS_DRAWN = new Set(['settings', 'connect']);
 let lastView = null;
 

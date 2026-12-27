@@ -1794,7 +1794,8 @@ test('3b outside the rule\'s reach the ledger reads as before the rule (cba56d2\
     assert.deepEqual(paychecks.filter((tx) => reads.get(tx.streamId).paydays.has(tx.id)).map((tx) => tx.day).sort(), [-45, -31, -17, -3].map((k) => addDays(TODAY, k)), 'the rule reads the four paychecks since the floor');
     // the deeper device's own history before the floor: each of those days closes as it did before the rule (every
     // deposit there a payday, the pay earned starting again on each)
-    const closesOf = (L) => JSON.stringify(L.closes(addDays(TODAY, -250), addDays(TODAY, -50)));
+    // less each day's stock prices, which came after that build and are 0 here: this record holds no brokerage
+    const closesOf = (L) => JSON.stringify(L.closes(addDays(TODAY, -250), addDays(TODAY, -50)).map(({ market, ...close }) => { assert.ok(!market); return close; }));
     assert.equal(closesOf(makeLedger(s, now)), closesOf(before.makeLedger(s, now)), 'the 200 days before the floor close as before the rule');
     assert.ok(closesOf(makeLedger(s, now)).length > 5000, 'the closes were read');
     // a ledger made for an earlier day holds deposits dated after its own day: no reading has them, and its clock and

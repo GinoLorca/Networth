@@ -397,7 +397,9 @@ test('normalizeSimplefin: the demo account answer', () => {
   assert.deepEqual({ ...savings, txs: undefined }, {
     extId: 'Demo Savings', connId: 'CON-SIMPLEFIN-DEMO', institution: 'SimpleFIN Demo', name: 'SimpleFIN Savings', currency: 'USD',
     balance: 11398551, available: 11398551, asOf: 1794441600 * 1000, txs: undefined,
+    holdings: [{ key: 'AAPL', symbol: 'AAPL', name: 'Shares of Apple', shares: 550, value: 10588480, cost: 3025000, currency: 'USD', since: 345427200 }],
   });
+  assert.deepEqual(checking.holdings, [], 'the Bridge sends an empty list on a bank account');
   assert.equal(checking.balance, 2411991);
   assert.equal(empty.balance, 0);
   assert.deepEqual(empty.txs, []);

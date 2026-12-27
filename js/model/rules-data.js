@@ -474,10 +474,11 @@ export const MCC_RANGES = [
 /**
  * Words in an account's name that give away its type, strongest first: the first pattern that
  * matches wins. Plain deposit words outrank card brands ("Discover Online Savings" is savings),
- * and card product names outrank the weak savings word "reserve" ("Sapphire Reserve" is a card).
+ * and card product names outrank the weak savings word "reserve" ("Sapphire Reserve" is a card). Schwab names its own
+ * bank accounts "Investor Checking" and "Investor Savings": those hold cash, not investments.
  */
 export const ACCOUNT_TYPE_HINTS = [
-  ['investment', r`brokerage|invest|\bira\b|\b401|\b403|roth|retirement|\b529\b|mutual fund|securities`],
+  ['investment', r`brokerage|invest(?!or (?:checking|savings?)\b)|\bira\b|\b401|\b403|roth|retirement|\b529\b|mutual fund|securities`],
   ['loan', r`\bloan\b|mortgage|line of credit|\bheloc\b`],
   ['checking', r`checking|\bchk\b|\bspending\b|\bdebit\b|cash management|share draft`],
   ['savings', r`saving|money market|\bmma\b|\bmmkt\b|\bcd\b|certificate of deposit|\bhysa\b`],
@@ -485,3 +486,6 @@ export const ACCOUNT_TYPE_HINTS = [
   ['loan', r`\bauto\b|student|\bvehicle\b|financing|installment`],
   ['savings', r`reserve|emergency|rainy day`],
 ];
+
+/** Institutions that hold investments: an account of theirs whose name says nothing ("Individual") is an investment account. */
+export const BROKERAGES = r`schwab|fidelity|vanguard|robinhood|e\*?trade|merrill (lynch|edge)|webull|interactive brokers|ameritrade|t\. ?rowe|edward jones|morgan stanley|raymond james|stash|acorns|betterment|wealthfront|public\.com|m1 finance|firstrade|tastytrade`;
