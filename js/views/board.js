@@ -18,7 +18,11 @@
  * under the reserve in the clock's column on a wide screen, a band between cash on hand and today's
  * round on a phone. Nothing of it is drawn while the Book holds no such payment.
  *
- * render(ctx) is pure. The actions of this screen are `board.hero` and the checklist's own
+ * The three views of net worth (Full picture, Right now, Custom: model/worthview.js) sit at the top. What follows the view:
+ * the figure and its composition, assets against liabilities, the liquid figure, and Fig. 1. Everything else on this
+ * screen reads the full record in every view, and a line under the figure says what a view leaves out and what it comes to.
+ *
+ * render(ctx) is pure. The actions of this screen are `board.hero`, `board.view` and the checklist's own
  * (`board.pay-tick`, `board.pay-skip`, `board.pay-amount`, `board.pay-add`); everything else opens a
  * sheet or another screen through the app-level actions (app.sheet, app.move) or a plain link.
  */
@@ -43,6 +47,8 @@ import { evalName, glyphName, lowerFirst, phrase, say } from '../model/words.js'
 import { moveQueue } from '../model/flows.js';
 import { depositQueue } from '../model/inlets.js';
 import { sayHtml } from '../ui/say.js';
+import { accountLabel } from '../model/schema.js';
+import { WORTH_GROUPS, showView, worthGroup } from '../model/worthview.js';
 import { money, inlineMoney, keptLine, statusLine, roundTitle, colourOf, crosstable, movesList, notableMoves, worstGlyph, spentUnposted, recentList, toneStyle, flowLookups, payFlowClass, unbankedWords, rungNumber, stoppedSince } from './parts.js';
 
 const TEN_MINUTES_MS = 10 * 60 * 1000;
@@ -149,10 +155,10 @@ function ownEstimate(ctx, account) {
   return !!account.loan && !(Number.isFinite(account.asOf) && account.asOf > 0 && ymd(account.asOf) === ctx.today);
 }
 
-/** True when an owner-kept (manual) account in one of these groups carries an estimate: the total is then partly an estimate. */
+/** True when an owner-kept (manual) account in one of these groups carries an estimate: the total is then partly an estimate. Only accounts the view counts are asked. */
 function keptByHand(ctx, groups) {
   const own = (account) => ownEstimate(ctx, ctx.state.accounts.find((a) => a && account && a.id === account.id) || account);
-  return groups.some((group) => ctx.d.accounts(group).some(own));
+  return groups.some((group) => ctx.d.accounts(group).filter(ctx.d.worthView.counts).some(own));
 }
 
 function scoresheetDay(day) {
@@ -176,12 +182,19 @@ function payOnArrival(ctx) {
  * `estimated` is true when the live figure is not simply the bank's (pay or bills accrue, or a move is tapped in).
  */
 function model(ctx) {
-  const pos = ctx.d.position;
+  const view = ctx.d.worthView;
+  const pos = view.position;
+  const full = ctx.d.position;
   const estimated = pos.smoothing || pos.provisional > 0 || pos.provisionalIn > 0;
   const seen = ctx.ui.seen && Number.isFinite(ctx.ui.seen.cents) && Number.isFinite(ctx.ui.seen.at) ? ctx.ui.seen : null;
   const firstDay = firstTransactionDay(ctx.state);
   return {
+    // the position in the view shown (worthview.js), and the full record's, which everything outside the view reads
+    view,
     pos,
+    full,
+    fullEstimated: full.smoothing || full.provisional > 0 || full.provisionalIn > 0,
+    hand: handIn(ctx, view),
     estimated,
     showLive: estimated && ctx.ui.heroMode !== 'bank',
     seen,
@@ -192,8 +205,9 @@ function model(ctx) {
     historyDays: Number.isFinite(ctx.d.historyDays) ? ctx.d.historyDays : 0,
     matchOn: isYmd(ctx.state.meta.matchStart) && ctx.d.todayRound.status !== 'prematch',
     manualCount: ctx.state.accounts.filter((account) => !account.hidden && account.source === 'manual' && !isIdleCash(ctx.state, account)).length,
+    manualShown: ctx.state.accounts.filter((account) => !account.hidden && account.source === 'manual' && !isIdleCash(ctx.state, account) && view.counts(account)).length,
     // the figure at the bank still holds the owner's own estimates (equipment, a loan worked down)
-    bankEst: ctx.state.accounts.some((account) => ownEstimate(ctx, account)),
+    bankEst: ctx.state.accounts.some((account) => ownEstimate(ctx, account) && view.counts(account)),
     lapsed: (Array.isArray(pos.lapsedPay) ? pos.lapsedPay : []).filter((item) => item && typeof item === 'object'),
     // the pay that stopped last, also once detection has made its stream inactive (ledger stoppedPay)
     stopped: ctx.d.ledger.stoppedPay(),
@@ -221,18 +235,19 @@ function payModel(ctx) {
 function heroMain(ctx, v) {
   const { pos, estimated, showLive } = v;
   // the figure at the bank holds Cash in hand when it is shown, and says so (the caption lists it apart, as the clock does)
-  const bankName = handAccount(ctx) ? 'At the bank and in hand' : 'At the bank';
+  const bankName = v.hand ? 'At the bank and in hand' : 'At the bank';
+  const viewed = v.view.partial ? viewName(v.view.mode) : '';
   // one size for both readings, so a tap changes the figure and not its scale
   const ems = (estimated ? Math.max(figureEms(pos.live, true), figureEms(pos.bank, v.bankEst)) : figureEms(pos.bank, v.bankEst)) * 1.012;
   // a ticker of its own for each reading: a tap sets the other figure at once, with no roll through
   // values that neither the bank nor the estimate ever showed
-  const ticker = html`<nw-ticker data-island data-key="${showLive ? 'hero-live' : 'hero-bank'}"${attrs({
+  const ticker = html`<nw-ticker data-island data-key="${(showLive ? 'hero-live' : 'hero-bank') + (v.view.partial ? '-' + v.view.mode : '')}"${attrs({
     approx: showLive || v.bankEst,
     value: showLive ? pos.live : pos.bank,
     rate: showLive ? pos.rate : 0,
     t0: pos.at,
-    from: showLive && v.roll && !ctx.ui.heroMode ? v.seen.cents : null,
-    label: showLive ? 'Net worth, live estimate:' : 'Net worth ' + bankName.toLowerCase() + (v.bankEst ? ', with your own estimates:' : ':'),
+    from: showLive && v.roll && !v.view.partial && !ctx.ui.heroMode && !ctx.ui.worthViewed ? v.seen.cents : null,
+    label: (viewed ? viewed + ' view, not your full net worth. ' : '') + (showLive ? 'Net worth, live estimate:' : 'Net worth ' + bankName.toLowerCase() + (v.bankEst ? ', with your own estimates:' : ':')),
   })}></nw-ticker>`;
   const shown = showLive ? pos.live : pos.bank;
   const size = '--hero-ems:' + ems.toFixed(2) + ';' + toneStyle(shown);
@@ -240,14 +255,69 @@ function heroMain(ctx, v) {
 
   return html`
     <div class="sec-head">
-      <h2 class="lab" id="b-nw"><b>Net worth</b><i class="sep"></i>${showLive ? html`<span class="spot">Live</span>` : bankName}</h2>
-      ${estimated ? html`<button class="btn-link" type="button" data-action="board.hero">${showLive ? bankName : 'Live'}</button>` : ''}
+      <h2 class="lab" id="b-nw"><b>Net worth</b><i class="sep"></i>${viewed ? html`<span class="spot">${viewed}</span>` : showLive ? html`<span class="spot">Live</span>` : bankName}</h2>
+      ${estimated ? html`<button class="btn-link" type="button" data-action="board.hero">${!showLive ? 'Live' : viewed && !ctx.wide ? 'At the bank' : bankName}</button>` : ''}
     </div>
+    ${viewSwitch(v)}
     ${estimated
       ? html`<button class="hero-fig" type="button" data-action="board.hero" data-tone="${tone}" style="${size}">${ticker}<span class="vh">${showLive ? 'Show the figure ' + bankName.toLowerCase() : 'Show the live figure'}</span></button>`
       : html`<p class="hero-fig" data-tone="${tone}" style="${size}">${ticker}</p>`}
+    ${viewLine(ctx, v)}
     ${heroCaption(ctx, v)}
     ${heroMeta(ctx, v)}`;
+}
+
+const VIEW_NAMES = { full: 'Full picture', now: 'Right now', custom: 'Custom' };
+/** At most this many accounts are named one by one in the line under the figure. */
+const LEFT_NAMED = 3;
+
+function viewName(mode) {
+  return VIEW_NAMES[mode] || VIEW_NAMES.full;
+}
+
+/** The three views of net worth, at the top of the screen. Custom opens its switches. */
+function viewSwitch(v) {
+  const opt = (mode) => html`<button class="seg-opt" type="button" data-action="board.view" data-view="${mode}" aria-pressed="${v.view.mode === mode ? 'true' : 'false'}"${attrs({ 'aria-haspopup': mode === 'custom' ? 'dialog' : null })}>${VIEW_NAMES[mode]}</button>`;
+  return html`<div class="seg seg-block board-views" role="group" aria-label="What counts in the figure">${opt('full')}${opt('now')}${opt('custom')}</div>`;
+}
+
+/**
+ * What a view leaves out, one piece each: a whole group under its name, else its accounts by theirs; then pay earned and
+ * bills used, which takes the odd cent, so that the figure shown and the pieces add up to the full picture as printed.
+ */
+function leftPieces(ctx, v) {
+  const { view, pos, full } = v;
+  const pieces = [];
+  for (const group of WORTH_GROUPS) {
+    const left = view.left.filter((one) => one.group === group.key);
+    if (!left.length) continue;
+    const all = ctx.d.counted.filter((account) => worthGroup(account.type) === group.key).length === left.length;
+    const est = (one) => ownEstimate(ctx, one.account);
+    if (all || left.length > LEFT_NAMED) {
+      pieces.push({ key: group.key, name: all ? group.name : left.length + ' of ' + group.name.toLowerCase(), cents: left.reduce((n, one) => n + Math.round(one.value), 0), est: left.some(est) });
+    } else for (const one of left) pieces.push({ key: one.account.id, name: accountLabel(one.account, ctx.words), cents: Math.round(one.value), est: est(one) });
+  }
+  const whole = v.showLive || v.fullEstimated && ctx.ui.heroMode !== 'bank' ? Math.floor(full.live) : Math.round(full.bank);
+  const shown = v.showLive ? Math.floor(pos.live) : Math.round(pos.bank);
+  const rest = whole - shown - pieces.reduce((n, one) => n + one.cents, 0);
+  if (view.leftAccrued && ctx.ui.heroMode !== 'bank') pieces.push({ key: 'accrued', name: 'pay earned and bills used', cents: rest, est: true });
+  // with cash and cards out, so are the moves marked ahead of them
+  else if (rest !== 0) pieces.push({ key: 'tapped', name: 'payments not yet at the bank', cents: rest, est: true });
+  return { pieces, whole, out: whole - shown, est: v.fullEstimated && ctx.ui.heroMode !== 'bank' || pieces.some((one) => one.est) || v.bankEst };
+}
+
+/** Under the figure, while something is left out: that this is not the full net worth, what is out, and the full picture. */
+function viewLine(ctx, v) {
+  const change = v.view.mode === 'custom' ? html` <button class="btn-link" type="button" data-action="board.view" data-view="custom">Change</button>` : '';
+  if (!v.view.partial) {
+    if (v.view.mode === 'full') return '';
+    return html`<p class="cap board-viewline">Nothing is left out: this is your full net worth.${change}</p>`;
+  }
+  const { pieces, whole, out, est } = leftPieces(ctx, v);
+  return html`<div class="board-viewline is-partial" role="note">
+    <p><b class="spot">Not your full net worth.</b> Left out: ${pieces.map((one, i) => html`${i ? ', ' : ''}${one.name} <span class="nowrap">${inlineMoney(one.cents, { est: one.est, signed: true })}</span>`)}.${change}</p>
+    <p>Left out, all together: <span class="nowrap">${inlineMoney(out, { est, signed: true })}</span>${DOT}<span class="nowrap">full picture ${inlineMoney(whole, { est })}</span></p>
+  </div>`;
 }
 
 /** One line under the figure: what the live figure is made of, or when the bank reported its own. */
@@ -256,11 +326,12 @@ function heroCaption(ctx, v) {
   const behind = behindWords(ctx);
   const reported = whenText(ctx, pos.feedAt ?? pos.syncedAt, true) + (behind ? ' (' + behind + ')' : '');
   if (!showLive) {
-    const byHand = v.manualCount ? sayHtml('board.byHand', ctx.words, { accounts: plural(v.manualCount, 'account', 'accounts') }) : '';
+    const byHand = v.manualShown ? sayHtml('board.byHand', ctx.words, { accounts: plural(v.manualShown, 'account', 'accounts') }) : '';
     const on = v.historyDays > 0 ? 'in the ' + plural(v.historyDays, 'day', 'days') + ' on record' : 'yet';
     // "not found" is only for a record with no regular pay at all; pay the owner counts on arrival is said as that, and pay
     // that stopped by its last payday
-    const plain = estimated ? '' : !ctx.state.settings.smoothing
+    // (a view that leaves pay and bills out says so in its own line)
+    const plain = estimated || v.view.leftAccrued ? '' : !ctx.state.settings.smoothing
       ? sayHtml('board.plain.off', ctx.words)
       : v.payOnArrival
         ? sayHtml('board.plain.arrives', ctx.words, { name: v.payOnArrival })
@@ -275,9 +346,9 @@ function heroCaption(ctx, v) {
   const earliest = pos.receivables.reduce((day, item) => (day === null || item.since < day ? item.since : day), null);
   const held = pos.smoothing && pos.rate === 0 && pos.freshness !== 'fresh';
   // Cash in hand is part of the sum but not at the bank: listed apart whenever it is shown, as the clock says (3.7)
-  const hand = inHand(ctx);
+  const hand = v.hand ? inHand(ctx) : 0;
   const bits = [html`<span class="nowrap">At the bank ${money(pos.bank - hand)}</span>`];
-  if (handAccount(ctx)) bits.push(html`<span class="nowrap">in hand ${money(hand, { est: !isCountedCash(ctx.state, hand) })}</span>`);
+  if (v.hand) bits.push(html`<span class="nowrap">in hand ${money(hand, { est: !isCountedCash(ctx.state, hand) })}</span>`);
   // one live figure: the parts add up to the floored hero, so bills used takes the remainder (as Material)
   const bankC = Math.round(pos.bank);
   const recvC = Math.round(pos.receivable);
@@ -303,6 +374,12 @@ function heroCaption(ctx, v) {
 function handAccount(ctx) {
   const account = cashAccountOf(ctx.state);
   return account && !account.hidden && !isIdleCash(ctx.state, account) ? account : null;
+}
+
+/** Whether Cash in hand is part of the figures the view counts. */
+function handIn(ctx, view) {
+  const account = handAccount(ctx);
+  return !!account && view.counts(account);
 }
 
 /** Cash in hand is part of the figures and is not exactly the owner's latest count: the sums holding it are estimates. */
@@ -341,7 +418,8 @@ function yesterdayParts(y, smoothing, words) {
 
 /** Yesterday · this month · since last look. */
 function heroMeta(ctx, v) {
-  const { pos } = v;
+  // the days are the record's own in every view, and so is the change since the last look
+  const pos = v.full;
   const y = ctx.d.yesterday;
   const ret = ctx.d.retention();
   const items = [];
@@ -361,10 +439,10 @@ function heroMeta(ctx, v) {
         ? sayHtml('board.month.kept', ctx.words, { earned: inlineMoney(ret.earned, { est: pos.smoothing || pos.provisionalIn > 0 }) })
         : sayHtml('board.month.over', ctx.words, { earned: inlineMoney(ret.earned, { est: pos.smoothing || pos.provisionalIn > 0 }) })}</span>
   </div>`);
-  if (v.seen) {
+  if (v.seen && !v.view.partial) {
     items.push(html`<div class="tally-item">
       <span class="lab">Since last look</span>
-      ${money(pos.live - v.seen.cents, { est: v.estimated, signed: true })}
+      ${money(pos.live - v.seen.cents, { est: v.fullEstimated, signed: true })}
       <span class="cap">${whenText(ctx, v.seen.at)}</span>
     </div>`);
   }
@@ -380,7 +458,9 @@ function heroMore(ctx, v) {
   const slow = ratio(pos.slowAssets, pos.assets);
   const label = cover ? 'Assets against liabilities' : 'Assets ' + fmt(pos.assets) + ' against liabilities ' + fmt(pos.liabilities);
   let note = '';
-  if (v.manualCount && pos.slowAssets > 0) {
+  if (v.view.partial) {
+    note = html`${viewName(v.view.mode)} view: only what the figure at the top counts.`;
+  } else if (v.manualCount && pos.slowAssets > 0) {
     note = sayHtml('board.slow', ctx.words, { pct: fmtPct(slow, 0) });
   } else if (v.manualCount) {
     note = sayHtml('board.slow.none', ctx.words);
@@ -400,8 +480,8 @@ function heroMore(ctx, v) {
         <button class="btn-link" type="button" data-action="app.sheet" data-sheet="account">Add</button></p>`}
       <p class="board-liquid"><span class="lab"><b>Liquid</b></span>${money(pos.liquid, { est: liquidEst })}<span class="cap">cash minus cards</span></p>
     </div>
-    ${liquidAfter(v)}
-    ${y ? html`<p class="cap board-yesterday">Yesterday, ${fmtDate(y.day, 'short')}: ${yesterdayParts(y, pos.smoothing)}.</p>` : ''}`;
+    ${ctx.d.counted.every((account) => !['cash', 'card'].includes(worthGroup(account.type)) || v.view.counts(account)) ? liquidAfter(v) : ''}
+    ${y ? html`<p class="cap board-yesterday">Yesterday, ${fmtDate(y.day, 'short')}: ${yesterdayParts(y, v.full.smoothing)}.</p>` : ''}`;
 }
 
 /**
@@ -914,7 +994,7 @@ function principlesBlock(ctx) {
 /* ------------------------------------------------------------ G. figures */
 
 function worthData(ctx, v) {
-  const closes = ctx.d.recent(WORTH_DAYS).filter((c) => !v.firstDay || c.day >= v.firstDay);
+  const closes = v.view.closes(addDays(ctx.today, -(WORTH_DAYS - 1)), ctx.today).filter((c) => !v.firstDay || c.day >= v.firstDay);
   const cash = cashAccountOf(ctx.state);
   const countDays = new Set((cash && Array.isArray(cash.counts) ? cash.counts : [])
     .filter((c) => c && Number.isFinite(c.at)).map((c) => gameDay(c.at, ctx.state.settings.rolloverHour)));
@@ -963,9 +1043,9 @@ function figuresBlock(ctx, v) {
       <figure class="board-fig">
         <nw-chart data-island kind="worth" data="${JSON.stringify(worth.data)}"></nw-chart>
         <figcaption class="cap"><span class="lab"><b>Fig. 1</b></span>
-          ${v.pos.smoothing
-            ? html`${sayHtml('board.worth.lead', ctx.words, { days: plural(worth.count, 'day', 'days') })} Dotted: ${bankWhere(!!handAccount(ctx))}.${sayHtml('board.worth.tail', ctx.words)}`
-            : html`Net worth ${bankWhere(!!handAccount(ctx))}, the last ${plural(worth.count, 'day', 'days')}${worth.count < WORTH_DAYS ? html`: the record begins ${fmtDate(worth.from, 'short')}` : ''}.${sayHtml('board.worth.tail', ctx.words)}`}
+          ${v.view.partial ? html`<b>${viewName(v.view.mode)} view, not your full net worth.</b> ` : ''}${v.pos.smoothing
+            ? html`${sayHtml('board.worth.lead', ctx.words, { days: plural(worth.count, 'day', 'days') })} Dotted: ${bankWhere(v.hand)}.${sayHtml('board.worth.tail', ctx.words)}`
+            : html`Net worth ${bankWhere(v.hand)}, the last ${plural(worth.count, 'day', 'days')}${worth.count < WORTH_DAYS ? html`: the record begins ${fmtDate(worth.from, 'short')}` : ''}.${sayHtml('board.worth.tail', ctx.words)}`}
         </figcaption>
       </figure>
       <figure class="${cx('board-fig', !edge.from && 'is-empty')}">
@@ -1268,6 +1348,17 @@ function payRowOf(ctx, id, day) {
 }
 
 export const actions = {
+  /** Which view of net worth the figure shows. Custom opens its switches, the first time as the view it is opened from. */
+  'board.view': ({ data }) => {
+    const mode = data.view;
+    // the choice is this device's own way of looking: no Undo of something else takes it back
+    const chosen = showView(store.state.settings, mode);
+    const change = (s) => { s.settings.worthView = JSON.parse(JSON.stringify(chosen)); };
+    store.setUi({ worthViewed: true });
+    if (JSON.stringify(store.state.settings.worthView) !== JSON.stringify(chosen)) store.update(change, { past: change });
+    if (mode === 'custom') openSheet('worth');
+  },
+
   /** The hero is a button: one tap switches between the live figure and the bank's own. */
   'board.hero': () => {
     store.setUi({ heroMode: store.ui.heroMode === 'bank' ? 'live' : 'bank' });

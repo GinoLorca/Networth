@@ -6,6 +6,8 @@
  *   d.words                    'chess' | 'finance': the words this render's text is in
  *   d.today                    today's game day
  *   d.position                 ledger Position: cash, cards, liquid, assets, liabilities, bank, smooth, live, rate, receivables…
+ *   d.worthView                the view of net worth the Board shows: its position and closes, and what it leaves out (model/worthview.js)
+ *   d.counted                  the accounts that count in the record now, every group
  *   d.clock                    ledger Clock: cash, nextPayday, due[], shortfall, runwayDays, milestones…
  *   d.edge                     ledger Edge: kept, moved, unmoved, sweep suggestion, form, unbeaten
  *   d.round(day)               ledger Round for a day          d.todayRound / d.lastRound (latest round with a result, else yesterday)
@@ -43,6 +45,7 @@ import { byHandMonth } from './model/byhand.js';
 import { pace, paceMinDays, projectNetWorth, reserveGoal, incomeLadder, cardPayoff } from './model/forecast.js';
 import { topMerchants } from './model/classify.js';
 import { recentTransactions } from './model/recent.js';
+import { worthView } from './model/worthview.js';
 import { MATCH_FROM_DAY } from './model/detect.js';
 import { wordsMode } from './model/words.js';
 
@@ -72,6 +75,8 @@ export function makeDerived(state, now, opts) {
     words,
 
     get position() { return once('position', () => led().position()); },
+    get counted() { return once('counted', () => ['cash', 'asset', 'card', 'debt'].flatMap((group) => d.accounts(group))); },
+    get worthView() { return once('worthView', () => worthView(state.settings, led(), d.counted)); },
     get clock() { return once('clock', () => led().clock()); },
     get edge() { return once('edge', () => led().edge()); },
 

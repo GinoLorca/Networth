@@ -7,6 +7,8 @@
  *          .board-top marks the two bands that share the first screenful of a phone with today's standing
  * Hero:    .board-compo (the one line of composition) · .board-meta (yesterday, this month, last look)
  *          .board-split (+ .is-long) and .board-under (.board-under-note, .board-liquid) · .board-yesterday
+ * Views:   .board-views (the switch of the three views) · .board-viewline (+ .is-partial: what a view leaves out)
+ *          the switches of Custom are a sheet: .worth-group > .worth-row (+ .is-inner), .worth-now
  * Clock:   .board-due (what is due, up to three rows; .board-tag on a payment the owner sends) · .board-nodue
  *          .board-reserve · .board-runnote
  * Payments to make: .board-pay-col (wide: under the reserve) · .board-pay-band (phones) · .board-pay > .pay-row
@@ -23,6 +25,35 @@
 /* the hero is a button: the whole figure takes the tap */
 button.hero-fig { cursor: pointer; }
 button.hero-fig:focus-visible { outline-offset: 2px; }
+
+/* the three views of net worth, above the figure: Full picture · Right now · Custom */
+.board-views { margin: 10px 0 var(--s-2); grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.board-views .seg-opt { padding: 0 6px; letter-spacing: .09em; }
+.board-views .seg-opt:focus-visible { outline: 2px solid var(--spot); outline-offset: 3px; z-index: 1; }
+@media (max-width: 359px) { .board-views .seg-opt { padding: 0 3px; letter-spacing: .03em; } }
+@media (min-width: 720px) { .board-views { display: inline-grid; min-width: 27rem; } }
+
+/* while something is left out: a ruled note in the spot colour that nobody takes for the full figure */
+.board-viewline { max-width: 74ch; margin: 6px 0 9px; }
+.board-viewline.is-partial { padding: 7px 0 8px 11px; border-left: 3px solid var(--spot); font-size: .875rem; line-height: 1.45; color: var(--ink); }
+.board-viewline p + p { margin-top: 2px; }
+.board-viewline [data-fig] { font-family: var(--f-figure); font-size: 1.0625em; }
+.board-viewline [data-fig].est { font-style: italic; }
+.board-viewline .btn-link { margin-left: 6px; vertical-align: baseline; }
+
+/* the switches of the Custom view (views/sheet-worth.js) */
+.worth-now .cap { display: block; margin-top: 3px; }
+.worth-now .cap [data-fig] { font-family: var(--f-figure); font-size: 1.08em; }
+.worth-group { border-top: var(--rule-hair); padding: 4px 0; }
+.worth-list { border-bottom: var(--rule-hair); }
+.worth-row { gap: 10px; }
+.worth-row .switch-text { flex: 1 1 auto; min-width: 0; padding: 6px 0; font-size: .96875rem; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
+.worth-row .fig { flex: none; font-size: 1rem; white-space: nowrap; }
+.worth-note { display: block; font-size: .8125rem; font-weight: 400; color: var(--ink-2); }
+.worth-row.is-inner { padding-left: 16px; }
+.worth-row.is-inner .switch-text { font-weight: 400; }
+.worth-row.is-inner input { left: -16px; width: calc(100% + 16px); }
+.worth-row:has(input:not(:checked)) .fig { color: var(--ink-3); }
 
 /* the one line of composition under the figure */
 .board-compo { max-width: 86ch; }

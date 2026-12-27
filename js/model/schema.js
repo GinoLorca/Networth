@@ -473,6 +473,8 @@ export function defaultState(now) {
       insteads: ['Refilled my own', 'Ate what I brought', 'Sat somewhere free', 'Waited it out'],
       /** hide figures (bars and symbols only) — for opening the app in public */
       cover: false,
+      /** which view of net worth the Board shows on this device, and the owner's switches for it (worthview.js); null = the full picture */
+      worthView: null,
       /** labels for the purpose tags */
       purposes: { personal: 'Personal', work: 'Work', coaching: 'Coaching', studio: 'Studio' },
       /** merchant rules learned from the owner's corrections, applied before the built-in ones:

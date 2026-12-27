@@ -248,6 +248,14 @@ export function makeLedger(state, nowMs) {
      */
     invested: (fromDay, toDay) => investedBetween(core, fromDay, toDay),
     position: () => core.position(),
+    /**
+     * The same two, with only part of the record counted: a way of looking (worthview.js), never the record. `only` is
+     * { counts: (account) => boolean, accrued: boolean, tapped: boolean }: which accounts count, whether pay earned and
+     * bills used do, and whether moves marked ahead of the bank do. A close carries only what a chart of worth reads:
+     * { day, bank, smooth, reval, partial }.
+     */
+    positionOf: (only) => buildPosition(core, only),
+    closesOf: (only, fromDay, toDay) => viewedCloses(core, only, fromDay, toDay),
     closes: (fromDay, toDay) => closesBetween(core, fromDay, toDay),
     round: (day) => roundOn(core, day),
     monthTable: (ym) => monthTableOf(core, ym),
@@ -1536,6 +1544,33 @@ function closesBetween(core, fromDay, toDay) {
   return rows;
 }
 
+/** Closes with only part of the record counted (positionOf's `only`): the whole close less what each account left out was worth. */
+function viewedCloses(core, only, fromDay, toDay) {
+  const from = core.cal.num(fromDay);
+  const to = core.cal.num(toDay);
+  if (from === null || to === null) return [];
+  const ends = new Map(core.departed().map((one) => [one.holder.id, one]));
+  const left = [...core.accounts().values()]
+    .filter((holder) => !holder.hidden && (!holder.out || ends.has(holder.id)) && !only.counts(holder.account))
+    .map((holder) => ({ holder, end: ends.get(holder.id) || null, reval: !holder.bank || holder.marked ? seriesOf(core, holder).reval : new Map() }));
+  const rows = [];
+  for (let n = from; n <= Math.min(to, core.todayN); n++) {
+    const raw = rawClose(core, n);
+    const day = core.cal.day(n);
+    let bank = raw.bank;
+    let reval = (core.manual().reval.get(n) || 0) - sumOf(core.departed(), (one) => (n === one.n + 1 && !one.moved ? one.value : 0));
+    for (const { holder, end, reval: own } of left) {
+      if (!end || n <= end.n) bank -= accountValueAt(core, holder.id, day);
+      if (!end) reval -= own.get(n) || 0;
+      else if (n === end.n + 1 && !end.moved) reval += end.value;
+    }
+    const smooth = bank + (only.accrued ? raw.receivable - raw.payable : 0)
+      - (only.tapped ? provisionalThrough(core, n) - provisionalInThrough(core, n) : 0);
+    rows.push({ day, bank, smooth, reval, partial: n >= core.todayN || dataStatusOf(core, n, bucketOn(core, n)) !== 'final' });
+  }
+  return rows;
+}
+
 function dayClose(core, n) {
   const raw = rawClose(core, n);
   const before = rawClose(core, n - 1);
@@ -1579,17 +1614,19 @@ function principalPaid(core, bucket, n) {
 
 /* ---------------------------------------------------------------- position */
 
-function buildPosition(core) {
-  const totals = accountTotals(core);
-  const accruals = core.accruals();
+function buildPosition(core, only) {
+  const totals = accountTotals(core, only ? only.counts : null);
+  const all = core.accruals();
+  const accruals = only && !only.accrued ? { on: false, pay: [], bills: [] } : all;
   const point = accrualPoint(core, core.todayN);
   const pay = accrualLines(core, accruals.pay, point);
   const bills = accrualLines(core, accruals.bills, point);
   const receivable = sumOf(pay, (line) => line.amount);
   const payable = sumOf(bills, (line) => line.amount);
   const smooth = totals.bank + receivable - payable;
-  const provisional = provisionalThrough(core, core.todayN);
-  const provisionalIn = provisionalInThrough(core, core.todayN);
+  const tapped = !only || only.tapped;
+  const provisional = tapped ? provisionalThrough(core, core.todayN) : 0;
+  const provisionalIn = tapped ? provisionalInThrough(core, core.todayN) : 0;
   const rising = core.stopPoint === null ? risingDaily(pay) - risingDaily(bills) : 0;
   return {
     at: core.now,
@@ -1618,7 +1655,7 @@ function buildPosition(core) {
     freshness: freshnessOf(core),
     receivables: pay.map(shownLine),
     payables: bills.map(shownLine),
-    lapsedPay: lapsedPayOf(core, accruals.pay, point),
+    lapsedPay: lapsedPayOf(core, all.pay, point),
   };
 }
 
@@ -1703,10 +1740,10 @@ function stoppedPayOf(core) {
 }
 
 /** Now-values of the visible accounts by group; what is owned and what is owed, account by account. */
-function accountTotals(core) {
+function accountTotals(core, counts) {
   const totals = { cash: 0, cards: 0, investments: 0, slowAssets: 0, loans: 0, assets: 0, liabilities: 0, bank: 0 };
   for (const holder of core.accounts().values()) {
-    if (holder.out) continue;
+    if (holder.out || (counts && !counts(holder.account))) continue;
     const value = nowValueOf(core, holder);
     totals[totalOf(holder)] += value;
     totals.bank += value;

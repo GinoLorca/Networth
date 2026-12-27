@@ -342,7 +342,8 @@ test('round 7: the record says "at the bank and in hand" while Cash in hand is p
   const { readFileSync } = await import('node:fs');
   const board = readFileSync(new URL('../js/views/board.js', import.meta.url), 'utf8');
   const material = readFileSync(new URL('../js/views/material.js', import.meta.url), 'utf8');
-  assert.match(board, /Dotted: \$\{bankWhere\(!!handAccount\(ctx\)\)\}/, 'the Board\'s smoothed caption');
-  assert.match(board, /Net worth \$\{bankWhere\(!!handAccount\(ctx\)\)\}, the last/, 'the Board\'s plain caption');
+  assert.match(board, /const account = handAccount\(ctx\);\n  return !!account && view\.counts\(account\);/, 'and v.hand is Cash in hand while the view shown counts it');
+  assert.match(board, /Dotted: \$\{bankWhere\(v\.hand\)\}/, 'the Board\'s smoothed caption');
+  assert.match(board, /Net worth \$\{bankWhere\(v\.hand\)\}, the last/, 'the Board\'s plain caption');
   assert.match(material, /Dotted: ' \+ bankWhere\(m\.handCash\)/, 'Material\'s smoothed caption');
 });

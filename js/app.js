@@ -69,6 +69,7 @@ import { render as inletSheet, actions as inletActions, label as inletLabel } fr
 import { actions as inflowsActions } from './views/inflows.js';
 import { actions as flowplanActions } from './views/flowplan.js';
 import { render as stockSheet, actions as stockActions, label as stockLabel } from './views/sheet-stock.js';
+import { render as worthSheet, actions as worthActions, label as worthLabel } from './views/sheet-worth.js';
 import { render as wordsSheet, label as wordsLabel } from './views/sheet-words.js';
 import { phrase, say as sayWords, wordsMode, wordsOf } from './model/words.js';
 
@@ -115,6 +116,7 @@ const SHEETS = {
   habit: { render: habitSheet, label: habitLabel },
   inlet: { render: inletSheet, label: inletLabel },
   stock: { render: stockSheet, label: stockLabel },
+  worth: { render: worthSheet, label: worthLabel },
   words: { render: wordsSheet, label: wordsLabel },
 };
 
@@ -195,7 +197,7 @@ async function boot() {
 
   registerActions({ ...appActions, ...boardActions, ...scoresheetActions, ...materialActions, ...bookActions, ...analysisActions, ...flowsActions,
     ...settingsActions, ...connectActions, ...moveActions, ...planActions, ...sweepActions, ...txActions, ...dayActions,
-    ...accountActions, ...recurringActions, ...streamActions, ...habitActions, ...inletActions, ...stockActions, ...inflowsActions, ...flowplanActions });
+    ...accountActions, ...recurringActions, ...streamActions, ...habitActions, ...inletActions, ...stockActions, ...worthActions, ...inflowsActions, ...flowplanActions });
   bindActions(root);
   setServices({ toast, rerender: schedule });
 
