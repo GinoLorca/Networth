@@ -36,6 +36,7 @@ import { phrase, say, resultText as resultSign, wordsMode } from '../model/words
 import { sayHtml } from '../ui/say.js';
 import { categoryLabel, accountLabel, accountShort } from '../model/schema.js';
 import { cashFlowOf, payFlowOf } from '../model/cashflow.js';
+import { eachOf, isEven } from '../model/quantity.js';
 
 const DOW_LETTER = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const HALF = '½';
@@ -65,6 +66,11 @@ export function money(cents, opts = {}) {
   const text = opts.signed ? fmtSigned(cents, { decimals: opts.decimals ?? 2 }) : fmt(cents, { decimals: opts.decimals ?? 2 });
   const cls = cx('fig', opts.size && 'fig-' + opts.size, opts.est && 'est', opts.tint && tone(cents), opts.tint && opts.rim && 'rim', opts.cls);
   return html`<span class="${cls}">${opts.est ? html`<span class="approx">≈</span>` : ''}${text}</span>`;
+}
+
+/** "2 at $1,200.00 each": what one of `n` is worth when all of them come to `total`. The amount is covered in cover mode. */
+export function countedEach(n, total) {
+  return html`${n.toLocaleString('en-US')} at ${isEven(total, n) ? '' : 'about '}<span data-fig>${fmt(eachOf(total, n))}</span> each`;
 }
 
 /**

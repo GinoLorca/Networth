@@ -178,6 +178,10 @@
 .acct-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4) var(--s-4); align-items: start; }
 /* what it is worth, and under it what a fast sale would bring: an amount and its share, side by side where both labels fit */
 .acct-worth { display: flex; flex-direction: column; gap: var(--s-4); }
+.acct-qty { width: 100%; min-width: 0; }
+.acct-qty .field .input { max-width: 9rem; }
+output.acct-all { display: block; white-space: normal; margin-top: var(--s-2); color: var(--ink); font-variant-numeric: tabular-nums; }
+.acct-all:empty { display: none; }
 .acct-resale > .cap { margin-top: var(--s-2); }
 .acct-resale .acct-cash > span { font-size: 1.25rem; } /* as large as the % sign beside it, so both rules sit on one line */
 @media (max-width: 419px) { .acct-resale > .acct-pair { grid-template-columns: minmax(0, 1fr); } }

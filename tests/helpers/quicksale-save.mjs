@@ -38,7 +38,9 @@ function open(id, params = {}) {
     const tag = (new RegExp('<input[^>]*name="' + name + '"[^>]*>').exec(markup) || [''])[0];
     return tag ? { name, value: (/ value="([^"]*)"/.exec(tag) || ['', ''])[1] } : undefined;
   };
-  const elements = { value: first('value'), resale: first('resale'), quick: first('quick') };
+  const elements = { value: first('value'), resale: first('resale'), quick: first('quick'), qty: first('qty') };
+  const line = /<output[^>]*name="together"[^>]*>([^<]*)</.exec(markup);
+  if (line) elements.together = { name: 'together', value: line[1] };
   const form = { dataset: { id: id || '' }, elements, isConnected: true };
   const seen = () => [elements.resale.value, elements.quick.value];
   return {
@@ -46,12 +48,25 @@ function open(id, params = {}) {
     type(name, text) { elements[name].value = text; sheet.actions['account.touch']({ el: form, ev: { target: elements[name] } }); return seen(); },
     save(type = 'equipment') {
       const values = { type, basis: 'estimate', note: '', name: '' };
-      for (const name in elements) if (elements[name]) values[name] = elements[name].value;
+      for (const name in elements) if (elements[name] && name !== 'together') values[name] = elements[name].value;
       const before = store.state.accounts.length;
       sheet.actions['account.save']({ values, data: { id: id || '' } });
       const errors = store.ui.accountErrors ? store.ui.accountErrors.fields : null;
       const account = id ? store.state.accounts.find((a) => a.id === id) : store.state.accounts[store.state.accounts.length - 1];
       return errors ? { errors, added: store.state.accounts.length - before } : { balance: account.balance, quickSale: account.quickSale };
+    },
+    /** Type into several fields in turn, and what the line under How many says after it. */
+    fill(fields) { for (const name in fields) this.type(name, fields[name]); return elements.together.value; },
+    /** Save, and the whole of what is on the record: the count, the history, and net worth now and on two earlier days. */
+    record(type) {
+      const saved = this.save(type);
+      if (saved.errors) return saved;
+      setCtx();
+      const d = runtime.context().d;
+      const account = id ? store.state.accounts.find((a) => a.id === id) : store.state.accounts[store.state.accounts.length - 1];
+      return { ...saved, qty: account.qty, history: structuredClone(account.history), counted: d.valueOf(account), net: d.position.bank,
+        before: ['2026-06-10', '2026-06-15'].map((day) => d.closes(day, day)[0].bank),
+        today: (({ reval, result }) => ({ reval, result }))(d.closes('2026-06-16', '2026-06-16')[0]) };
     },
   };
 }
@@ -95,5 +110,40 @@ try {
   out.wasDebt = { first: f.seen(), back: f.type('resale', '450'), saved: f.save('other_asset') };
   start(); f = open(null, { type: 'loan' });
   out.loan = { fields: [f.elements.resale === undefined, f.elements.quick === undefined] };
+
+  // how many (model/quantity.js, tests/quantity.test.js)
+  const q = out.qty = {};
+  start(); f = open(null, { type: 'equipment' });
+  q.added = { first: [f.elements.qty.value, f.elements.together.value], line: f.fill({ value: '1,200', qty: '2' }), pair: f.seen(), back: f.fill({ resale: '900' }), saved: f.record() };
+  start(); f = open(null, { type: 'equipment' });
+  q.single = { line: f.fill({ value: '1,200' }), saved: f.record() };
+  start({ balance: 120000, quickSale: 0.75 }); f = open('acc_thing');
+  q.second = { first: [f.elements.qty.value, f.elements.together.value], line: f.fill({ qty: '2' }), pair: f.seen(), saved: f.record() };
+  f = open('acc_thing');
+  q.again = { markup: f.markup, pair: f.seen(), saved: f.record() };
+  f = open('acc_thing');
+  q.dearer = { line: f.fill({ value: '1,000' }), saved: f.record() };
+  f = open('acc_thing');
+  q.soldOne = { line: f.fill({ qty: '1' }), saved: f.record(), markup: open('acc_thing').markup };
+  q.refused = {};
+  for (const typed of ['', '0', '-1', '1.5', 'two', '10000', '1e3']) {
+    start({ balance: 120000, quickSale: 0.75 }); f = open('acc_thing');
+    q.refused[typed] = { line: f.fill({ qty: typed }), saved: f.record(), left: store.state.accounts[0].balance };
+  }
+  start({ balance: 100000000000, quickSale: 0.5 }); f = open('acc_thing');
+  q.tooMuch = { line: f.fill({ qty: '9999' }), saved: f.record() };
+  start(); f = open(null, { type: 'other_asset' });
+  q.many = { line: f.fill({ value: '3.33', qty: '1,250', quick: '66.67' }), saved: f.record('other_asset') };
+  // a purchase counted into the entry leaves half a cent each; the total never loses it
+  start({ balance: 100001, quickSale: 0.5, qty: 2 }); f = open('acc_thing');
+  q.uneven = { markup: f.markup, saved: f.record() };
+  f = open('acc_thing');
+  q.unevenMore = { line: f.fill({ qty: '4' }), saved: f.record() };
+  start({ balance: 240000, quickSale: 0.75, qty: 2 }); f = open('acc_thing', { type: 'receivable' });
+  q.owed = { field: f.elements.qty === undefined, saved: f.record('receivable') };
+  start({ balance: 240000, quickSale: 0.75, qty: 'many' }); f = open('acc_thing');
+  q.unreadable = { first: f.elements.qty.value, saved: f.record() };
+  start({ balance: 240000, quickSale: 0.75, qty: 2 }); setCtx();
+  q.row = String((await import(new URL('views/material.js', js))).render(runtime.context()));
 } catch (e) { out.error = e.stack; }
 process.stdout.write(JSON.stringify(out), () => process.exit(0));

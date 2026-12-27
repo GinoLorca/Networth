@@ -192,9 +192,11 @@ export const STREAM_KINDS = {
  * @property {number|null} minPayment      cards: minimum monthly payment, cents
  * @property {number|null} dueDay          cards/loans: day of month the payment is due (1-31)
  * @property {number|null} quickSale       assets: fraction (0..1) of value realistically raised in a fast sale
+ * @property {number|null} qty             assets slow to sell: how many this entry counts, 2 or more; null for one. `balance` and
+ *           every history entry are what all of them are worth together (model/quantity.js)
  * @property {{ payment: number, assumeScheduled: boolean }|null} loan   manual loans: monthly payment, cents; when no
  *           payment is seen in the feed, assume it is made on dueDay each month
- * @property {{ day: string, balance: number, note: string }[]} history  manual accounts: every value the owner entered, oldest first
+ * @property {{ day: string, balance: number, note: string, qty?: number }[]} history  manual accounts: every value the owner entered, oldest first
  * @property {string} purpose              one of PURPOSES
  * @property {string} note
  * @property {{ readAt: number, rows: number, first: string|null, last: string|null, askedFrom: string|null, askedTo: string|null, askedFromMs: number|null, askedToMs: number|null }|null} feed
@@ -376,7 +378,7 @@ export function makeAccount(fields = {}) {
     everyday: type === 'checking' || type === 'credit_card',
     reserve: type === 'savings', hidden: false,
     apr: null, limit: null, minPayment: null, dueDay: null,
-    quickSale: type === 'equipment' ? 0.5 : null,
+    quickSale: type === 'equipment' ? 0.5 : null, qty: null,
     loan: null, history: [], purpose: 'personal', note: '',
     feed: null, backfill: null, absent: null, gone: null, keep: false, back: null,
     stocks: null,
