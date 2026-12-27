@@ -8,8 +8,8 @@
 <meta name="description" content="Networth: a private net-worth board. It reads your bank feed itself; your data stays on your device.">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
-<meta name="networth-build" content="eb5027884c6f">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wHO/cyLZ5R92+U/dTJX5dgzOEPyieoOSjvyTESCVVfo=' 'sha256-EVBJw2Lz/BKwXyzdA7WKaPy9ZNiKeO7eeZ8Je7NXY6w='; style-src 'self' 'unsafe-inline'; style-src-elem 'sha256-rrcgv2y0KMkdT76+jAxvRcNQTlj6UpNB9oKKC0whQNA=' 'sha256-e/tbGNncdNoZz13l4nvoF3bB1VC0tPaMfOMw7T5fyIM=' 'sha256-00GezhcI1ZaVjjlOLV3RM8Tf1HypBFKnY9FwRJ+6MAI=' 'sha256-gnYLJzxOBPh5QgQbZIj2G+nvt/s7Fk7+giieAWglRVA=' 'sha256-mWyR0uEfYfOYn50RpiS4yHEIGUrIkBVIBlxANl9lID8=' 'sha256-YTRDt7PXjYzBkQkyfFA2AHGRdVUogW4SSHL9jbJ+Q08=' 'sha256-1CUa0sZUQ4JpPv4DC0AQgwjOwEnQ+0+T8bngLunVXyI=' 'sha256-aI2u0dVqAizfJ2Yur//5YJcN5nViEyNIlIPEHSKavdk=' 'sha256-+ElYrGma4N+3tSxwcOSe/XcF2qrL5kwmS0kdm0bwZb0=' 'sha256-FlJ8U1pK6jx8HYv83wej/d4PhPgGeYtYJOtMdI5Xd/0=' 'sha256-eAoKPya/ruITf5uUtSMR08ir0WDLMGsiVBK+s/UfCqk=' 'sha256-7++bcW6unXZ4TqF3yVZDWH2Zup0fPM9B6DVdnBZJtNk=' 'sha256-y0R0sGC9m2NVy5ezCDMVf+9AykMuwjyTSGMdoHg36xA=' 'sha256-eEeOYy22sdI6xurJjOLf6BpvLIG767+l4tB9zPSzXoo=' 'sha256-BH7SwzknVEcXg6G2n2ASkZcok2VcMPa1l1UiQf3zCeU='; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://beta-bridge.simplefin.org https://bridge.simplefin.org https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="networth-build" content="f2ea41887d37">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wHO/cyLZ5R92+U/dTJX5dgzOEPyieoOSjvyTESCVVfo=' 'sha256-o3EONgAxyYR65k3dUTY3ktB5b63c0YTucsAFm2AqIVI='; style-src 'self' 'unsafe-inline'; style-src-elem 'sha256-rrcgv2y0KMkdT76+jAxvRcNQTlj6UpNB9oKKC0whQNA=' 'sha256-e/tbGNncdNoZz13l4nvoF3bB1VC0tPaMfOMw7T5fyIM=' 'sha256-00GezhcI1ZaVjjlOLV3RM8Tf1HypBFKnY9FwRJ+6MAI=' 'sha256-gnYLJzxOBPh5QgQbZIj2G+nvt/s7Fk7+giieAWglRVA=' 'sha256-mWyR0uEfYfOYn50RpiS4yHEIGUrIkBVIBlxANl9lID8=' 'sha256-YTRDt7PXjYzBkQkyfFA2AHGRdVUogW4SSHL9jbJ+Q08=' 'sha256-1CUa0sZUQ4JpPv4DC0AQgwjOwEnQ+0+T8bngLunVXyI=' 'sha256-aI2u0dVqAizfJ2Yur//5YJcN5nViEyNIlIPEHSKavdk=' 'sha256-+ElYrGma4N+3tSxwcOSe/XcF2qrL5kwmS0kdm0bwZb0=' 'sha256-FlJ8U1pK6jx8HYv83wej/d4PhPgGeYtYJOtMdI5Xd/0=' 'sha256-eAoKPya/ruITf5uUtSMR08ir0WDLMGsiVBK+s/UfCqk=' 'sha256-7++bcW6unXZ4TqF3yVZDWH2Zup0fPM9B6DVdnBZJtNk=' 'sha256-y0R0sGC9m2NVy5ezCDMVf+9AykMuwjyTSGMdoHg36xA=' 'sha256-eEeOYy22sdI6xurJjOLf6BpvLIG767+l4tB9zPSzXoo=' 'sha256-BH7SwzknVEcXg6G2n2ASkZcok2VcMPa1l1UiQf3zCeU='; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://beta-bridge.simplefin.org https://bridge.simplefin.org https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#F3EDE1" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#15130F" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
@@ -4887,6 +4887,14 @@ const PHRASES = Object.freeze({
   // body; {round} is "Round 16" / "Day 16" (board.today.round) and amounts arrive formatted, the sign included
   'wrap.title': { chess: "{round} · cash {net} so far", finance: "{round} · net cash {net} so far" },
   'wrap.title.still': { chess: "{round} · no money in or out so far", finance: "{round} · no money in or out so far" },
+  // a wrap sent the morning after says no 'so far': the day is over
+  'wrap.title.late': { chess: "{round} · cash {net}", finance: "{round} · net cash {net}" },
+  'wrap.title.still.late': { chess: "{round} · no money in or out", finance: "{round} · no money in or out" },
+  // no bank reading for the day, and nothing else to count: never told as a day without money
+  'wrap.title.unread': { chess: "{round} · bank not read yet", finance: "{round} · bank not read yet" },
+  // the bank was read, but its own figures end before the day does (a feed refreshes about once a day)
+  'wrap.title.behind': { chess: "{round} · nothing reported yet", finance: "{round} · nothing reported yet" },
+  'wrap.behind': { chess: "The bank reports a day behind.", finance: "The bank reports a day behind." },
   'wrap.title.hidden': { chess: "{round} · tonight’s wrap", finance: "{round} · tonight’s wrap" },
   'wrap.body.hidden': { chess: "Tap to see money in and out.", finance: "Tap to see money in and out." },
   'wrap.flows': { chess: "{in} · {out}.", finance: "{in} · {out}." },
@@ -4894,10 +4902,10 @@ const PHRASES = Object.freeze({
   'wrap.out': { chess: "out {amount}", finance: "out {amount}" },
   'wrap.in.none': { chess: "nothing in", finance: "nothing in" },
   'wrap.out.none': { chess: "nothing out", finance: "nothing out" },
-  'wrap.noBank': { chess: "Bank not read today: {flows}", finance: "Bank not read today: {flows}" },
-  'wrap.noBank.still': { chess: "Bank not read today.", finance: "Bank not read today." },
-  'wrap.pencil': { chess: "{round} now {net}, in pencil.", finance: "{round} now {net}, provisional." },
-  'wrap.ink': { chess: "{round} in ink: {net}.", finance: "{round} final: {net}." },
+  'wrap.noBank': { chess: "Bank unread: {flows}", finance: "Bank unread: {flows}" },
+  'wrap.noBank.still': { chess: "Open Networth to count it.", finance: "Open Networth to count it." },
+  'wrap.pencil': { chess: "Update: {round} now {net}, in pencil.", finance: "Update: {round} now {net}, provisional." },
+  'wrap.ink': { chess: "Update: {round} in ink, {net}.", finance: "Update: {round} final, {net}." },
   // the day sheet's Money in and out
   'wrap.day.lede': { chess: "What the nightly wrap counts for this round: money that reached you, and money that left you.", finance: "What the nightly wrap counts for this day: money that reached you, and money that left you." },
   'wrap.day.counted': { chess: "Counted", finance: "Counted" },
@@ -25697,11 +25705,12 @@ function revisionOf(today, figs, sent) {
   const clause = (day) => ({ day, net: figs[day].in - figs[day].out, final: figs[day].status === 'final' });
   const known = (d) => d < today && isObject(figs[d]) && isObject(said[d]) && Number.isInteger(said[d].in) && Number.isInteger(said[d].out);
   const changed = (d) => known(d) && figs[d].in - figs[d].out !== said[d].in - said[d].out;
-  // the day leaving the window tonight has no later night, while yesterday's change can still be told on the next five:
-  // so a change to the leaving day comes first, and every change is told by its last night in the window
+  // the day before comes first: the bank reports it a day late, so on most nights its real figure is the news. Then the
+  // day leaving the window tonight, which has no later night (after a week with the app closed, both changed: a figure
+  // 8 days old must not take the place of yesterday's)
   const leaving = addDays(today, -WRAP_DAYS_BACK);
-  if (changed(leaving)) return clause(leaving);
   if (changed(yesterday)) return clause(yesterday);
+  if (changed(leaving)) return clause(leaving);
   const days = Object.keys(figs).filter((d) => d < yesterday).sort();
   // a changed day outranks one that only turned final, so that a day turning final every night never starves a change
   const moved = days.filter(changed);
@@ -25720,10 +25729,15 @@ function wrapText(fig, revision, wordMode, lock) {
   const hidden = { title: words('wrap.title.hidden', mode, { round }), body: words('wrap.body.hidden', mode), revised: false };
   if (lock !== 'show') return hidden;
   const moved = fig.in !== 0 || fig.out !== 0;
-  const title = moved ? words('wrap.title', mode, { round, net: '≈' + fmtSigned(fig.in - fig.out) }) : words('wrap.title.still', mode, { round });
+  const when = fig.late ? '.late' : '';
+  let title = words('wrap.title.still' + when, mode, { round });
+  if (moved) title = words('wrap.title' + when, mode, { round, net: '≈' + fmtSigned(fig.in - fig.out) });
+  else if (fig.noBank) title = words('wrap.title.unread', mode, { round });
+  else if (fig.behind) title = words('wrap.title.behind', mode, { round });
   let main = '';
   if (fig.noBank) main = moved ? words('wrap.noBank', mode, { flows: flowsOf(fig, mode) }) : words('wrap.noBank.still', mode);
   else if (moved) main = upperFirst(flowsOf(fig, mode));
+  else if (fig.behind) main = words('wrap.behind', mode);
   const clause = revision ? revisionWords(revision, mode) : '';
   let body = [main, clause].filter(Boolean).join(' ');
   let revised = !!clause;

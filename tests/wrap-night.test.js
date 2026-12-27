@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { createDecipheriv, createECDH, createPublicKey, hkdfSync, randomBytes, verify } from 'node:crypto';
 
 import { emptyDay } from '../js/model/wrap.js';
-import { readPushFile, readSentFile, recordSent, runWrap } from '../night/wrap.mjs';
+import { nightOf, readPushFile, readSentFile, recordSent, runWrap } from '../night/wrap.mjs';
 import { revisionOf as revisionOfJob } from '../js/model/wrap.js';
 
 const JOB = fileURLToPath(new URL('../night/wrap.mjs', import.meta.url));
@@ -210,7 +210,7 @@ test('the night job: one message per device, encrypted, signed, and recorded', a
       web_push: 8030,
       notification: {
         title: 'Round 16 · cash ≈+$28.20 so far',
-        body: 'In ≈$75.00 · out ≈$46.80. Round 15 now ≈−$428.77, in pencil.',
+        body: 'In ≈$75.00 · out ≈$46.80. Update: Round 15 now ≈−$428.77, in pencil.',
         navigate: APP + '#/board?sheet=day&s.day=2026-11-16',
         lang: 'en-US',
         tag: 'nightly-2026-11-16',
@@ -323,7 +323,7 @@ test('the night job: the first night, before any device wrote its file, sends ca
     const a = received.find((r) => r.path === '/QA-device-a');
     // every alert of today (12.00 + 15.00 + 8.25, none seen and no charge open) and both payments marked today
     assert.equal(decrypt(a.body, devices.dA).notification.title, 'Round 16 · cash ≈+$39.75 so far');
-    assert.equal(decrypt(a.body, devices.dA).notification.body, 'Bank not read today: in ≈$75.00 · out ≈$35.25.');
+    assert.equal(decrypt(a.body, devices.dA).notification.body, 'Bank unread: in ≈$75.00 · out ≈$35.25.');
     const sent = JSON.parse(readFileSync(join(dir, 'wrap/sent.json'), 'utf8'));
     assert.deepEqual(sent.days, { [TODAY]: { in: 7500, out: 3525, status: 'live', at: NOW } });
   } finally {
@@ -503,18 +503,18 @@ test('the night job: a revision clause that did not fit is not recorded, and is 
     let from = push.calls.length;
     await runIn(dir, '2026-11-18T02:33:00.000Z', push); // night 2
     const night2 = textOf(from);
-    assert.equal(night2.body, 'Bank not read today: nothing in · out ≈$1,234.56.', 'the clause did not fit');
+    assert.equal(night2.body, 'Bank unread: nothing in · out ≈$1,234.56.', 'the clause did not fit');
     let sent = JSON.parse(readFileSync(join(dir, 'wrap/sent.json'), 'utf8'));
     assert.deepEqual(sent.days[TODAY], { in: 7500, out: 4680, status: 'live', at: NOW }, 'November 16 is still as told');
     assert.equal(sent.days['2026-11-17'].out, 123456);
     from = push.calls.length;
     await runIn(dir, '2026-11-19T02:33:00.000Z', push); // night 3: a quiet day, so the clause fits
-    assert.equal(textOf(from).body, 'Bank not read today. Round 16 now ≈+$22.95, in pencil.');
+    assert.equal(textOf(from).body, 'Open Networth to count it. Update: Round 16 now ≈+$22.95, in pencil.');
     sent = JSON.parse(readFileSync(join(dir, 'wrap/sent.json'), 'utf8'));
     assert.equal(sent.days[TODAY].out, 5205, 'told, so recorded');
     from = push.calls.length;
     await runIn(dir, '2026-11-20T02:33:00.000Z', push); // night 4: nothing more to tell
-    assert.equal(textOf(from).body, 'Bank not read today.');
+    assert.equal(textOf(from).body, 'Open Networth to count it.');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -594,7 +594,7 @@ test('the night job: the backup run keeps the night’s figure and sends the ret
     const textOf = (from, path, device) => decrypt(push.calls.slice(from).find((c) => c.path === path).body, device).notification;
     await runIn(dir, NOW, push); // 21:33: dA gets 201 with the clause about November 15; dD gets 429
     const told = textOf(0, '/QA-device-a', devices.dA);
-    assert.equal(told.body, 'In ≈$75.00 · out ≈$46.80. Round 15 now ≈−$428.77, in pencil.');
+    assert.equal(told.body, 'In ≈$75.00 · out ≈$46.80. Update: Round 15 now ≈−$428.77, in pencil.');
     const first = JSON.parse(readFileSync(join(dir, 'wrap/sent.json'), 'utf8'));
     assert.deepEqual(first.last.revision, { day: '2026-11-15', net: -42877, final: false, told: true, in: 6000, out: 48877, status: 'provisional' }, 'the night’s clause is kept, told, with the figures it was built from');
     // a card alert at 22:00 changes November 16 between the two runs
@@ -604,7 +604,7 @@ test('the night job: the backup run keeps the night’s figure and sends the ret
     await runIn(dir, '2026-11-17T03:13:00.000Z', push); // 22:13: the backup tries dD alone
     assert.deepEqual(push.calls.slice(from).map((c) => c.path), ['/QD-busy']);
     const retried = textOf(from, '/QD-busy', devices.dD);
-    assert.equal(retried.body, 'In ≈$75.00 · out ≈$52.05. Round 15 now ≈−$428.77, in pencil.', 'the same clause the others got that night');
+    assert.equal(retried.body, 'In ≈$75.00 · out ≈$52.05. Update: Round 15 now ≈−$428.77, in pencil.', 'the same clause the others got that night');
     const second = JSON.parse(readFileSync(join(dir, 'wrap/sent.json'), 'utf8'));
     assert.deepEqual(second.days[TODAY], first.days[TODAY], 'today stays as the first run told it');
     assert.deepEqual(second.days['2026-11-15'], first.days['2026-11-15'], 'the revised day too');
@@ -612,7 +612,7 @@ test('the night job: the backup run keeps the night’s figure and sends the ret
     // the next night tells dA (told out 46.80 at 21:33) that November 16 changed
     const next = push.calls.length;
     await runIn(dir, '2026-11-18T02:33:00.000Z', push);
-    assert.equal(textOf(next, '/QA-device-a', devices.dA).body, 'Bank not read today. Round 16 now ≈+$22.95, in pencil.');
+    assert.equal(textOf(next, '/QA-device-a', devices.dA).body, 'Open Networth to count it. Update: Round 16 now ≈+$22.95, in pencil.');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -631,7 +631,7 @@ test('the night job: a retried device gets the clause the first run told, and no
     let from = push.calls.length;
     await runIn(dir, '2026-11-18T02:33:00.000Z', push); // night 2 at 21:33: dA gets the clause, dD (shows amounts) 429
     const a = textOf(from, '/QA-device-a', devices.dA);
-    assert.equal(a.body, 'Bank not read today. Round 16 now ≈+$22.95, in pencil.');
+    assert.equal(a.body, 'Open Networth to count it. Update: Round 16 now ≈+$22.95, in pencil.');
     answers['/QD-busy'] = 201;
     from = push.calls.length;
     await runIn(dir, '2026-11-18T03:13:00.000Z', push); // the backup
@@ -714,7 +714,7 @@ test('the night job: a clause the backup run first brings to a lock screen that 
     let from = push.calls.length;
     await runIn(dir, '2026-11-17T03:13:00.000Z', push);
     assert.deepEqual(push.calls.slice(from).map((c) => c.path), ['/QD-busy']);
-    assert.equal(textOf(from, '/QD-busy', devices.dD).body, 'In ≈$75.00 · out ≈$46.80. Round 15 now ≈−$428.77, in pencil.');
+    assert.equal(textOf(from, '/QD-busy', devices.dD).body, 'In ≈$75.00 · out ≈$46.80. Update: Round 15 now ≈−$428.77, in pencil.');
     const second = JSON.parse(readFileSync(join(dir, 'wrap/sent.json'), 'utf8'));
     assert.deepEqual(second.days['2026-11-15'], { in: 6000, out: 48877, status: 'provisional', at: '2026-11-17T03:13:00.000Z' }, 'now told');
     assert.equal(second.last.revision.told, true);
@@ -1018,4 +1018,113 @@ test('the night job: a manual run after the wrap keeps the night’s clause over
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/* ------------------------------------------------------------------------- runs that start at any other time */
+
+const sentOf = (dir) => JSON.parse(readFileSync(join(dir, 'wrap/sent.json'), 'utf8'));
+const noteTo = (push, from = 0) => decrypt(push.calls.slice(from).find((c) => c.path === '/QA-device-a').body, devices.dA).notification;
+
+test('the night a run tells, by the clock: the evening, nothing overnight, the day before from 8 AM', () => {
+  const at = (iso) => { const n = nightOf(Date.parse(iso)); return n.day.slice(5) + ' ' + n.phase; };
+  assert.equal(at('2026-11-17T02:32:59Z'), '11-15 late', '9:32 PM: tonight is not due yet');
+  assert.equal(at('2026-11-17T02:33:00Z'), '11-16 evening', '9:33 PM');
+  assert.equal(at('2026-11-17T04:59:59Z'), '11-16 evening', '11:59 PM');
+  assert.equal(at('2026-11-17T05:00:00Z'), '11-16 hold', 'midnight');
+  assert.equal(at('2026-11-17T09:11:00Z'), '11-16 hold', '4:11 AM, a new game day: not told as a day without money');
+  assert.equal(at('2026-11-17T12:59:00Z'), '11-16 hold', '7:59 AM');
+  assert.equal(at('2026-11-17T13:00:00Z'), '11-16 late', '8 AM');
+  assert.equal(at('2026-11-18T00:52:00Z'), '11-16 late', '7:52 PM the next day, 22 hours late');
+  // daylight saving: 9:33 PM and 8 AM are the owner's own, on both sides
+  assert.equal(at('2027-03-14T01:33:00Z'), '03-12 late', '8:33 PM EST');
+  assert.equal(at('2027-03-15T01:33:00Z'), '03-14 evening', '9:33 PM EDT');
+  assert.equal(at('2027-11-08T02:33:00Z'), '11-07 evening', '9:33 PM EST');
+});
+
+test('a run GitHub starts at 4:11 AM sends nothing, and the first one after 8 AM tells the night it was for, once', async () => {
+  const dir = dataFolder();
+  try {
+    const push = pushService();
+    const before = readFileSync(join(dir, 'wrap/sent.json'), 'utf8');
+    assert.equal((await runIn(dir, '2026-11-17T09:11:00.000Z', push)).status, 'held');
+    assert.equal(push.calls.length, 0);
+    assert.equal(readFileSync(join(dir, 'wrap/sent.json'), 'utf8'), before, 'nothing written');
+    const late = await runIn(dir, '2026-11-17T13:33:00.000Z', push);
+    assert.deepEqual([late.status, late.today], ['sent', TODAY]);
+    const note = noteTo(push);
+    assert.equal(note.title, 'Round 16 · cash ≈+$28.20');
+    assert.equal(note.tag, 'nightly-' + TODAY);
+    assert.ok(note.navigate.endsWith('s.day=' + TODAY), note.navigate);
+    const count = push.calls.length;
+    for (const iso of ['2026-11-17T15:33:00.000Z', '2026-11-17T21:33:00.000Z']) assert.equal((await runIn(dir, iso, push)).status, 'skipped');
+    assert.equal(push.calls.length, count, 'told once');
+    // that evening is a night of its own
+    const next = await runIn(dir, '2026-11-18T02:33:00.000Z', push);
+    assert.deepEqual([next.status, next.today], ['sent', '2026-11-17']);
+    assert.equal(sentOf(dir).last.day, '2026-11-17');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a night told in the evening is not told again by any later run, whatever test ran in between', async () => {
+  const dir = dataFolder();
+  try {
+    const push = pushService();
+    assert.equal((await runIn(dir, NOW, push)).status, 'sent');
+    const count = push.calls.length;
+    for (const iso of ['2026-11-17T03:33:00.000Z', '2026-11-17T09:11:00.000Z', '2026-11-17T14:00:00.000Z']) {
+      assert.ok(['skipped', 'held'].includes((await runIn(dir, iso, push)).status), iso);
+    }
+    assert.equal(push.calls.length, count);
+    // the owner's test at 10 AM takes `last` for the new day: the evening's wrap is still known to have gone out
+    assert.equal((await runIn(dir, '2026-11-17T15:00:00.000Z', push, { scheduled: false })).status, 'sent');
+    const tested = push.calls.length;
+    assert.equal((await runIn(dir, '2026-11-17T16:00:00.000Z', push)).status, 'skipped');
+    assert.equal(push.calls.length, tested);
+    // and that test does not stand for the new night
+    assert.equal((await runIn(dir, '2026-11-18T02:33:00.000Z', push)).status, 'sent');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the record of a run before the wrap was due (4 AM, in the old way) does not take the evening’s wrap away', async () => {
+  const dir = dataFolder();
+  try {
+    const push = pushService();
+    const at = '2026-11-16T09:11:38.000Z'; // 4:11 AM on November 16: told as empty
+    const old = {
+      format: 'sent/1',
+      days: { '2026-11-15': { in: 0, out: 0, status: 'live', at: '2026-11-15T09:20:00.000Z' }, [TODAY]: { in: 0, out: 0, status: 'live', at } },
+      last: { at, day: TODAY, sent: 2, dead: [], problems: [], devices: { dA: 201, dB: 201 }, revision: null, event: 'schedule', scheduled: true, schedules: 1 },
+    };
+    writeFileSync(join(dir, 'wrap/sent.json'), JSON.stringify(old));
+    // that afternoon the day before is not sent once more: its change comes as the evening's update
+    assert.equal((await runIn(dir, '2026-11-16T21:00:00.000Z', push)).status, 'skipped');
+    assert.equal(push.calls.length, 0);
+    assert.equal((await runIn(dir, NOW, push)).status, 'sent');
+    assert.equal(noteTo(push).body, 'In ≈$75.00 · out ≈$46.80. Update: Round 15 now ≈−$428.77, in pencil.');
+    assert.deepEqual([sentOf(dir).days[TODAY].in, sentOf(dir).days[TODAY].out], [7500, 4680], 'the empty figure is replaced');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('started by a device’s write or on request, the job is the night’s own wrap; without the input it is a test', async () => {
+  const dir = dataFolder();
+  try {
+    received.length = 0;
+    assert.equal((await run(dir, { GITHUB_EVENT_NAME: 'push', WRAP_NOW: '2026-11-16T20:00:00.000Z' })).code, 0);
+    assert.equal(received.length, 0, 'an afternoon write sends nothing');
+    assert.equal((await run(dir, { GITHUB_EVENT_NAME: 'workflow_dispatch' }, ['--scheduled'])).code, 0);
+    assert.equal(sentOf(dir).last.event, 'schedule');
+    assert.equal(sentOf(dir).last.scheduled, true);
+    const count = received.length;
+    const again = await run(dir, { GITHUB_EVENT_NAME: 'push', WRAP_NOW: '2026-11-17T03:00:00.000Z' });
+    assert.match(again.out, /sent 0|already sent/);
+    assert.ok(received.slice(count).every((r) => r.path === '/QD-busy'), 'only the device whose push service was busy');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the workflow: started by a device’s write but not by its own record, on request, and on the branch as it is now', () => {
+  const yml = readFileSync(fileURLToPath(new URL('../night/wrap.yml.txt', import.meta.url)), 'utf8');
+  assert.match(yml, /paths: \['wrap\/\*\.json', '!wrap\/sent\.json'\]/);
+  assert.match(yml, /ref: \$\{\{ github\.ref_name \}\}\n {10}path: data/, 'a run that waited sees what the one before it sent');
+  assert.match(yml, /wrap\.mjs data \$\{\{ inputs\.night && '--scheduled' \|\| '' \}\}/);
+  assert.match(yml, /concurrency: wrap/);
 });

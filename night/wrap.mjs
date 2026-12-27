@@ -2,6 +2,11 @@
  * The night job of the nightly wrap: `node night/wrap.mjs <dataDir> [--dry]`, run by GitHub Actions in the private
  * data repository (night/wrap.yml.txt), with the public repository checked out beside it for this code.
  *
+ *  0. A scheduled run tells one night, whatever time it starts at (GitHub starts scheduled runs hours late, by up to 22
+ *     in November and December 2026, and leaves some out): from 9:33 PM to midnight the day that is ending; from
+ *     midnight to 8 AM nothing (it would wake the owner, and from 4 AM the new day is empty); from 8 AM to 9:33 PM the
+ *     day before, only when its wrap never went out. So the job may be started as often as is useful, by GitHub's
+ *     schedule, by a device's write (`push`) or on request with the input `night`: a night is told once (nightOf).
  *  1. A scheduled run once tonight's scheduled wrap went out (a scheduled run of tonight delivered to a device, as
  *     sent.json's `last.scheduled` says, whatever ran after it) is the backup: it goes ahead only for the devices whose
  *     push service failed for a while last time (no answer, 429 or 5xx), and sends to them alone; with none, it exits.
@@ -30,7 +35,7 @@
  *     figure.
  *
  * Environment: VAPID_PRIVATE_KEY (the 32-byte private scalar, base64url; not needed with --dry); TZ, the owner's zone
- * (the game day reads local time); GITHUB_EVENT_NAME, 'schedule' for a scheduled run (or --scheduled). For tests:
+ * (the game day reads local time); GITHUB_EVENT_NAME, 'schedule' or 'push' for a scheduled run (or --scheduled). For tests:
  * WRAP_PUSH_VIA, an http origin every message is sent to instead of its push service (a local stub), and WRAP_NOW,
  * an ISO time to use as now.
  */
@@ -43,7 +48,7 @@ import { fileURLToPath } from 'node:url';
 import { nightFigures, pickDay, pushPayload, readWrapFile, revisionOf, wrapText } from '../js/model/wrap.js';
 import { ALERT_MAX_BYTES } from '../js/model/alerts.js';
 import { readIncomeFile, sourceIdOf } from '../js/model/income.js';
-import { addDays, gameDay, gameDayStartMs, isYmd } from '../js/model/dates.js';
+import { addDays, gameDay, gameDayStartMs, isYmd, parts, ymd } from '../js/model/dates.js';
 import { wordsMode } from '../js/model/words.js';
 import { encrypt, send, vapidAuthorization, vapidJwt, vapidKeys } from './push.mjs';
 
@@ -52,6 +57,9 @@ export const PUSH_FORMAT = 'push/1';
 export const VAPID_FORMAT = 'vapid/1';
 /** sent.json keeps this many days. */
 export const SENT_DAYS = 14;
+/** The wrap goes out from this local time on, until midnight; one that did not waits for the morning. */
+export const NIGHT_AT = { hour: 21, minute: 33 };
+export const MORNING_HOUR = 8;
 /** The push services a message may go to: Apple's, and Google's should the Mac app be a Chrome install. */
 const PUSH_HOSTS = [/^[a-z0-9-]+(\.[a-z0-9-]+)*\.push\.apple\.com$/, /^fcm\.googleapis\.com$/];
 const DEVICE = /^[A-Za-z0-9_-]{1,40}$/;
@@ -300,10 +308,37 @@ function readText(path) {
 
 /* ------------------------------------------------------------------------------------------------- the run */
 
+/** When a day's wrap is due: 9:33 PM local time on that day (epoch ms). */
+export function dueMs(day) {
+  const { y, m, d } = parts(day);
+  return new Date(y, m - 1, d, NIGHT_AT.hour, NIGHT_AT.minute).getTime();
+}
+
+/**
+ * The night a scheduled run tells, from the clock alone: `evening` the day that is ending, `late` the day before (its
+ * wrap did not go out in time), `hold` nothing now (midnight to MORNING_HOUR).
+ * @returns {{ day: string, phase: 'evening'|'hold'|'late' }}
+ */
+export function nightOf(nowMs) {
+  const day = ymd(nowMs);
+  if (nowMs >= dueMs(day)) return { day, phase: 'evening' };
+  return { day: addDays(day, -1), phase: new Date(nowMs).getHours() < MORNING_HOUR ? 'hold' : 'late' };
+}
+
+/**
+ * The night's earlier `last`, or null. One from before the wrap was due does not stand for the night: a scheduled run
+ * then told a day that had hardly begun (every run until December 27, 2026), and only a test's clause is kept.
+ */
+function lastOfNight(last, day) {
+  if (!last || last.day !== day) return null;
+  if (Date.parse(last.at) >= dueMs(day)) return last;
+  return last.event === 'manual' ? { ...last, scheduled: false, schedules: 0 } : null;
+}
+
 /**
  * One night: build every device's message and send it (or print it, with `dry`). A scheduled run that finds today
  * already sent tries again only the devices whose last status was 0, 429 or 5xx (`prior`: the night's earlier run).
- * @returns {Promise<{ status: 'sent'|'skipped'|'dry', today: string, sent: number, dead: string[], problems: object[],
+ * @returns {Promise<{ status: 'sent'|'skipped'|'held'|'dry', today: string, sent: number, dead: string[], problems: object[],
  *   messages: object[], devices: Object<string, number|string>, revised: boolean, prior: object|null }>}
  */
 export async function runWrap(dataDir, { dry = false, scheduled = false, nowMs = Date.now(), secret = '', via = null, fetchImpl = fetch } = {}) {
@@ -314,7 +349,8 @@ export async function runWrap(dataDir, { dry = false, scheduled = false, nowMs =
   }
   const freshest = files.slice().sort((a, b) => Date.parse(b.writtenAt) - Date.parse(a.writtenAt))[0];
   const rollover = freshest ? freshest.rollover : 4;
-  const today = gameDay(nowMs, rollover);
+  const due = scheduled ? nightOf(nowMs) : null;
+  const today = due ? due.day : gameDay(nowMs, rollover);
   const wrapDir = join(dataDir, 'wrap');
   const sent = readSentFile(isRealDir(wrapDir) ? readRegular(join(wrapDir, 'sent.json')) : null);
   const result = { status: 'sent', today, sent: 0, dead: [], problems: [], messages: [], devices: {}, revised: false, prior: null };
@@ -322,7 +358,16 @@ export async function runWrap(dataDir, { dry = false, scheduled = false, nowMs =
   // failed for a while (a manual run, the owner's test, does not stand for the night: the scheduled wrap goes to every
   // device after it)
   let only = null;
-  const tonight = sent.last && sent.last.day === today ? sent.last : null;
+  const tonight = lastOfNight(sent.last, today);
+  if (due && !dry) {
+    // told already, though a test for another day has taken `last` since; in the morning any record of the day counts
+    const was = sent.days[today];
+    const told = !tonight && !!was && (due.phase === 'late' || Date.parse(was.at) >= dueMs(today));
+    if (due.phase === 'hold' || told) {
+      result.status = due.phase === 'hold' ? 'held' : 'skipped';
+      return result;
+    }
+  }
   if (scheduled && !dry && tonight && tonight.scheduled) {
     const prior = tonight;
     only = new Set(Object.entries(prior ? prior.devices : {}).filter(([, status]) => transient(status)).map(([device]) => device));
@@ -360,7 +405,9 @@ export async function runWrap(dataDir, { dry = false, scheduled = false, nowMs =
   const { figs } = nightFigures(files, late);
   const todayFile = pickDay(files, today);
   const readAt = todayFile && todayFile.readAt ? Date.parse(todayFile.readAt) : NaN;
-  const night = { day: today, in: figs[today].in, out: figs[today].out, noBank: !(readAt >= gameDayStartMs(today, rollover)) };
+  // the bank's own figures end before the wrap was due: a day with nothing on record is not yet a day without money
+  const dataAt = todayFile && todayFile.dataAt ? Date.parse(todayFile.dataAt) : NaN;
+  const night = { day: today, in: figs[today].in, out: figs[today].out, noBank: !(readAt >= gameDayStartMs(today, rollover)), behind: !(dataAt >= dueMs(today)), late: !!due && due.phase === 'late' };
   // a backup run sends the devices it tries again the clause the night's first run told (its figures are now told); any
   // other run of the night carries the clause the night already told (its message replaces the earlier one on the lock
   // screen: the same tag), unless there is newer news: that day's figure or status is no longer what it told, or the
@@ -474,7 +521,7 @@ async function main(argv, env) {
   const args = argv.slice(2);
   const dataDir = args.find((a) => !a.startsWith('--'));
   const dry = args.includes('--dry');
-  const scheduled = args.includes('--scheduled') || env.GITHUB_EVENT_NAME === 'schedule';
+  const scheduled = args.includes('--scheduled') || ['schedule', 'push'].includes(env.GITHUB_EVENT_NAME);
   if (!dataDir || !existsSync(dataDir)) {
     console.error('usage: node night/wrap.mjs <dataDir> [--dry] [--scheduled]');
     return 2;
@@ -499,6 +546,7 @@ async function main(argv, env) {
     return 1;
   }
   if (result.status === 'skipped') console.log('wrap: already sent for ' + result.today + '; nothing to do');
+  else if (result.status === 'held') console.log('wrap: ' + result.today + ' waits for the morning; nothing to do');
   else if (result.status === 'dry') for (const m of result.messages) console.log(JSON.stringify(m));
   else console.log('wrap: ' + result.today + (result.prior ? ' (tried again)' : '') + ': sent ' + result.sent + ', turned off ' + result.dead.length + ', problems ' + result.problems.length);
   // no night key, one that does not parse, or one that is not the one the devices subscribed with, can send nothing on

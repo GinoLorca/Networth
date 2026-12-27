@@ -1023,6 +1023,14 @@ export const PHRASES = Object.freeze({
   // body; {round} is "Round 16" / "Day 16" (board.today.round) and amounts arrive formatted, the sign included
   'wrap.title': { chess: "{round} · cash {net} so far", finance: "{round} · net cash {net} so far" },
   'wrap.title.still': { chess: "{round} · no money in or out so far", finance: "{round} · no money in or out so far" },
+  // a wrap sent the morning after says no 'so far': the day is over
+  'wrap.title.late': { chess: "{round} · cash {net}", finance: "{round} · net cash {net}" },
+  'wrap.title.still.late': { chess: "{round} · no money in or out", finance: "{round} · no money in or out" },
+  // no bank reading for the day, and nothing else to count: never told as a day without money
+  'wrap.title.unread': { chess: "{round} · bank not read yet", finance: "{round} · bank not read yet" },
+  // the bank was read, but its own figures end before the day does (a feed refreshes about once a day)
+  'wrap.title.behind': { chess: "{round} · nothing reported yet", finance: "{round} · nothing reported yet" },
+  'wrap.behind': { chess: "The bank reports a day behind.", finance: "The bank reports a day behind." },
   'wrap.title.hidden': { chess: "{round} · tonight’s wrap", finance: "{round} · tonight’s wrap" },
   'wrap.body.hidden': { chess: "Tap to see money in and out.", finance: "Tap to see money in and out." },
   'wrap.flows': { chess: "{in} · {out}.", finance: "{in} · {out}." },
@@ -1030,10 +1038,10 @@ export const PHRASES = Object.freeze({
   'wrap.out': { chess: "out {amount}", finance: "out {amount}" },
   'wrap.in.none': { chess: "nothing in", finance: "nothing in" },
   'wrap.out.none': { chess: "nothing out", finance: "nothing out" },
-  'wrap.noBank': { chess: "Bank not read today: {flows}", finance: "Bank not read today: {flows}" },
-  'wrap.noBank.still': { chess: "Bank not read today.", finance: "Bank not read today." },
-  'wrap.pencil': { chess: "{round} now {net}, in pencil.", finance: "{round} now {net}, provisional." },
-  'wrap.ink': { chess: "{round} in ink: {net}.", finance: "{round} final: {net}." },
+  'wrap.noBank': { chess: "Bank unread: {flows}", finance: "Bank unread: {flows}" },
+  'wrap.noBank.still': { chess: "Open Networth to count it.", finance: "Open Networth to count it." },
+  'wrap.pencil': { chess: "Update: {round} now {net}, in pencil.", finance: "Update: {round} now {net}, provisional." },
+  'wrap.ink': { chess: "Update: {round} in ink, {net}.", finance: "Update: {round} final, {net}." },
   // the day sheet's Money in and out
   'wrap.day.lede': { chess: "What the nightly wrap counts for this round: money that reached you, and money that left you.", finance: "What the nightly wrap counts for this day: money that reached you, and money that left you." },
   'wrap.day.counted': { chess: "Counted", finance: "Counted" },

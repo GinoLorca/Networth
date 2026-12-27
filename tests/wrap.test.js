@@ -394,31 +394,31 @@ test('the words: the usual night, in Chess and Finance words', () => {
   const revision = { day: '2026-11-15', net: -1240, final: false };
   assert.deepEqual(wrapText(night(18000, 13790), revision, 'chess', 'show'), {
     title: 'Round 16 · cash ≈+$42.10 so far',
-    body: 'In ≈$180.00 · out ≈$137.90. Round 15 now ≈−$12.40, in pencil.',
+    body: 'In ≈$180.00 · out ≈$137.90. Update: Round 15 now ≈−$12.40, in pencil.',
     revised: true,
   });
   assert.deepEqual(wrapText(night(18000, 13790), revision, 'finance', 'show'), {
     title: 'Day 16 · net cash ≈+$42.10 so far',
-    body: 'In ≈$180.00 · out ≈$137.90. Day 15 now ≈−$12.40, provisional.',
+    body: 'In ≈$180.00 · out ≈$137.90. Update: Day 15 now ≈−$12.40, provisional.',
     revised: true,
   });
 });
 
 test('the words: a day turned final is in ink, without the approximately sign', () => {
   const revision = { day: '2026-11-14', net: 310, final: true };
-  assert.equal(wrapText(night(18000, 13790), revision, 'chess', 'show').body, 'In ≈$180.00 · out ≈$137.90. Round 14 in ink: +$3.10.');
-  assert.equal(wrapText(night(18000, 13790), revision, 'finance', 'show').body, 'In ≈$180.00 · out ≈$137.90. Day 14 final: +$3.10.');
+  assert.equal(wrapText(night(18000, 13790), revision, 'chess', 'show').body, 'In ≈$180.00 · out ≈$137.90. Update: Round 14 in ink, +$3.10.');
+  assert.equal(wrapText(night(18000, 13790), revision, 'finance', 'show').body, 'In ≈$180.00 · out ≈$137.90. Update: Day 14 final, +$3.10.');
 });
 
 test('the words: the bank not read today', () => {
   assert.deepEqual(wrapText(night(0, 2375, { noBank: true }), null, 'chess', 'show'), {
     title: 'Round 16 · cash ≈−$23.75 so far',
-    body: 'Bank not read today: nothing in · out ≈$23.75.',
+    body: 'Bank unread: nothing in · out ≈$23.75.',
     revised: false,
   });
   assert.deepEqual(wrapText(night(0, 2375, { noBank: true }), null, 'finance', 'show'), {
     title: 'Day 16 · net cash ≈−$23.75 so far',
-    body: 'Bank not read today: nothing in · out ≈$23.75.',
+    body: 'Bank unread: nothing in · out ≈$23.75.',
     revised: false,
   });
 });
@@ -427,12 +427,12 @@ test('the words: with the bank not read today, a revision clause still fits, in 
   const revision = { day: '2026-11-15', net: -400, final: false };
   assert.deepEqual(wrapText(night(0, 900, { noBank: true }), revision, 'chess', 'show'), {
     title: 'Round 16 · cash ≈−$9.00 so far',
-    body: 'Bank not read today: nothing in · out ≈$9.00. Round 15 now ≈−$4.00, in pencil.',
+    body: 'Bank unread: nothing in · out ≈$9.00. Update: Round 15 now ≈−$4.00, in pencil.',
     revised: true,
   });
   assert.deepEqual(wrapText(night(0, 900, { noBank: true }), revision, 'finance', 'show'), {
     title: 'Day 16 · net cash ≈−$9.00 so far',
-    body: 'Bank not read today: nothing in · out ≈$9.00. Day 15 now ≈−$4.00, provisional.',
+    body: 'Bank unread: nothing in · out ≈$9.00. Update: Day 15 now ≈−$4.00, provisional.',
     revised: true,
   });
   for (const mode of ['chess', 'finance']) {
@@ -446,9 +446,35 @@ test('the words: nothing moved, never an estimated zero', () => {
   assert.deepEqual(wrapText(night(0, 0), null, 'chess', 'show'), { title: 'Round 16 · no money in or out so far', body: '', revised: false });
   assert.deepEqual(wrapText(night(0, 0), null, 'finance', 'show'), { title: 'Day 16 · no money in or out so far', body: '', revised: false });
   const revision = { day: '2026-11-15', net: -1240, final: false };
-  assert.equal(wrapText(night(0, 0), revision, 'chess', 'show').body, 'Round 15 now ≈−$12.40, in pencil.');
+  assert.equal(wrapText(night(0, 0), revision, 'chess', 'show').body, 'Update: Round 15 now ≈−$12.40, in pencil.');
   assert.equal(wrapText(night(4500, 0), null, 'chess', 'show').body, 'In ≈$45.00 · nothing out.');
-  assert.equal(wrapText(night(0, 0, { noBank: true }), null, 'finance', 'show').body, 'Bank not read today.');
+  assert.equal(wrapText(night(0, 0, { noBank: true }), null, 'finance', 'show').body, 'Open Networth to count it.');
+});
+
+test('the words: a day the bank was not read on is never told as a day without money', () => {
+  const revision = { day: '2026-11-09', net: -4725, final: false };
+  assert.deepEqual(wrapText(night(0, 0, { noBank: true }), revision, 'finance', 'show'), {
+    title: 'Day 16 · bank not read yet',
+    body: 'Open Networth to count it. Update: Day 9 now ≈−$47.25, provisional.',
+    revised: true,
+  });
+  assert.equal(wrapText(night(0, 0, { noBank: true, late: true }), null, 'chess', 'show').title, 'Round 16 · bank not read yet');
+});
+
+test('the words: the bank read, but reporting a day behind, is not a day without money either', () => {
+  const revision = { day: '2026-11-15', net: -8450, final: false };
+  assert.deepEqual(wrapText(night(0, 0, { behind: true }), revision, 'finance', 'show'), {
+    title: 'Day 16 · nothing reported yet',
+    body: 'The bank reports a day behind. Update: Day 15 now ≈−$84.50, provisional.',
+    revised: true,
+  });
+  assert.equal(wrapText(night(0, 2375, { behind: true }), null, 'finance', 'show').title, 'Day 16 · net cash ≈−$23.75 so far', 'what is known is told');
+});
+
+test('the words: a wrap sent the morning after says no "so far"', () => {
+  assert.equal(wrapText(night(18000, 13790, { late: true }), null, 'finance', 'show').title, 'Day 16 · net cash ≈+$42.10');
+  assert.equal(wrapText(night(18000, 13790, { late: true }), null, 'chess', 'show').title, 'Round 16 · cash ≈+$42.10');
+  assert.equal(wrapText(night(0, 0, { late: true }), null, 'finance', 'show').title, 'Day 16 · no money in or out');
 });
 
 test('the words: amounts hidden from the lock screen', () => {
@@ -480,7 +506,7 @@ test('the words: every case fits a lock screen (title ' + TITLE_MAX + ', body ' 
   }
   // the revision clause goes when it would not fit, and says so
   const long = wrapText({ day: TODAY, in: 1234567, out: 2345678, noBank: true }, { day: '2026-11-15', net: -1240, final: false }, 'finance', 'show');
-  assert.equal(long.body, 'Bank not read today: in ≈$12,345.67 · out ≈$23,456.78.');
+  assert.equal(long.body, 'Bank unread: in ≈$12,345.67 · out ≈$23,456.78.');
   assert.equal(long.revised, false);
 });
 
@@ -495,9 +521,9 @@ test('the words: in words.js as wrap.* keys, both modes, the same placeholders; 
   }
   assert.equal(wrapModule.WRAP_PHRASES, undefined, 'the words live in words.js only');
   // the notification's words, as words.js has them
-  assert.equal(PHRASES['wrap.pencil'].chess, '{round} now {net}, in pencil.');
-  assert.equal(PHRASES['wrap.pencil'].finance, '{round} now {net}, provisional.');
-  assert.equal(PHRASES['wrap.ink'].finance, '{round} final: {net}.');
+  assert.equal(PHRASES['wrap.pencil'].chess, 'Update: {round} now {net}, in pencil.');
+  assert.equal(PHRASES['wrap.pencil'].finance, 'Update: {round} now {net}, provisional.');
+  assert.equal(PHRASES['wrap.ink'].finance, 'Update: {round} final, {net}.');
 });
 
 /* --------------------------------------------------------------------------------------- the revision clause */
@@ -555,7 +581,7 @@ test('the message: Declarative Web Push that opens the day, small enough for any
     web_push: 8030,
     notification: {
       title: 'Round 16 · cash ≈+$42.10 so far',
-      body: 'In ≈$180.00 · out ≈$137.90. Round 15 now ≈−$12.40, in pencil.',
+      body: 'In ≈$180.00 · out ≈$137.90. Update: Round 15 now ≈−$12.40, in pencil.',
       navigate: 'https://owner.example/app/' + buildHash({ view: 'board', sheet: { name: 'day', params: { day: TODAY } } }),
       lang: 'en-US',
       tag: 'nightly-2026-11-16',
@@ -746,16 +772,13 @@ test('the revision clause: the latest changed day, but the oldest on its last ni
   assert.deepEqual(revisionOf(TODAY, figs, sent), { day: '2026-11-09', net: -400, final: true }, 'the one about to leave');
 });
 
-test('the revision clause: the day leaving the window outranks yesterday, whose change comes the next night', () => {
-  // 11-09 (7 back) changed and leaves the window after tonight; yesterday (11-15) changed too
+test('the revision clause: yesterday’s real figure outranks the day leaving the window, which comes on a night yesterday did not change', () => {
+  // the app opened again after a week: 11-09 (7 back) and yesterday (11-15) both changed
   const figs = { '2026-11-09': { status: 'final', in: 0, out: 9261 }, '2026-11-15': { status: 'provisional', in: 0, out: 2200 }, [TODAY]: { status: 'live', in: 0, out: 0 } };
   const sent = { days: { '2026-11-09': { in: 0, out: 10500, status: 'live' }, '2026-11-15': { in: 0, out: 0, status: 'live' } } };
-  assert.deepEqual(revisionOf(TODAY, figs, sent), { day: '2026-11-09', net: -9261, final: true }, 'the leaving day, on its last night');
-  // the next night 11-09 has left the window; the change of 11-15, now two back, is told
-  const next = addDay(TODAY);
-  const figs2 = { '2026-11-15': figs['2026-11-15'], [TODAY]: { status: 'provisional', in: 0, out: 0 }, [next]: { status: 'live', in: 0, out: 0 } };
-  const sent2 = { days: { '2026-11-15': sent.days['2026-11-15'], [TODAY]: { in: 0, out: 0, status: 'live' } } };
-  assert.deepEqual(revisionOf(next, figs2, sent2), { day: '2026-11-15', net: -2200, final: false }, 'yesterday’s change, a night later');
+  assert.deepEqual(revisionOf(TODAY, figs, sent), { day: '2026-11-15', net: -2200, final: false }, 'yesterday, not a day 8 days old');
+  sent.days['2026-11-15'] = { in: 0, out: 2200, status: 'provisional' };
+  assert.deepEqual(revisionOf(TODAY, figs, sent), { day: '2026-11-09', net: -9261, final: true }, 'yesterday told: the leaving day, on its last night');
 });
 
 function addDay(ymd) {

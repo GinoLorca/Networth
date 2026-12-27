@@ -5,6 +5,10 @@
 # no script stored in the data repository ever runs, and the device keys cannot change this file (writing a workflow
 # needs the Workflows permission). It writes one file, wrap/sent.json, and prints counts only, never a figure. A night
 # key that does not parse, or is not the one in push/vapid.json, fails the run (red, and GitHub emails the owner).
+# A night is told once, however often this runs: night/wrap.mjs sends from 9:33 PM to midnight, waits until 8 AM after
+# that, and then tells the day before only if its wrap never went out. So it is started in several ways, since GitHub
+# starts scheduled runs hours late and leaves some out: on request at 9:33 PM (with the input night), when a device writes
+# its day (those runs start at once), and on a schedule all through the day as the fallback.
 # The time zone is the owner's: the schedules below and TZ (the game day reads local time) must name the same zone.
 # Actions are pinned to a full commit: actions/checkout v7.0.1, actions/setup-node v7.1.0.
 
@@ -12,14 +16,22 @@ name: wrap
 
 on:
   schedule:
-    # the wrap; odd minutes, since GitHub delays runs most at the top of the hour
-    - cron: '33 21 * * *'
+    # the fallback: every two hours, 9:33 PM among them, whenever GitHub gets to it; odd minutes, since GitHub delays
+    # runs most at the top of the hour. A run with nothing to tell exits at once. It also tries again the devices whose
+    # push service failed for a while (no answer, 429 or 5xx)
+    - cron: '33 1-23/2 * * *'
       timezone: America/New_York
-    # the backup: when the wrap already went out today, it sends again only to devices whose push service failed for
-    # a while (no answer, 429 or 5xx), and exits at once when there are none
-    - cron: '13 22 * * *'
-      timezone: America/New_York
+  # a device wrote its day: the figures are as fresh as they get, and these runs start within seconds (the record this
+  # job writes itself starts nothing)
+  push:
+    branches: [main]
+    paths: ['wrap/*.json', '!wrap/sent.json']
   workflow_dispatch:
+    inputs:
+      night:
+        description: The night's own wrap (left off, this is a test notification)
+        type: boolean
+        default: false
 
 concurrency: wrap
 
@@ -36,6 +48,9 @@ jobs:
       - name: Check out the data
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # the branch as it is now, not as it was when the run was asked for: a run that waited for another one must
+          # see what that one sent
+          ref: ${{ github.ref_name }}
           path: data
 
       - name: Check out the app
@@ -53,7 +68,7 @@ jobs:
       - name: Send the wrap
         env:
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
-        run: node app/night/wrap.mjs data
+        run: node app/night/wrap.mjs data ${{ inputs.night && '--scheduled' || '' }}
 
       # always, also after a failed send (no night key, or one that does not match, fails the run): sent.json then tells
       # the devices why, and records any device that already got the wrap, so the backup run never sends it twice; the

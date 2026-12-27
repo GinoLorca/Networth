@@ -644,11 +644,12 @@ export function revisionOf(today, figs, sent) {
   const clause = (day) => ({ day, net: figs[day].in - figs[day].out, final: figs[day].status === 'final' });
   const known = (d) => d < today && isObject(figs[d]) && isObject(said[d]) && Number.isInteger(said[d].in) && Number.isInteger(said[d].out);
   const changed = (d) => known(d) && figs[d].in - figs[d].out !== said[d].in - said[d].out;
-  // the day leaving the window tonight has no later night, while yesterday's change can still be told on the next five:
-  // so a change to the leaving day comes first, and every change is told by its last night in the window
+  // the day before comes first: the bank reports it a day late, so on most nights its real figure is the news. Then the
+  // day leaving the window tonight, which has no later night (after a week with the app closed, both changed: a figure
+  // 8 days old must not take the place of yesterday's)
   const leaving = addDays(today, -WRAP_DAYS_BACK);
-  if (changed(leaving)) return clause(leaving);
   if (changed(yesterday)) return clause(yesterday);
+  if (changed(leaving)) return clause(leaving);
   const days = Object.keys(figs).filter((d) => d < yesterday).sort();
   // a changed day outranks one that only turned final, so that a day turning final every night never starves a change
   const moved = days.filter(changed);
@@ -668,7 +669,9 @@ export function revisionOf(today, figs, sent) {
  * a body of at most BODY_MAX (80), two lines of about 40 (iOS shows up to four, a Mac banner two). The revision clause
  * is left out when it would not fit, and `revised` says whether it is in the body (the night job records the revised
  * day as told only then); amounts too large to fit fall back to the hidden words.
- * @param {{ day: string, in: number, out: number, noBank?: boolean }} fig  `noBank`: no bank figures for the day
+ * A day the bank was not read on, with nothing else to count, says so: never "no money in or out", which nobody knows.
+ * @param {{ day: string, in: number, out: number, noBank?: boolean, behind?: boolean, late?: boolean }} fig  `noBank`: no bank figures for
+ *   the day; `behind`: the bank was read, but its figures end before the day does; `late`: sent the morning after, so not "so far"
  * @param {{ day: string, net: number, final: boolean }|null} revision
  * @param {'chess'|'finance'} wordMode
  * @param {'show'|'hide'} lock
@@ -680,10 +683,15 @@ export function wrapText(fig, revision, wordMode, lock) {
   const hidden = { title: words('wrap.title.hidden', mode, { round }), body: words('wrap.body.hidden', mode), revised: false };
   if (lock !== 'show') return hidden;
   const moved = fig.in !== 0 || fig.out !== 0;
-  const title = moved ? words('wrap.title', mode, { round, net: '≈' + fmtSigned(fig.in - fig.out) }) : words('wrap.title.still', mode, { round });
+  const when = fig.late ? '.late' : '';
+  let title = words('wrap.title.still' + when, mode, { round });
+  if (moved) title = words('wrap.title' + when, mode, { round, net: '≈' + fmtSigned(fig.in - fig.out) });
+  else if (fig.noBank) title = words('wrap.title.unread', mode, { round });
+  else if (fig.behind) title = words('wrap.title.behind', mode, { round });
   let main = '';
   if (fig.noBank) main = moved ? words('wrap.noBank', mode, { flows: flowsOf(fig, mode) }) : words('wrap.noBank.still', mode);
   else if (moved) main = upperFirst(flowsOf(fig, mode));
+  else if (fig.behind) main = words('wrap.behind', mode);
   const clause = revision ? revisionWords(revision, mode) : '';
   let body = [main, clause].filter(Boolean).join(' ');
   let revised = !!clause;

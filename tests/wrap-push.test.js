@@ -152,7 +152,7 @@ test('every real message is padded to a fixed size, so its length says nothing o
   const keys = { p256dh: b64url(ua.getPublicKey()), auth: b64url(auth) };
   assert.equal(PADDED_SIZE, 512);
   const short = JSON.stringify({ web_push: 8030, notification: { title: 'Round 16 · cash ≈+$9.00 so far' } });
-  const long = JSON.stringify({ web_push: 8030, notification: { title: 'Round 16 · cash ≈+$999,999.00 so far', body: 'In ≈$1,000,000.00 · out ≈$1.00. Round 15 now ≈−$1,234.56, in pencil.' } });
+  const long = JSON.stringify({ web_push: 8030, notification: { title: 'Round 16 · cash ≈+$999,999.00 so far', body: 'In ≈$1,000,000.00 · out ≈$1.00. Update: Round 15 now ≈−$1,234.56, in pencil.' } });
   const a = encrypt(Buffer.from(short), keys);
   const b = encrypt(Buffer.from(long), keys);
   assert.equal(a.body.length, 86 + PADDED_SIZE + 16);
