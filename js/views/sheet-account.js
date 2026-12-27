@@ -12,13 +12,14 @@
  *                   card or loan: APR, limit, minimum payment, due day, and "reported as a positive number"
  *                   (flip + flipLocked; the stored balance is re-signed at once)
  *   manual account  type · name · the figure (owned or owed; a debt is stored negative) · from a statement or
- *                   an estimate · quick-sale share (slow assets) · loan terms (APR, monthly payment, due day,
+ *                   an estimate · what a fast sale would bring, as an amount or a share (slow assets) · loan terms (APR, monthly payment, due day,
  *                   assume it is paid on schedule) · a note. A new figure replaces the history entry of the
  *                   same day or adds one. Removing offers undo.
  *
  * Actions
  *   account.type     (change on the type select) re-open the sheet with that type, keeping what was typed
- *   account.touch    (input in the form) clear the messages of the last failed save
+ *   account.touch    (input in the form) clear the messages of the last failed save; for a slow asset, work out the
+ *                    share from what it would bring, or that amount from the share (model/quicksale.js)
  *   account.save     (submit) validate, write the account, close, offer undo; runs detect.refresh when the type, the sign or
  *                    "leave it out" of a bank account changed, or a manual debt was added or edited (the Book
  *                    ties loan payments to the loan)
@@ -46,6 +47,7 @@ import { coverText, money, recentList } from './parts.js';
 import { sayHtml } from '../ui/say.js';
 import { phrase, say } from '../model/words.js';
 import { isTypedList } from '../model/stocks.js';
+import { amountOf, follow, settle, shareText } from '../model/quicksale.js';
 
 /** What can be added by hand, in the order offered. */
 const KINDS = [
@@ -78,6 +80,7 @@ const MESSAGES = {
   apr: 'An APR is a number from 0 to 100, such as 24.99.',
   due: 'A due day is a day of the month, 1 to 31.',
   quick: 'A share is a number from 0 to 100, such as 50.',
+  over: 'That is more than it is worth. Enter the same or less, or raise what it is worth.',
 };
 
 const FIGURE_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
@@ -104,6 +107,12 @@ function findAccount(state, id) {
 function isAmortised(account) {
   return account.source !== 'bank' && groupOf(account.type) === 'debt' && !!account.loan && account.loan.payment > 0
     && Number.isFinite(account.apr) && account.apr >= 0;
+}
+
+/** What a slow asset is worth before a new figure is typed, in cents: the figure counted today (a debt being turned into an asset keeps its size). */
+function standingWorth(ctx, account) {
+  if (!account) return null;
+  return Math.abs(isDebtSide(account.type) ? account.balance : ctx.d.valueOf(account));
 }
 
 /** The type the form is showing: the one being tried when it is allowed, else the account's own. */
@@ -252,6 +261,7 @@ function manualForm(ctx, account, type) {
   const basis = account ? (account.basis === 'statement' ? 'statement' : 'estimate') : debt ? 'statement' : 'estimate';
   const loan = account && account.loan ? account.loan : null;
   const quick = account ? account.quickSale : type === 'equipment' ? 0.5 : null;
+  const resale = account ? amountOf(standingWorth(ctx, account), quick) : null;
   const typeLabel = accountTypeLabel(type, ctx.words);
   const valueLabel = debt ? 'What is owed' : 'What it is worth';
   const wasType = account && account.type !== type;
@@ -273,6 +283,7 @@ function manualForm(ctx, account, type) {
     ${figure}
 
     <div class="acct-set acct-set-first">
+      <div class="acct-worth">
       <div class="${cx('field', errors.value && 'is-invalid')}">
         <span class="field-label lab" id="acct-value-label">${fresh ? valueLabel : 'A new figure'}</span>
         <label class="money">
@@ -284,6 +295,14 @@ function manualForm(ctx, account, type) {
         ${errors.value ? html`<span class="field-error">${errors.value}</span>` : ''}
         <span class="field-help cap">${valueHelp}</span>
       </div>
+      ${isSlow(type) ? html`<div class="acct-resale" role="group" aria-label="${phrase('account.soldFast', ctx.words)}">
+        <div class="acct-pair">
+          ${field('resale', 'You would get back', { value: plainAmount(resale), unit: '$', placeholder: '0.00', inputmode: 'decimal', maxlength: 18, error: errors.resale, cover: true })}
+          ${field('quick', phrase('account.quick', ctx.words), { value: shareText(quick), unit: '%', inputmode: 'decimal', maxlength: 6, error: errors.quick })}
+        </div>
+        <p class="cap">${phrase('account.quick.help', ctx.words)}${fresh ? '' : ' With no new figure above, it is worked out on the one counted today.'}</p>
+      </div>` : ''}
+      </div>
       <fieldset class="field">
         <legend class="field-label lab">Where the figure comes from</legend>
         <div class="seg acct-seg" role="radiogroup" aria-label="Where the figure comes from">
@@ -292,7 +311,7 @@ function manualForm(ctx, account, type) {
         </div>
         <span class="field-help cap">A statement figure prints upright. An estimate prints in italic with the ≈ sign, and is never shown as the bank’s.</span>
       </fieldset>
-      ${field('note', 'Note on the figure', { value: fresh || !latest ? '' : latest.note, placeholder: debt ? 'From the March statement' : 'What it would sell for', maxlength: 120,
+      ${field('note', 'Note on the figure', { value: fresh || !latest ? '' : latest.note, placeholder: debt ? 'From the March statement' : isSlow(type) ? 'Where the price was seen' : 'What it would sell for', maxlength: 120,
         help: fresh || !latest || latest.day === ctx.today
           ? phrase('account.noteKept', ctx.words)
           : say('account.noteKept.later', ctx.words, { day: shortDay(ctx, latest.day) }) })}
@@ -308,12 +327,6 @@ function manualForm(ctx, account, type) {
         ? field('institution', debt ? 'Lender' : type === 'receivable' ? 'Owed by' : 'Held at', { value: account ? account.institution : '', maxlength: 60, help: 'Optional. Printed under the name.' })
         : ''}
     </div>
-
-    ${isSlow(type) ? html`<div class="acct-set">
-      <p class="lab"><b>${sayHtml('account.soldFast', ctx.words)}</b></p>
-      ${field('quick', phrase('account.quick', ctx.words), { value: quick == null ? '' : plainNumber(quick * 100), unit: '%', inputmode: 'decimal', maxlength: 6, error: errors.quick,
-        help: phrase('account.quick.help', ctx.words) })}
-    </div>` : ''}
 
     ${debt ? html`<div class="acct-set">
       <p class="lab"><b>Terms</b><i class="sep"></i>optional</p>
@@ -671,12 +684,18 @@ function saveManual(ctx, account, values) {
   const debt = groupOf(type) === 'debt';
   const { out, errors } = readFields(values, {
     value: [parseAmount, MESSAGES.value],
-    quick: [(v) => parseNumber(v, 100), MESSAGES.quick],
+    resale: [isSlow(type) ? parseAmount : () => null, MESSAGES.money],
+    quick: [isSlow(type) ? (v) => parseNumber(v, 100) : () => null, MESSAGES.quick],
     apr: [(v) => parseNumber(v, 100), MESSAGES.apr],
     payment: [parseAmount, MESSAGES.money],
     due: [parseDay, MESSAGES.due],
   });
   if (!account && out.value == null && !errors.value) errors.value = MESSAGES.value;
+  const sold = settle({
+    worth: out.value != null ? out.value : standingWorth(ctx, account), back: out.resale,
+    share: out.quick == null ? null : out.quick / 100, saved: account ? account.quickSale : null,
+  });
+  if (sold.over && !errors.value) errors.resale = MESSAGES.over;
   if (Object.keys(errors).length) { fail(key, errors); return; }
 
   const sign = debt ? -1 : 1;
@@ -687,7 +706,7 @@ function saveManual(ctx, account, values) {
   const now = ctx.now;
   const terms = {
     institution: text(values.institution).slice(0, 60),
-    quickSale: isSlow(type) && out.quick != null ? out.quick / 100 : null,
+    quickSale: isSlow(type) ? sold.share : null,
     apr: debt ? out.apr : null,
     dueDay: debt ? out.due : null,
     loan: debt && out.payment ? { payment: out.payment, assumeScheduled: values.assume != null } : null,
@@ -811,16 +830,57 @@ function focusCountField() {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(go)); else setTimeout(go, 0);
 }
 
+/** form -> { id, lead }: which of the two the owner typed last, the amount ('resale') or the share ('quick'). */
+const leads = new WeakMap();
+
+/** Keep the amount a fast sale would bring and its share in step in the open form; `changed` is the field just typed in. */
+function keepInStep(form, changed) {
+  const { value, resale, quick } = (form && form.elements) || {};
+  const ctx = context();
+  if (!ctx || !value || !resale || !quick) return;
+  const id = form.dataset.id || '';
+  const account = findAccount(ctx.state, id);
+  const held = leads.get(form);
+  const typed = parseAmount(value.value);
+  const next = follow({
+    changed, lead: held && held.id === id ? held.lead : '',
+    worth: typed === undefined ? null : typed === null ? standingWorth(ctx, account) : typed,
+    resale: resale.value, quick: quick.value, saved: account ? account.quickSale : null,
+  });
+  leads.set(form, { id, lead: next.lead });
+  if (resale.value !== next.resale) resale.value = next.resale;
+  if (quick.value !== next.quick) quick.value = next.quick;
+}
+
+/** A change of kind draws the form again, and the share takes that kind's usual one: put back what the owner typed, then fill in the other. */
+function keepSaleTyped(form) {
+  if (!form || !form.elements) return;
+  if (!form.elements.resale) leads.delete(form); // a kind without the two fields: the next one starts afresh
+  const held = leads.get(form);
+  const share = held && held.lead === 'quick' ? form.elements.quick.value : null;
+  const go = () => {
+    const { quick } = form.isConnected ? form.elements : {};
+    if (quick && share != null) quick.value = share;
+    keepInStep(form, '');
+  };
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(go)); else setTimeout(go, 0);
+}
+
 export const actions = {
   'account.type': ({ el }) => {
     const ctx = context();
+    keepSaleTyped(el.form);
     const sheet = ctx && ctx.route.sheet;
     const params = sheet && sheet.name === 'account' ? sheet.params : {};
     clearErrors();
     openSheet('account', { ...params, type: el.value });
   },
 
-  'account.touch': () => clearErrors(),
+  'account.touch': ({ el, ev }) => {
+    clearErrors();
+    const name = ev && ev.target ? ev.target.name : '';
+    if (name === 'value' || name === 'resale' || name === 'quick') keepInStep(el, name);
+  },
 
   'account.save': ({ values, data }) => {
     const ctx = context();

@@ -176,6 +176,11 @@
 .acct-opts { display: flex; flex-direction: column; gap: var(--s-2); }
 
 .acct-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4) var(--s-4); align-items: start; }
+/* what it is worth, and under it what a fast sale would bring: an amount and its share, side by side where both labels fit */
+.acct-worth { display: flex; flex-direction: column; gap: var(--s-4); }
+.acct-resale > .cap { margin-top: var(--s-2); }
+.acct-resale .acct-cash > span { font-size: 1.25rem; } /* as large as the % sign beside it, so both rules sit on one line */
+@media (max-width: 419px) { .acct-resale > .acct-pair { grid-template-columns: minmax(0, 1fr); } }
 .acct-seg { align-self: flex-start; }
 @media (max-width: 419px) {
   .acct-seg { display: grid; align-self: stretch; }
