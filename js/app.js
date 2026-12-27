@@ -17,7 +17,7 @@ import { html, morph, bindActions, registerActions } from './ui/dom.js';
 import { store } from './store.js';
 import { initStorage, loadDoc } from './db.js';
 import { defaultState, migrate, checkDoc } from './model/schema.js';
-import { nowMs, setNow, gameDay, diffDays, fmtDate, fmtMonth, fmtTime, parts, daysInMonth, monthOf, addDays } from './model/dates.js';
+import { nowMs, setNow, gameDay, fmtDate, fmtMonth, fmtTime, parts, daysInMonth, monthOf, addDays } from './model/dates.js';
 import { startRouter, onRoute, currentRoute, navigate, openSheet, closeSheet, buildHash, entryKey } from './router.js';
 import { setContext, setServices } from './runtime.js';
 import { makeDerived } from './derive.js';
@@ -44,6 +44,7 @@ import './ui/ticker.js';
 import './ui/split.js';
 import './ui/charts.js';
 
+import { syncStatus } from './views/bank-age.js';
 import { render as boardView, actions as boardActions } from './views/board.js';
 import { render as scoresheetView, actions as scoresheetActions } from './views/scoresheet.js';
 import { render as materialView, actions as materialActions } from './views/material.js';
@@ -559,27 +560,12 @@ function roundLine(ctx) {
   return sayWords('app.round', ctx.words, { d: parts(ctx.today).d, days: daysInMonth(monthOf(ctx.today)) });
 }
 
-/** How fresh the bank data is: a state for the masthead's sync mark and one quiet line. */
-function syncStatus(ctx) {
-  if (ctx.demo) return { state: 'sample', lead: phrase('app.sample', ctx.words), rest: '' };
-  const s = ctx.sync;
-  if (s.busy) return { state: 'syncing', lead: (s.step || 'Checking the bank') + '…', rest: '' };
-  if (!s.linked || s.status === 'relink') return { state: 'reconnect', lead: 'Reconnect the bank', rest: '' };
-  if (!s.lastOk) return { state: 'old', lead: 'Waiting', rest: ' for the first sync' };
-  const at = ctx.d.position.dataAt || s.lastOk;
-  const age = diffDays(gameDay(at, ctx.state.settings.rolloverHour), ctx.today);
-  const failed = s.status === 'error' ? ' · the last check did not go through' : '';
-  if (age <= 0) return { state: 'fresh', lead: 'Bank data', rest: ' from ' + fmtTime(at) + failed };
-  if (age === 1) return { state: 'aging', lead: 'Bank data', rest: ' from yesterday, ' + fmtTime(at) + failed };
-  return { state: 'old', lead: 'Bank data', rest: ' ' + age + ' days old' + failed };
-}
-
 function syncMark(ctx) {
   const st = syncStatus(ctx);
   const inner = html`<i class="sync-mark"></i><span class="sync-text"><b>${st.lead}</b>${st.rest}</span>`;
   if (st.state === 'reconnect') return html`<a class="sync" data-state="reconnect" href="#/settings">${inner}</a>`;
   if (st.state === 'sample' || st.state === 'syncing') return html`<p class="sync" data-state="${st.state}">${inner}</p>`;
-  return html`<button class="sync" type="button" data-state="${st.state}" data-action="app.refresh" title="Check the bank now">${inner}</button>`;
+  return html`<button class="sync" type="button" data-state="${st.state}" ${st.behind ? html`data-behind` : ''} data-action="app.refresh" title="Check the bank now">${inner}</button>`;
 }
 
 /** A save that did not go through is said on every screen, and goes away when a later save succeeds. */

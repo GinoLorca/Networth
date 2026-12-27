@@ -182,7 +182,7 @@ button.pay-box:focus-visible .check-box { outline: 2px solid var(--spot); outlin
 @media (max-width: 719px) {
   .board-narrow .hero .tally { margin-top: 6px; }
   /* cash and runway side by side: "on the clock" drops under the days, the outflow wraps in its own column */
-  .board-narrow .clock-cash:not(.is-long) { font-size: min(3.125rem, 12.8vw); }
+  .board-narrow .clock-cash:not(.is-long) { --cash: min(3.125rem, 12.8vw); }
   .board-narrow .clock-run { flex: 1 1 84px; min-width: min-content; padding-bottom: 0; }
   .board-narrow .clock-run .fig small { display: block; margin-top: 1px; }
   .board-narrow .clock-due { margin-top: 10px; }
@@ -229,9 +229,9 @@ button.pay-box:focus-visible .check-box { outline: 2px solid var(--spot); outlin
 
 /* ------------------------------------------ eight-digit cash (from $1,000,000.00) */
 /* fourteen characters and more: sized to the column so the figure never runs past it */
-.clock-cash.is-huge { font-size: min(2.25rem, 8.6vw); }
-@media (min-width: 720px) { .clock-cash.is-huge { font-size: 2.75rem; } }
-@media (min-width: 1100px) { .clock-cash.is-huge { font-size: min(3.6vw, 3.5rem); } }
+.clock-cash.is-huge { --cash: min(2.25rem, 8.6vw); }
+@media (min-width: 720px) { .clock-cash.is-huge { --cash: 2.75rem; } }
+@media (min-width: 1100px) { .clock-cash.is-huge { --cash: min(3.6vw, 3.5rem); } }
 
 /* touch targets on phones: a move row is at least 44px tall (padding, not larger type) */
 @media (max-width: 719px) {

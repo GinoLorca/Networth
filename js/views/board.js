@@ -37,6 +37,7 @@ import { refresh } from '../model/detect.js';
 import { answerItems, answerPayer, cashAccountOf, incomeQuestions, isIdleCash } from '../model/income.js';
 import { evalGlyph, timeTroubleGlyph, moveGlyph, resultMark } from '../ui/glyphs.js';
 import { bankWhere, beforeCountWords, confirmWords, isCountedCash, itemWords, listedPayers, othersWords, payerWords } from './income-words.js';
+import { behindWords } from './bank-age.js';
 import { paydayMark, paydayWords } from './clock-words.js';
 import { evalName, glyphName, lowerFirst, phrase, say } from '../model/words.js';
 import { moveQueue } from '../model/flows.js';
@@ -106,6 +107,18 @@ function plural(n, one, many) {
 /** True when the two figures over a split bar are too long to share one line with their labels on a phone. */
 function longPair(a, b, estimates) {
   return fmt(a).length + fmt(b).length + estimates > 22;
+}
+
+/**
+ * The width in ems of the cash figure (.clock-cash) as printed, a little over: the display face's advances, italic for an
+ * estimate and roman, which is wider, for a figure the bank reported. The type is never larger than column / ems.
+ * @param {number} cents
+ * @param {boolean} est  printed with the ≈ sign
+ */
+export function cashEms(cents, est) {
+  let ems = est ? 0.68 : 0;
+  for (const ch of fmt(cents)) ems += ch >= '0' && ch <= '9' ? (est ? 0.487 : 0.525) : ch === ',' || ch === '.' ? 0.285 : ch === '$' ? (est ? 0.637 : 0.675) : 0.6;
+  return ems;
 }
 
 /**
@@ -240,7 +253,8 @@ function heroMain(ctx, v) {
 /** One line under the figure: what the live figure is made of, or when the bank reported its own. */
 function heroCaption(ctx, v) {
   const { pos, estimated, showLive } = v;
-  const reported = whenText(ctx, pos.dataAt ?? pos.syncedAt, true);
+  const behind = behindWords(ctx);
+  const reported = whenText(ctx, pos.feedAt ?? pos.syncedAt, true) + (behind ? ' (' + behind + ')' : '');
   if (!showLive) {
     const byHand = v.manualCount ? sayHtml('board.byHand', ctx.words, { accounts: plural(v.manualCount, 'account', 'accounts') }) : '';
     const on = v.historyDays > 0 ? 'in the ' + plural(v.historyDays, 'day', 'days') + ' on record' : 'yet';
@@ -424,7 +438,7 @@ function clockMain(ctx, v) {
     </div>
     <div class="clock-body">
       <div>
-        <p class="${cx('clock-cash', Math.abs(c.cash) >= LONG_CASH && 'is-long', Math.abs(c.cash) >= HUGE_CASH && 'is-huge', handEst(ctx) && 'est')}">${handEst(ctx) ? html`<span class="approx">≈</span>` : ''}${fmt(c.cash)}</p>
+        <p class="${cx('clock-cash', Math.abs(c.cash) >= LONG_CASH && 'is-long', Math.abs(c.cash) >= HUGE_CASH && 'is-huge', handEst(ctx) && 'est')}" style="${'--cash-ems:' + cashEms(c.cash, handEst(ctx)).toFixed(2)}">${handEst(ctx) ? html`<span class="approx">≈</span>` : ''}${fmt(c.cash)}</p>
         <p class="cap"><i class="bank-mark"></i>${handAccount(ctx) ? 'at the bank and in hand' : 'at the bank'} · from ${whenText(ctx, c.asOf)}</p>
       </div>
       <div class="clock-run">

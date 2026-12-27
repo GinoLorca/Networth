@@ -26,6 +26,8 @@ import { streamPaydays } from './payrule.js';
 const EPOCH = '1970-01-01';
 const HOUR_MS = 3600000;
 const DAY_SECONDS = 86400;
+/** An everyday account is quiet when the last good reading is more than this many days later than its balance (balanceStopped). */
+const QUIET_DAYS = 7;
 /** The largest timestamp a Date can hold. */
 const MAX_TIME_MS = 8.64e15;
 
@@ -105,6 +107,8 @@ const MAX_LOAN_AGE_DAYS = 18263;
  * @property {number} rate           cents per SECOND the live number is rising (0 when not accruing or data is too old):
  *                                  a day's accrual over the real length of today's game day (86,400 s; 82,800 or 90,000 when the clocks change)
  * @property {number|null} dataAt    oldest balance timestamp among everyday bank accounts (ms), null when there are none
+ * @property {number|null} feedAt    the same among those the bank still reports: an account whose balance stopped is left out (balanceStopped); dataAt when none or all have
+ * @property {{ id: string, at: number }[]} stopped   the accounts feedAt leaves out, the one that stopped first at the head; [] when all have stopped
  * @property {number|null} syncedAt  state.sync.lastOk
  * @property {'fresh'|'aging'|'old'|'none'} freshness   fresh: synced within 36 h; aging: within 72 h; old: older; none: never
  * @property {{ id: string, name: string, amount: number, since: string, daily: number }[]} receivables  one per accruing stream
@@ -553,15 +557,30 @@ function heldHidden(core, accountId) {
   return !!holder && holder.hidden;
 }
 
-/** Oldest balance timestamp among everyday bank accounts, and its game day (ARCHITECTURE 4.6). */
+/**
+ * Has this account's balance stopped while the feed goes on: is the last good reading more than QUIET_DAYS later than it?
+ * The longest a balance stands still by itself is a holiday weekend: from the Wednesday before a Thursday holiday to the
+ * next Tuesday morning it is 6 days old.
+ */
+export function balanceStopped(account, lastOk) {
+  return Number.isFinite(lastOk) && positive(account.asOf) && lastOk - account.asOf > QUIET_DAYS * 24 * HOUR_MS;
+}
+
+/** Oldest balance timestamp among everyday bank accounts, and its game day (ARCHITECTURE 4.6); and Position's feedAt and stopped. */
 function readDataAge(core) {
   let at = null;
+  let feedAt = null;
+  const stopped = [];
   for (const holder of core.accounts().values()) {
     const { everyday, asOf } = holder.account;
     if (!holder.bank || holder.out || holder.left || !everyday || !positive(asOf)) continue;
     if (at === null || asOf < at) at = asOf;
+    if (balanceStopped(holder.account, core.syncedAt)) stopped.push({ id: holder.id, at: asOf });
+    else if (feedAt === null || asOf < feedAt) feedAt = asOf;
   }
-  return { at, n: at === null ? null : core.cal.num(gameDay(at, core.rollover)) };
+  const n = at === null ? null : core.cal.num(gameDay(at, core.rollover));
+  if (feedAt === null) return { at, n, feedAt: at, stopped: [] };
+  return { at, n, feedAt, stopped: stopped.sort((a, b) => a.at - b.at) };
 }
 
 /**
@@ -1503,6 +1522,8 @@ function buildPosition(core) {
     live: smooth - provisional + provisionalIn,
     rate: rising / daySecondsOf(core),
     dataAt: core.data().at,
+    feedAt: core.data().feedAt,
+    stopped: core.data().stopped,
     syncedAt: core.syncedAt,
     freshness: freshnessOf(core),
     receivables: pay.map(shownLine),

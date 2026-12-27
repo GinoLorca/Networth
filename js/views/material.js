@@ -22,6 +22,7 @@ import { largestCharges, firstTransactionDay } from '../model/cards.js';
 import { CASH_ROLE, cashAccountOf, isIdleCash } from '../model/income.js';
 import { emptiedStreams } from '../model/ledger.js';
 import { bankWhere, cashLineWords, cashNoteWords, countedWords, isCountedCash, recordEstimate, recordLead } from './income-words.js';
+import { behindWords } from './bank-age.js';
 import { figured, money, movesList, inlineMoney, toneStyle, flowLookups, unbankedWords, stoppedSince } from './parts.js';
 import { sayHtml } from '../ui/say.js';
 import { phrase, say } from '../model/words.js';
@@ -204,7 +205,8 @@ function read(ctx) {
 function head(ctx, m) {
   const p = m.position;
   const covered = ctx.state.settings.cover;
-  const age = ageNote(ctx, p.dataAt);
+  const age = ageNote(ctx, p.feedAt);
+  const behind = behindWords(ctx);
   const pay = payCounting(ctx);
   // ledger: a pay stream with no paycheck for more than 1.6 periods has lapsed and is no longer counted (a later deposit
   // that is no paycheck does not bring it back)
@@ -246,7 +248,7 @@ function head(ctx, m) {
         <p class="mat-worth-item">
           <span class="lab"><i class="bank-mark"></i><b>${m.handCash ? 'At the bank and in hand' : 'At the bank'}</b></span>
           ${figure(p.bank, bankEst)}
-          <span class="cap">the plain sum of every balance${handIncluded(m, ctx.words)}${age ? html` · bank data ${age}` : ''}</span>
+          <span class="cap">the plain sum of every balance${handIncluded(m, ctx.words)}${age ? html` · bank data ${age}${behind ? ' · ' + behind : ''}` : ''}</span>
         </p>
         <p class="mat-worth-item">
           <span class="lab"><b>${sayHtml('material.smoothed', ctx.words)}</b></span>

@@ -8,7 +8,7 @@
 import { ACCOUNT_TYPES, CADENCES, accountLabel, categoryLabel, hasLeftFeed, isGone } from './schema.js';
 import { addDays, addMonthsYm, diffDays, endOfMonth, fmtDate, fmtMonth, gameDay, isYmd, minYmd, monthOf, parts, startOfMonth } from './dates.js';
 import { MINUS, fmt, fmtSigned, roundCents } from './money.js';
-import { emptiedStreams, makeLedger } from './ledger.js';
+import { balanceStopped, emptiedStreams, makeLedger } from './ledger.js';
 import { PACE_FROM_DAY, allCardsMonths, cardsNow, firstTransactionDay, historyDays as daysOnRecord } from './cards.js';
 import { annualCost, bookTotals, renewals } from './book.js';
 import { reviewRounds } from './annotate.js';
@@ -53,13 +53,6 @@ const MIN_MONTH_DAYS = 3;
 const NOTE_LIMIT = 110;
 /** The notes about one account that stopped reporting say what it does to net worth and what to do: they run longer. */
 const ACCOUNT_NOTE_LIMIT = 300;
-/**
- * An everyday account is quiet when the last good reading is more than this many days later than its balance. The longest
- * a balance stands still by itself is a holiday weekend: from the Wednesday before a Thursday holiday to the next Tuesday
- * morning it is 6 days old.
- */
-const QUIET_DAYS = 7;
-const DAY_MS = 24 * 3600 * 1000;
 const DEFAULT_NOTES = 3;
 /** A note is shown for this many days from its first, then rests until NOTE_REST_DAYS after that first day. */
 const NOTE_RUN_DAYS = 3;
@@ -627,10 +620,9 @@ function isReported(view, account) {
   return listOf(sync.problems).filter(isObject).some((p) => (p.accountId ? p.accountId === ext.id : !!p.connId && p.connId === ext.conn));
 }
 
-/** Is the last good reading of the bank more than QUIET_DAYS later than this account's balance? */
+/** Has this account's balance stopped while the bank link goes on answering (ledger balanceStopped)? */
 function isQuiet(view, account) {
-  const lastOk = isObject(view.doc.sync) ? view.doc.sync.lastOk : null;
-  return Number.isFinite(lastOk) && positive(account.asOf) && lastOk - account.asOf > QUIET_DAYS * DAY_MS;
+  return balanceStopped(account, isObject(view.doc.sync) ? view.doc.sync.lastOk : null);
 }
 
 function nameOfAccount(view, account) {
