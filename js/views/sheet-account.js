@@ -12,14 +12,16 @@
  *                   card or loan: APR, limit, minimum payment, due day, and "reported as a positive number"
  *                   (flip + flipLocked; the stored balance is re-signed at once)
  *   manual account  type · name · the figure (owned or owed; a debt is stored negative) · from a statement or
- *                   an estimate · what a fast sale would bring, as an amount or a share (slow assets) · loan terms (APR, monthly payment, due day,
- *                   assume it is paid on schedule) · a note. A new figure replaces the history entry of the
- *                   same day or adds one. Removing offers undo.
+ *                   an estimate · how many there are (slow assets: the figure typed is for one, the record holds the total,
+ *                   model/quantity.js) · what a fast sale would bring, as an amount or a share (slow assets) · loan terms (APR, monthly payment, due day,
+ *                   assume it is paid on schedule) · a note. A new figure, or a new count, replaces the
+ *                   history entry of the same day or adds one. Removing offers undo.
  *
  * Actions
  *   account.type     (change on the type select) re-open the sheet with that type, keeping what was typed
  *   account.touch    (input in the form) clear the messages of the last failed save; for a slow asset, work out the
- *                    share from what it would bring, or that amount from the share (model/quicksale.js)
+ *                    share from what it would bring, or that amount from the share (model/quicksale.js), and
+ *                    what all of them come to
  *   account.save     (submit) validate, write the account, close, offer undo; runs detect.refresh when the type, the sign or
  *                    "leave it out" of a bank account changed, or a manual debt was added or edited (the Book
  *                    ties loan payments to the loan)
@@ -43,11 +45,12 @@ import { refresh } from '../model/detect.js';
 import { CASH_ROLE, COUNT_MAX_CENTS, countCash, removeCount } from '../model/income.js';
 import { countWords, countedWords, isCountedCash, removedWords } from './income-words.js';
 import { icon } from '../ui/icons.js';
-import { coverText, money, recentList } from './parts.js';
+import { countedEach, coverText, money, recentList } from './parts.js';
 import { sayHtml } from '../ui/say.js';
 import { phrase, say } from '../model/words.js';
 import { isTypedList } from '../model/stocks.js';
 import { amountOf, follow, settle, shareText } from '../model/quicksale.js';
+import { QTY_MAX, countOf, eachOf, isEven, parseCount, totalOf } from '../model/quantity.js';
 
 /** What can be added by hand, in the order offered. */
 const KINDS = [
@@ -81,6 +84,9 @@ const MESSAGES = {
   due: 'A due day is a day of the month, 1 to 31.',
   quick: 'A share is a number from 0 to 100, such as 50.',
   over: 'That is more than it is worth. Enter the same or less, or raise what it is worth.',
+  qty: 'Enter how many you have, as a whole number from 1 to ' + QTY_MAX.toLocaleString('en-US') + '.',
+  none: 'If none are left, enter 0 as the new figure instead, and leave the count as it was.',
+  much: 'All of them together come to more than Networth counts. Check the figure and how many.',
 };
 
 const FIGURE_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
@@ -113,6 +119,26 @@ function isAmortised(account) {
 function standingWorth(ctx, account) {
   if (!account) return null;
   return Math.abs(isDebtSide(account.type) ? account.balance : ctx.d.valueOf(account));
+}
+
+/** What one of them is worth before a new figure is typed, in cents: what they are all counted at today, shared out. */
+function standingEach(ctx, account) {
+  const worth = standingWorth(ctx, account);
+  return worth == null ? null : eachOf(worth, countOf(account));
+}
+
+/**
+ * What all of them come to, in words, for the line under How many: '' for a single one (unless there were more), and
+ * while the figure or the count is not one.
+ */
+function allWords(ctx, account, { each, n, share }) {
+  const was = countOf(account);
+  if (n === undefined || (n === 1 && was === 1)) return '';
+  const total = totalOf({ each, n, standing: standingWorth(ctx, account), was });
+  if (total == null || total > MAX_AMOUNT) return '';
+  const back = amountOf(total, share);
+  return (n > 1 ? n.toLocaleString('en-US') + ' × ' + (isEven(total, n) ? '' : 'about ') + fmt(eachOf(total, n)) + ' = ' : '') + fmt(total) + ' in all'
+    + (back == null ? '.' : ', of which you would get back ' + fmt(back) + '.');
 }
 
 /** The type the form is showing: the one being tried when it is allowed, else the account's own. */
@@ -244,7 +270,7 @@ function historyTable(ctx, account, owed) {
       <tbody>${rows.map((entry) => html`<tr data-key="${entry.day}">
         <th scope="row">${shortDay(ctx, entry.day)}</th>
         <td class="num">${fmt(owed ? -entry.balance : entry.balance)}</td>
-        <td class="acct-history-note">${entry.note || ''}</td>
+        <td class="acct-history-note">${entry.qty === countOf(entry) ? html`${countedEach(entry.qty, entry.balance)}${entry.note ? ' · ' : ''}` : ''}${entry.note || ''}</td>
       </tr>`)}</tbody>
     </table>
   </div>`;
@@ -261,14 +287,17 @@ function manualForm(ctx, account, type) {
   const basis = account ? (account.basis === 'statement' ? 'statement' : 'estimate') : debt ? 'statement' : 'estimate';
   const loan = account && account.loan ? account.loan : null;
   const quick = account ? account.quickSale : type === 'equipment' ? 0.5 : null;
-  const resale = account ? amountOf(standingWorth(ctx, account), quick) : null;
+  const slow = isSlow(type);
+  const many = countOf(account);
+  const resale = account ? amountOf(standingEach(ctx, account), quick) : null;
   const typeLabel = accountTypeLabel(type, ctx.words);
-  const valueLabel = debt ? 'What is owed' : 'What it is worth';
+  const valueLabel = debt ? 'What is owed' : slow ? 'What one is worth' : 'What it is worth';
+  const figureLabel = fresh ? valueLabel : slow ? 'A new figure for one' : 'A new figure';
   const wasType = account && account.type !== type;
 
   const figure = fresh ? '' : html`<p class="acct-now">
     ${money(debt ? -value : value, { est: estimate })}
-    <span class="cap">${debt ? 'owed' : 'counted'} today · ${amortised
+    <span class="cap">${debt ? 'owed' : 'counted'} today · ${many > 1 ? html`${countedEach(many, value)} · ` : ''}${amortised
       ? sayHtml('account.workedDown', ctx.words, { amount: html`<span data-fig>${fmt(Math.abs(latest ? latest.balance : account.balance))}</span>`, day: shortDay(ctx, latest ? latest.day : null) })
       : (account.basis === 'statement' ? 'from a statement, ' : 'your estimate, ') + 'entered ' + shortDay(ctx, latest ? latest.day : gameDay(account.asOf, ctx.state.settings.rolloverHour))}</span>
   </p>`;
@@ -285,9 +314,9 @@ function manualForm(ctx, account, type) {
     <div class="acct-set acct-set-first">
       <div class="acct-worth">
       <div class="${cx('field', errors.value && 'is-invalid')}">
-        <span class="field-label lab" id="acct-value-label">${fresh ? valueLabel : 'A new figure'}</span>
+        <span class="field-label lab" id="acct-value-label">${figureLabel}</span>
         <label class="money">
-          <span class="vh">${fresh ? valueLabel : 'A new figure'}, in dollars</span>
+          <span class="vh">${figureLabel}, in dollars</span>
           <span class="money-cur" aria-hidden="true">$</span>
           <input ${attrs({ class: 'money-input', type: 'text', inputmode: 'decimal', name: 'value', autocomplete: 'off',
             placeholder: '0.00', 'aria-invalid': errors.value ? 'true' : null, autofocus: fresh })}>
@@ -295,7 +324,12 @@ function manualForm(ctx, account, type) {
         ${errors.value ? html`<span class="field-error">${errors.value}</span>` : ''}
         <span class="field-help cap">${valueHelp}</span>
       </div>
-      ${isSlow(type) ? html`<div class="acct-resale" role="group" aria-label="${phrase('account.soldFast', ctx.words)}">
+      ${slow ? html`<div class="acct-qty">
+        ${field('qty', 'How many', { value: String(many), inputmode: 'numeric', maxlength: 7, fig: true, error: errors.qty,
+          help: 'Type the amounts for one. Networth counts all of them.' + (fresh ? '' : ' A new count is recorded for today.') })}
+        <output class="cap acct-all" name="together" data-fig data-island data-key="${'all:' + errorKey(account, type) + ':' + type}">${account ? allWords(ctx, account, { each: null, n: many, share: quick }) : ''}</output>
+      </div>
+      <div class="acct-resale" role="group" aria-label="${phrase('account.soldFast', ctx.words)}">
         <div class="acct-pair">
           ${field('resale', 'You would get back', { value: plainAmount(resale), unit: '$', placeholder: '0.00', inputmode: 'decimal', maxlength: 18, error: errors.resale, cover: true })}
           ${field('quick', phrase('account.quick', ctx.words), { value: shareText(quick), unit: '%', inputmode: 'decimal', maxlength: 6, error: errors.quick })}
@@ -311,7 +345,7 @@ function manualForm(ctx, account, type) {
         </div>
         <span class="field-help cap">A statement figure prints upright. An estimate prints in italic with the ≈ sign, and is never shown as the bank’s.</span>
       </fieldset>
-      ${field('note', 'Note on the figure', { value: fresh || !latest ? '' : latest.note, placeholder: debt ? 'From the March statement' : isSlow(type) ? 'Where the price was seen' : 'What it would sell for', maxlength: 120,
+      ${field('note', 'Note on the figure', { value: fresh || !latest ? '' : latest.note, placeholder: debt ? 'From the March statement' : slow ? 'Where the price was seen' : 'What it would sell for', maxlength: 120,
         help: fresh || !latest || latest.day === ctx.today
           ? phrase('account.noteKept', ctx.words)
           : say('account.noteKept.later', ctx.words, { day: shortDay(ctx, latest.day) }) })}
@@ -668,8 +702,9 @@ function clearErrors() {
 
 /* ------------------------------------------------------------------ saving */
 
-function upsertEntry(account, day, balance, note) {
-  const entry = { day, balance, note };
+/** `qty` is kept beside a figure only once the thing has had a count, so the record can say how many it was for. */
+function upsertEntry(account, day, balance, note, qty = null) {
+  const entry = qty == null ? { day, balance, note } : { day, balance, note, qty };
   const at = account.history.findIndex((h) => h.day === day);
   if (at >= 0) account.history[at] = entry;
   else account.history.push(entry);
@@ -684,6 +719,7 @@ function saveManual(ctx, account, values) {
   const debt = groupOf(type) === 'debt';
   const { out, errors } = readFields(values, {
     value: [parseAmount, MESSAGES.value],
+    qty: [isSlow(type) ? parseCount : () => null, MESSAGES.qty],
     resale: [isSlow(type) ? parseAmount : () => null, MESSAGES.money],
     quick: [isSlow(type) ? (v) => parseNumber(v, 100) : () => null, MESSAGES.quick],
     apr: [(v) => parseNumber(v, 100), MESSAGES.apr],
@@ -691,8 +727,15 @@ function saveManual(ctx, account, values) {
     due: [parseDay, MESSAGES.due],
   });
   if (!account && out.value == null && !errors.value) errors.value = MESSAGES.value;
+  if (account && errors.qty && /^0+$/.test(text(values.qty))) errors.qty = MESSAGES.none;
+  // the figure typed is for one; what is recorded is what all of them are worth
+  const was = countOf(account);
+  const qty = out.qty == null ? 1 : out.qty;
+  const recounted = !!account && isSlow(type) && qty !== was;
+  const total = out.value != null || recounted ? totalOf({ each: out.value, n: qty, standing: standingWorth(ctx, account), was }) : null;
+  if (total > MAX_AMOUNT && !errors.qty) errors.qty = MESSAGES.much;
   const sold = settle({
-    worth: out.value != null ? out.value : standingWorth(ctx, account), back: out.resale,
+    worth: out.value != null ? out.value : standingEach(ctx, account), back: out.resale,
     share: out.quick == null ? null : out.quick / 100, saved: account ? account.quickSale : null,
   });
   if (sold.over && !errors.value) errors.resale = MESSAGES.over;
@@ -707,16 +750,17 @@ function saveManual(ctx, account, values) {
   const terms = {
     institution: text(values.institution).slice(0, 60),
     quickSale: isSlow(type) ? sold.share : null,
+    qty: qty > 1 ? qty : null,
     apr: debt ? out.apr : null,
     dueDay: debt ? out.due : null,
     loan: debt && out.payment ? { payment: out.payment, assumeScheduled: values.assume != null } : null,
   };
 
   if (!account) {
-    const balance = sign * out.value;
+    const balance = sign * total;
     const created = makeAccount({
       source: 'manual', type, name, balance, asOf: now, basis,
-      history: [{ day: today, balance, note }], ...terms,
+      history: [qty > 1 ? { day: today, balance, note, qty } : { day: today, balance, note }], ...terms,
     });
     const shown = accountLabel(created, ctx.words);
     const undoLabel = shown + ' added';
@@ -745,12 +789,12 @@ function saveManual(ctx, account, values) {
     a.name = name;
     a.basis = basis;
     Object.assign(a, terms);
-    if (out.value != null) {
+    if (total != null) {
       // a note left exactly as it stood belongs to the earlier figure: the new one starts without it
       const earlier = latestEntry(a, today);
       const carried = !!earlier && earlier.day !== today && (earlier.note || '') === note;
-      upsertEntry(a, today, sign * out.value, carried ? '' : note);
-      a.balance = sign * out.value;
+      upsertEntry(a, today, sign * total, carried ? '' : note, qty > 1 || (isSlow(type) && was > 1) ? qty : null);
+      a.balance = sign * total;
       a.asOf = now;
     } else {
       const latest = latestEntry(a, today);
@@ -760,7 +804,7 @@ function saveManual(ctx, account, values) {
   }, { undo: undoLabel });
   clearErrors();
   closeSheet();
-  toast(out.value != null ? 'Recorded: ' + accountLabel(account, ctx.words) + ', a new figure for ' + fmtDate(today, 'short') + '.' : 'Saved: ' + accountLabel(account, ctx.words) + ', the note for ' + fmtDate(today, 'short') + '.', { action: 'Undo', onAction: () => undoIf(undoLabel) });
+  toast(total != null ? 'Recorded: ' + accountLabel(account, ctx.words) + ', ' + (recounted ? qty.toLocaleString('en-US') + ' of them' : 'a new figure') + ' for ' + fmtDate(today, 'short') + '.' : 'Saved: ' + accountLabel(account, ctx.words) + ', the note for ' + fmtDate(today, 'short') + '.', { action: 'Undo', onAction: () => undoIf(undoLabel) });
 }
 
 function saveBank(ctx, account, values) {
@@ -833,23 +877,29 @@ function focusCountField() {
 /** form -> { id, lead }: which of the two the owner typed last, the amount ('resale') or the share ('quick'). */
 const leads = new WeakMap();
 
-/** Keep the amount a fast sale would bring and its share in step in the open form; `changed` is the field just typed in. */
+/** Keep the amount a fast sale would bring and its share in step in the open form, and what all of them come to; `changed` is the field just typed in. */
 function keepInStep(form, changed) {
-  const { value, resale, quick } = (form && form.elements) || {};
+  const { value, resale, quick, qty, together } = (form && form.elements) || {};
   const ctx = context();
   if (!ctx || !value || !resale || !quick) return;
   const id = form.dataset.id || '';
   const account = findAccount(ctx.state, id);
   const held = leads.get(form);
   const typed = parseAmount(value.value);
+  const worth = typed === undefined ? null : typed === null ? standingEach(ctx, account) : typed;
   const next = follow({
     changed, lead: held && held.id === id ? held.lead : '',
-    worth: typed === undefined ? null : typed === null ? standingWorth(ctx, account) : typed,
+    worth,
     resale: resale.value, quick: quick.value, saved: account ? account.quickSale : null,
   });
   leads.set(form, { id, lead: next.lead });
   if (resale.value !== next.resale) resale.value = next.resale;
   if (quick.value !== next.quick) quick.value = next.quick;
+  if (!qty || !together) return;
+  const share = parseNumber(next.quick, 100);
+  const { share: kept } = settle({ worth, back: parseAmount(next.resale), share: share == null ? null : share / 100, saved: account ? account.quickSale : null });
+  const words = typed === undefined ? '' : allWords(ctx, account, { each: typed, n: parseCount(qty.value), share: kept });
+  if (together.value !== words) together.value = words;
 }
 
 /** A change of kind draws the form again, and the share takes that kind's usual one: put back what the owner typed, then fill in the other. */
@@ -879,7 +929,7 @@ export const actions = {
   'account.touch': ({ el, ev }) => {
     clearErrors();
     const name = ev && ev.target ? ev.target.name : '';
-    if (name === 'value' || name === 'resale' || name === 'quick') keepInStep(el, name);
+    if (name === 'value' || name === 'qty' || name === 'resale' || name === 'quick') keepInStep(el, name);
   },
 
   'account.save': ({ values, data }) => {

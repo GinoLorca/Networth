@@ -23,10 +23,11 @@ import { largestCharges, firstTransactionDay } from '../model/cards.js';
 import { CASH_ROLE, cashAccountOf, isIdleCash } from '../model/income.js';
 import { emptiedStreams } from '../model/ledger.js';
 import { isAside } from '../model/stocks.js';
+import { countOf } from '../model/quantity.js';
 import { bankWhere, cashLineWords, cashNoteWords, countedWords, isCountedCash, recordEstimate, recordLead } from './income-words.js';
 import { behindWords } from './bank-age.js';
 import { materialFaces } from './investments.js';
-import { figured, money, movesList, inlineMoney, toneStyle, flowLookups, unbankedWords, stoppedSince } from './parts.js';
+import { countedEach, figured, money, movesList, inlineMoney, toneStyle, flowLookups, unbankedWords, stoppedSince } from './parts.js';
 import { sayHtml } from '../ui/say.js';
 import { phrase, say } from '../model/words.js';
 
@@ -326,6 +327,8 @@ function assetRow(ctx, account) {
   const notes = provenance(ctx, account);
   if (value < 0) notes.push('below zero: listed with liabilities');
   if (tierOf(account) === 'slow') {
+    const many = countOf(account);
+    if (many > 1) notes.unshift(countedEach(many, value));
     if (Number.isFinite(account.quickSale) && value > 0) {
       notes.push(sayHtml('material.quickSale', ctx.words, { share: fmtPct(account.quickSale, 0), value: html`<span data-fig>≈ ${fmt(Math.round(value * account.quickSale))}</span>` }));
     } else if (value > 0) {
