@@ -102,14 +102,14 @@ function linkedSheet(ctx, account, h) {
     <p class="sheet-head lab"><b>From your brokerage</b><i class="sep"></i>${accountLabel(account, ctx.words)}</p>
     <h2 class="sheet-title">${stockName(h)}</h2>
     ${h.symbol && h.name ? html`<p class="cap">${h.name}</p>` : ''}
-    <p class="acct-now">${money(h.value)} <span class="cap"><i class="bank-mark"></i>worth now${h.gain === null ? '' : html`, ${money(h.gain, { signed: true, tint: true })} ${gainWords(h.gainShare)} on what you paid`}</span></p>
+    <p class="acct-now">${money(h.value)} <span class="cap"><i class="bank-mark"></i>worth now</span></p>
     <ul class="rows inv-file">
       ${line('Ticker', h.symbol ? words(h.symbol) : none)}
       ${line('Shares', h.shares === null ? none : words(fmtShares(h.shares)))}
       ${line(html`Price of a share <em class="row-note">worth divided by shares</em>`, amount(h.price))}
       ${line('Paid in all', amount(h.cost))}
       ${line(html`Paid for a share <em class="row-note">on average</em>`, amount(h.average))}
-      ${line('Gain or loss', h.gain === null ? html`<span class="cap row-value">needs what you paid</span>` : amount(h.gain, { signed: true, tint: true }))}
+      ${line(h.gain === null ? 'Gain or loss' : html`Gain or loss <em class="row-note">${gainWords(h.gainShare)} on what you paid</em>`, h.gain === null ? html`<span class="cap row-value">needs what you paid</span>` : amount(h.gain, { signed: true, tint: true }))}
       ${h.move ? line('Price moves since ' + fmtDate(h.move.day, 'short'), amount(h.move.cents, { signed: true, tint: true })) : ''}
       ${h.weight === null ? '' : line('Share of this account', words(Math.round(h.weight * 1000) / 10 + '%'))}
       ${line('Currency', h.currency ? words(h.currency) : none)}

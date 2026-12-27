@@ -8,8 +8,8 @@
 <meta name="description" content="Networth: a private net-worth board. It reads your bank feed itself; your data stays on your device.">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
-<meta name="networth-build" content="27c19c782535">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wHO/cyLZ5R92+U/dTJX5dgzOEPyieoOSjvyTESCVVfo=' 'sha256-GHkk4Yeb2hXHB4YnrxavdJSJ17szhL9CpGLFLVMEW5k='; style-src 'self' 'unsafe-inline'; style-src-elem 'sha256-rrcgv2y0KMkdT76+jAxvRcNQTlj6UpNB9oKKC0whQNA=' 'sha256-e/tbGNncdNoZz13l4nvoF3bB1VC0tPaMfOMw7T5fyIM=' 'sha256-00GezhcI1ZaVjjlOLV3RM8Tf1HypBFKnY9FwRJ+6MAI=' 'sha256-gnYLJzxOBPh5QgQbZIj2G+nvt/s7Fk7+giieAWglRVA=' 'sha256-mWyR0uEfYfOYn50RpiS4yHEIGUrIkBVIBlxANl9lID8=' 'sha256-YTRDt7PXjYzBkQkyfFA2AHGRdVUogW4SSHL9jbJ+Q08=' 'sha256-1CUa0sZUQ4JpPv4DC0AQgwjOwEnQ+0+T8bngLunVXyI=' 'sha256-uDvAdY9bnGAfe1X6omeV58RuZecJjwiQ1fbPVivGWl4=' 'sha256-+ElYrGma4N+3tSxwcOSe/XcF2qrL5kwmS0kdm0bwZb0=' 'sha256-LbWAuCLUvCe8AF4m++DJmq2QTY0QcH1wwyoByytc4Bs=' 'sha256-eAoKPya/ruITf5uUtSMR08ir0WDLMGsiVBK+s/UfCqk=' 'sha256-7++bcW6unXZ4TqF3yVZDWH2Zup0fPM9B6DVdnBZJtNk=' 'sha256-y0R0sGC9m2NVy5ezCDMVf+9AykMuwjyTSGMdoHg36xA=' 'sha256-eEeOYy22sdI6xurJjOLf6BpvLIG767+l4tB9zPSzXoo=' 'sha256-BH7SwzknVEcXg6G2n2ASkZcok2VcMPa1l1UiQf3zCeU='; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://beta-bridge.simplefin.org https://bridge.simplefin.org https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="networth-build" content="67821bb4ffda">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wHO/cyLZ5R92+U/dTJX5dgzOEPyieoOSjvyTESCVVfo=' 'sha256-IbTN/GCXrNHIJG78WVbC7oGGS7EnF8RohRIE0wjihDY='; style-src 'self' 'unsafe-inline'; style-src-elem 'sha256-rrcgv2y0KMkdT76+jAxvRcNQTlj6UpNB9oKKC0whQNA=' 'sha256-e/tbGNncdNoZz13l4nvoF3bB1VC0tPaMfOMw7T5fyIM=' 'sha256-00GezhcI1ZaVjjlOLV3RM8Tf1HypBFKnY9FwRJ+6MAI=' 'sha256-gnYLJzxOBPh5QgQbZIj2G+nvt/s7Fk7+giieAWglRVA=' 'sha256-mWyR0uEfYfOYn50RpiS4yHEIGUrIkBVIBlxANl9lID8=' 'sha256-YTRDt7PXjYzBkQkyfFA2AHGRdVUogW4SSHL9jbJ+Q08=' 'sha256-1CUa0sZUQ4JpPv4DC0AQgwjOwEnQ+0+T8bngLunVXyI=' 'sha256-uDvAdY9bnGAfe1X6omeV58RuZecJjwiQ1fbPVivGWl4=' 'sha256-+ElYrGma4N+3tSxwcOSe/XcF2qrL5kwmS0kdm0bwZb0=' 'sha256-LbWAuCLUvCe8AF4m++DJmq2QTY0QcH1wwyoByytc4Bs=' 'sha256-eAoKPya/ruITf5uUtSMR08ir0WDLMGsiVBK+s/UfCqk=' 'sha256-7++bcW6unXZ4TqF3yVZDWH2Zup0fPM9B6DVdnBZJtNk=' 'sha256-y0R0sGC9m2NVy5ezCDMVf+9AykMuwjyTSGMdoHg36xA=' 'sha256-eEeOYy22sdI6xurJjOLf6BpvLIG767+l4tB9zPSzXoo=' 'sha256-BH7SwzknVEcXg6G2n2ASkZcok2VcMPa1l1UiQf3zCeU='; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://beta-bridge.simplefin.org https://bridge.simplefin.org https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#F3EDE1" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#15130F" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
@@ -43385,14 +43385,14 @@ function linkedSheet(ctx, account, h) {
     <p class="sheet-head lab"><b>From your brokerage</b><i class="sep"></i>${accountLabel(account, ctx.words)}</p>
     <h2 class="sheet-title">${stockName(h)}</h2>
     ${h.symbol && h.name ? html`<p class="cap">${h.name}</p>` : ''}
-    <p class="acct-now">${money(h.value)} <span class="cap"><i class="bank-mark"></i>worth now${h.gain === null ? '' : html`, ${money(h.gain, { signed: true, tint: true })} ${gainWords(h.gainShare)} on what you paid`}</span></p>
+    <p class="acct-now">${money(h.value)} <span class="cap"><i class="bank-mark"></i>worth now</span></p>
     <ul class="rows inv-file">
       ${line('Ticker', h.symbol ? words(h.symbol) : none)}
       ${line('Shares', h.shares === null ? none : words(fmtShares(h.shares)))}
       ${line(html`Price of a share <em class="row-note">worth divided by shares</em>`, amount(h.price))}
       ${line('Paid in all', amount(h.cost))}
       ${line(html`Paid for a share <em class="row-note">on average</em>`, amount(h.average))}
-      ${line('Gain or loss', h.gain === null ? html`<span class="cap row-value">needs what you paid</span>` : amount(h.gain, { signed: true, tint: true }))}
+      ${line(h.gain === null ? 'Gain or loss' : html`Gain or loss <em class="row-note">${gainWords(h.gainShare)} on what you paid</em>`, h.gain === null ? html`<span class="cap row-value">needs what you paid</span>` : amount(h.gain, { signed: true, tint: true }))}
       ${h.move ? line('Price moves since ' + fmtDate(h.move.day, 'short'), amount(h.move.cents, { signed: true, tint: true })) : ''}
       ${h.weight === null ? '' : line('Share of this account', words(Math.round(h.weight * 1000) / 10 + '%'))}
       ${line('Currency', h.currency ? words(h.currency) : none)}
