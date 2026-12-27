@@ -32,6 +32,7 @@ import { restampByHand } from './model/byhand.js';
 import { restampCorrections, seedCorrections } from './model/corrections.js';
 import { noteGame, restampGame, seedGame } from './model/game.js';
 import { openFlows, restampFlows } from './model/flowsection.js';
+import { asideThings, noteThings, restampThings, seedThings } from './model/things.js';
 import { addDemoBrokerage, buildDemoState, demoFeed } from './model/demo.js';
 import { mergeFeed } from './model/merge.js';
 import { followIncome, refresh } from './model/detect.js';
@@ -122,6 +123,8 @@ const SHEETS = {
 
 const NOTE_MEMORY_DAYS = 14;
 const WIDE = '(min-width: 900px)';
+/** How often an open, visible page runs a sharing round by itself. */
+const SHARE_EVERY_MS = 60000;
 
 let els = null;
 let scheduled = false;
@@ -178,17 +181,20 @@ async function boot() {
   // and the decisions on money in and out (3.11): verdicts (a cut with today as its day), lines taken out of the Book,
   // targets, lines added by hand and the first day on record, stamped 0, and the record is brought to them
   openFlows(record, nowMs());
+  // and what the owner typed in that no bank can see (model/things.js), each at the time its figure was entered
+  seedThings(record);
   store.load(record);
   if (!search.get('theme')) applyTheme(store.state.settings.theme);
   await initSync();
   // an Undo makes what it put back the newest, so that the other devices take the Undo and do not bring the change back
-  store.onRestore((before, after) => { restampByHand(before, after, nowMs()); restampCorrections(before, after); restampGame(before, after); restampFlows(before, after, nowMs()); });
+  store.onRestore((before, after) => { restampByHand(before, after, nowMs()); restampCorrections(before, after); restampGame(before, after); restampFlows(before, after, nowMs()); restampThings(before, after); });
   // whatever a change (or an Undo) touched that the matching of reported payments reads (the pending switch, an account
   // left out or retyped, the rollover hour, a row reclassified, paired or claimed, an answer), the payments follow in the
   // same update (3.7); the rebuild changes nothing when its inputs did not change. When the bank rows reported payments
   // claim changed, a payer's stream is decided again in the same update (accrual off, or back on)
-  // and whatever the owner changed of the daily game is stamped in its copy, so that it travels (3.9)
-  store.onUpdate((s) => { followIncome(s, nowMs()); noteGame(s, nowMs()); });
+  // and whatever the owner changed of the daily game is stamped in its copy, so that it travels (3.9), as is whatever they
+  // changed of the equipment, loans and other things they typed in, on whichever screen (model/things.js)
+  store.onUpdate((s) => { followIncome(s, nowMs()); noteGame(s, nowMs()); noteThings(s, nowMs()); });
   await initShare(location);
   // the nightly wrap (3.10): this device's wrap file follows the record; its subscription is checked at each open
   initWrap();
@@ -215,6 +221,8 @@ async function boot() {
   store.subscribe(schedule);
   if (typeof matchMedia === 'function') matchMedia(WIDE).addEventListener('change', schedule);
   setInterval(schedule, 30000);
+  // a window left open all day is never hidden and shown again: it asks for the other devices' changes by itself
+  setInterval(() => { if (document.visibilityState === 'visible') autoShare(); }, SHARE_EVERY_MS);
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('pagehide', rememberSeen);
 
@@ -477,7 +485,7 @@ function draw(ctx, { ready, viewId, view, framed }) {
     else el.removeAttribute('data-cover');
   }
 
-  morph(els.banner, html`${updateLine()}${framed ? banner(ctx) : unsavedBanner()}`);
+  morph(els.banner, html`${updateLine()}${framed ? banner(ctx, viewId) : unsavedBanner()}`);
   morph(els.mast, framed ? masthead(ctx, viewId) : '');
   const redrawn = viewChanged(ctx, viewId);
   if (redrawn) morph(els.view, guarded(() => view.render(ctx), pageTitle(viewId, ctx.words)));
@@ -598,8 +606,17 @@ function updateLine() {
   </div>`;
 }
 
-function banner(ctx) {
-  if (!ctx.demo) return unsavedBanner();
+/** One thing typed on two devices waits for the owner's word on Material (views/material.js); the other pages say so. */
+function twiceLine(ctx, viewId) {
+  if (viewId === 'material' || !asideThings(ctx.state).length) return '';
+  return html`<div class="shell-banner" role="status">
+    <span class="lab"><b>${phrase('things.twice.head', ctx.words)}</b><i class="sep"></i>typed on two devices, counted once for now</span>
+    <a class="btn-link" href="#/material">Look</a>
+  </div>`;
+}
+
+function banner(ctx, viewId) {
+  if (!ctx.demo) return html`${unsavedBanner()}${twiceLine(ctx, viewId)}`;
   return html`<div class="shell-banner" role="note">
     <span class="lab"><b>${phrase('app.sample', ctx.words)}</b><i class="sep"></i>invented figures<i class="sep"></i>nothing is saved</span>
     <button class="btn-link" type="button" data-action="app.leave-demo">Link your bank</button>
@@ -660,7 +677,7 @@ function tabbar(viewId, words) {
 
 function footer(ctx) {
   return html`<footer class="colophon">
-    <p>${phrase('app.footer.device', ctx.words)} It asks your bank feed for
+    <p>${phrase(ctx.share.on && !ctx.demo ? 'app.footer.shared' : 'app.footer.device', ctx.words)} It asks your bank feed for
       read-only updates and nothing else. Roman figures come from the bank; italic figures marked ≈ are estimates and are never presented as verified.${ctx.demo ? phrase('app.footer.sample', ctx.words) : ''}</p>
   </footer>`;
 }

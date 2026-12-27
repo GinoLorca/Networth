@@ -12,7 +12,8 @@
  * The typographic law holds throughout: a figure the bank reported is roman with its age; a figure the
  * owner estimated or Networth computed (an amortised loan, accrued pay, accrued bills) is italic with ≈.
  * Balances are signed in the owner's favour in the document; what is owed prints as a positive amount
- * under Liabilities. This view has no actions of its own: rows and buttons use app.sheet.
+ * under Liabilities. This view has no actions of its own: rows and buttons use app.sheet, and the question about a thing
+ * typed on two devices (model/things.js) uses account.twice.
  */
 
 import { html, cx, oneLine } from '../ui/dom.js';
@@ -23,6 +24,7 @@ import { largestCharges, firstTransactionDay } from '../model/cards.js';
 import { CASH_ROLE, cashAccountOf, isIdleCash } from '../model/income.js';
 import { emptiedStreams } from '../model/ledger.js';
 import { isAside } from '../model/stocks.js';
+import { asideThings } from '../model/things.js';
 import { countOf } from '../model/quantity.js';
 import { bankWhere, cashLineWords, cashNoteWords, countedWords, isCountedCash, recordEstimate, recordLead } from './income-words.js';
 import { behindWords } from './bank-age.js';
@@ -182,7 +184,9 @@ function read(ctx) {
     // an account standing on the other side of zero is listed where its figure counts, so each column adds up
     credits: cards.concat(debts).filter((a) => d.valueOf(a) > 0),
     overdrawn: cash.concat(assets).filter((a) => d.valueOf(a) < 0),
-    hidden: ctx.state.accounts.filter((a) => a.hidden),
+    // one thing typed on two devices is asked about at the top, not listed as left out
+    hidden: ctx.state.accounts.filter((a) => a.hidden && !a.same),
+    aside: ctx.demo ? [] : asideThings(ctx.state),
     gone: ctx.state.accounts.filter((a) => !a.hidden && isGone(a)),
     // Cash in hand is named in the sum's caption (the Board shows it apart, "in hand"), counted or not
     handCash: ctx.state.accounts.some((a) => a.role === CASH_ROLE && !a.hidden && !isIdleCash(ctx.state, a) && Math.round(d.valueOf(a)) !== 0),
@@ -203,6 +207,27 @@ function read(ctx) {
     // the Board's live figure: the smoothed one less what was tapped in and is not yet at the bank
     live: smooth - provisional + provisionalInCents,
   };
+}
+
+/* ------------------------------------------------------- one thing, two devices */
+
+/** The question about a thing typed on two devices before they met: both figures, and three answers. */
+function twice(ctx, { own, other }) {
+  const owed = groupOf(own) === 'debt';
+  const latest = (account) => {
+    const list = (account.history || []).filter(Boolean);
+    return list.length ? list[list.length - 1] : { day: null, balance: account.balance };
+  };
+  const cents = (account) => (owed ? -1 : 1) * latest(account).balance;
+  const said = (account) => html`the one at <span data-fig>${fmt(cents(account))}</span>, entered ${shortDay(ctx, latest(account).day)},`;
+  const keep = (account) => html`<button class="btn btn-s" type="button" data-action="account.twice" data-id="${own.id}" data-keep="${account.id}">${sayHtml('things.twice.keep', ctx.words, {
+    figure: html`<span data-fig>${fmt(cents(account))}</span>` })}</button>`;
+  return html`<section class="mat-twice" role="group" aria-label="${phrase('things.twice.head', ctx.words)}" data-key="${'twice:' + own.id}">
+    <p class="lab"><b class="spot">${phrase('things.twice.head', ctx.words)}</b></p>
+    <p>${sayHtml('things.twice', ctx.words, { name: accountLabel(other, ctx.words), other: said(other), own: said(own) })}</p>
+    <p class="cluster">${cents(own) === cents(other) ? html`<button class="btn btn-s" type="button" data-action="account.twice" data-id="${own.id}" data-keep="${other.id}">One thing: count it once</button>` : html`${keep(other)}${keep(own)}`}
+      <button class="btn btn-s" type="button" data-action="account.twice" data-id="${own.id}">${phrase('things.twice.two', ctx.words)}</button></p>
+  </section>`;
 }
 
 /* -------------------------------------------------------------------- head */
@@ -548,13 +573,20 @@ function reckoning(ctx, m) {
         <p class="cap">${m.handOther
           ? countPhrase(m.handOther) + ' entered by hand. Equipment, a vehicle, money owed to you, a loan: each is counted at the figure you give.'
           : 'Equipment, a vehicle, money owed to you, a loan the feed does not carry: each can be counted at the figure you give. Nothing here needs it.'}${
-          m.handCash ? ' ' + cashLineWords(ctx.state, ctx.words) : ''}</p>
+          m.handCash ? ' ' + cashLineWords(ctx.state, ctx.words) : ''}${reach(ctx)}</p>
         <p><button class="btn btn-fill" type="button" data-action="app.sheet" data-sheet="account"><span class="plus">+</span> Add what the bank cannot see</button></p>
       </div>
       ${m.gone.length ? html`<p class="cap mat-left">No longer carried by the bank link, so not counted: ${m.gone.map((a, i) => html`${i ? ', ' : ''}<button class="mat-inline" type="button" data-action="app.sheet" data-sheet="account" data-id="${a.id}">${accountLabel(a, ctx.words)}</button>, last ${inlineMoney(ctx.d.valueOf(a))}`)}.</p>` : ''}
       ${m.hidden.length ? html`<p class="cap mat-left">Left out of everything: ${m.hidden.map((a, i) => html`${i ? ', ' : ''}<button class="mat-inline" type="button" data-action="app.sheet" data-sheet="account" data-id="${a.id}">${accountLabel(a, ctx.words)}</button>`)}.</p>` : ''}
     </section>
   </div>`;
+}
+
+/** Whether what is typed in here reaches the owner's other devices, as a last sentence; '' on a page that cannot share. */
+function reach(ctx) {
+  const sh = ctx.share;
+  if (!sh || !sh.available || ctx.demo) return '';
+  return html` ${phrase(!sh.on ? 'things.alone' : sh.code ? 'things.waiting' : 'things.shared', ctx.words)}${sh.on && !sh.code ? '' : html` <a class="mat-inline" href="#/settings">Open Settings</a>.`}`;
 }
 
 function countPhrase(n) {
@@ -777,6 +809,7 @@ export function render(ctx) {
   const m = read(ctx);
   return html`<div class="mat">
     ${materialFaces('material', ctx.words)}
+    ${m.aside.map((pair) => twice(ctx, pair))}
     ${head(ctx, m)}
     <div class="cols mat-statement">
       ${assetsColumn(ctx, m)}

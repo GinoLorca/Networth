@@ -25,6 +25,7 @@
  *   account.save     (submit) validate, write the account, close, offer undo; runs detect.refresh when the type, the sign or
  *                    "leave it out" of a bank account changed, or a manual debt was added or edited (the Book
  *                    ties loan payments to the loan)
+ *   account.twice    a thing typed on two devices (asked on Material): keep one of the two, or count both; offer undo
  *   account.remove   remove a manual account (and references to it), close, offer undo
  *   account.count    Cash in hand (3.7): the owner's count, made like a change from outside (never undone), close
  *   account.uncount  Cash in hand: remove the latest count, on every device; the count before it rules again
@@ -49,6 +50,7 @@ import { countedEach, coverText, money, recentList } from './parts.js';
 import { sayHtml } from '../ui/say.js';
 import { phrase, say } from '../model/words.js';
 import { isTypedList } from '../model/stocks.js';
+import { answerAside, asideThings, dropAccount } from '../model/things.js';
 import { amountOf, follow, settle, shareText } from '../model/quicksale.js';
 import { QTY_MAX, countOf, eachOf, isEven, parseCount, totalOf } from '../model/quantity.js';
 
@@ -986,13 +988,26 @@ export const actions = {
     const wasDebt = groupOf(account.type) === 'debt';
     const now = ctx.now;
     store.update((s) => {
-      s.accounts = s.accounts.filter((a) => a.id !== id);
-      for (const entry of s.recurring) if (entry.toAccountId === id) entry.toAccountId = null;
-      for (const tx of s.txs) if (tx.capital && tx.capital.accountId === id) tx.capital.accountId = null;
+      dropAccount(s, id);
       if (wasDebt) refresh(s, now);
     }, { undo: undoLabel });
     clearErrors();
     closeSheet();
     toast(say('account.toast.removed', (context() || {}).words, { name: accountLabel(account, (context() || {}).words) }), { action: 'Undo', onAction: () => undoIf(undoLabel) });
+  },
+
+  /** The owner's word on a thing typed on two devices: the id to keep, or none (they are two things). One undo step. */
+  'account.twice': ({ data }) => {
+    const ctx = context();
+    if (!ctx || store.status.readonly) return;
+    const pair = asideThings(store.state).find((one) => one.own.id === data.id);
+    if (!pair) return;
+    const keep = data.keep || null;
+    const name = accountLabel(keep === pair.own.id ? pair.own : pair.other, ctx.words);
+    const undoLabel = name + (keep ? ' counted once' : ' counted twice');
+    store.update((s) => {
+      if (answerAside(s, data.id, keep)) refresh(s, nowMs());
+    }, { undo: undoLabel });
+    toast(keep ? name + ' is one thing: it counts once, on every device.' : name + ': both count now, on every device.', { action: 'Undo', onAction: () => undoIf(undoLabel) });
   },
 };

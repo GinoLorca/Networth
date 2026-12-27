@@ -214,6 +214,8 @@ export const STREAM_KINDS = {
  * @property {boolean} keep                the owner goes on counting an account that is gone, at its last balance
  * @property {{ at: number, out: boolean }|null} back   bank accounts: the reading (ms) that brought it back after it was gone,
  *           or under a new id while it was left out (`out`)
+ * @property {string|null} same            manual accounts: set aside (`hidden`) until the owner says whether it is the same thing as
+ *           this account, typed on another device before the two met (model/things.js); null otherwise
  * @property {object|null} stocks          investment accounts: the stocks inside, and the account's figure a day (model/stocks.js).
  *           It stays on this device, like every balance
  */
@@ -381,7 +383,7 @@ export function makeAccount(fields = {}) {
     quickSale: type === 'equipment' ? 0.5 : null, qty: null,
     loan: null, history: [], purpose: 'personal', note: '',
     feed: null, backfill: null, absent: null, gone: null, keep: false, back: null,
-    stocks: null,
+    same: null, stocks: null,
     ...fields,
   };
 }
@@ -521,7 +523,7 @@ export function defaultState(now) {
     /**
      * what travels between the owner's devices: tombs[entryId] = ms a payment the owner sends was removed; and, made by
      * the modules that keep them, the device's copies of the shared sections (corrections, game, flows: the decisions on
-     * money in and out, model/flowsection.js, with flowsSeeds, the first-run seeds, and flowsNotice / flowsNoticed, the
+     * money in and out, model/flowsection.js; things: what the owner typed in, model/things.js; with flowsSeeds, the first-run seeds, and flowsNotice / flowsNoticed, the
      * seeds another device replaced, to say once)
      */
     share: { tombs: {} },

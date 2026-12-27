@@ -49,6 +49,7 @@ import { coverText, inlineMoney, stoppedSince } from './parts.js';
 import { alertStatus } from '../model/alerts.js';
 import { chooseWords } from '../model/prefs.js';
 import { openFlows } from '../model/flowsection.js';
+import { seedThings } from '../model/things.js';
 import { WORDS, phrase, say, shareToast, wordsMode, wordsOf } from '../model/words.js';
 import { sayHtml } from '../ui/say.js';
 import { answerPayer, askAgain, cashAccountOf, isIdleCash, ensureCashAccount, incomeLabel, incomeOf, incomePayments, incomeQuestions, payerAnswer } from '../model/income.js';
@@ -329,6 +330,10 @@ function shareFacts(ctx) {
       <span class="row-value" data-cover-keep>${sh.agreedAt ? sh.count : '—'}</span>
     </li>
     <li class="row">
+      <span class="row-label">Typed in by you <em class="row-note">${phrase('settings.share.things', ctx.words)}</em></span>
+      <span class="row-value" data-cover-keep>${sh.agreedAt ? sh.things || 0 : '—'}</span>
+    </li>
+    <li class="row">
       <span class="row-label">${phrase('settings.share.keptIn', ctx.words)} <em class="row-note">a private repository of your own</em></span>
       <span class="row-value set-share-where" data-cover-keep>${sh.owner}/networth-data</span>
     </li>
@@ -342,7 +347,7 @@ function shareNowRow(ctx) {
   }
   const note = sh.retryAt ? 'GitHub asked for a pause. Ready again at ' + fmtTime(sh.retryAt) + '.'
     : sh.code === 'key' ? 'Nothing is shared by itself until a new key is pasted or Share now is tapped.'
-    : 'Networth also shares by itself: 2 seconds after a change here, and each time it is opened.';
+    : 'Networth also shares by itself: 2 seconds after a change here, each time it is opened, and every minute while it is open.';
   return html`<p class="cluster cluster-center set-refresh">
     <button class="btn btn-s" type="button" data-action="settings.share-now" ${sh.canShare ? '' : html`disabled`}>Share now</button>
     <span class="cap grow">${note}</span>
@@ -958,12 +963,17 @@ export function restoreBlock(ctx) {
   </div>`;
 }
 
+/** Whether this device holds a key and shares through the owner's GitHub. */
+function sharing(ctx) {
+  return !!(ctx.share && ctx.share.available && ctx.share.on && !ctx.demo);
+}
+
 function recordSection(ctx) {
   const st = ctx.state;
   const sample = ctx.demo;
   return html`<section class="col col-7 set-sec" aria-label="The record">
     <div class="sec-head">
-      <h2 class="lab"><b>The record</b><i class="sep"></i>this device only</h2>
+      <h2 class="lab"><b>The record</b><i class="sep"></i>${sharing(ctx) ? 'on this device' : 'this device only'}</h2>
       <span class="lab" data-cover-keep>${plural(listOf(st.accounts).length, 'account', 'accounts')}<i class="sep"></i>${plural(listOf(st.txs).length, phrase('settings.move.one', ctx.words), phrase('settings.move.many', ctx.words))}</span>
     </div>
     <p class="set-lede">${storageLine(ctx)}</p>
@@ -1002,14 +1012,14 @@ function aboutSection(ctx) {
         <ul class="set-points">
           <li>Read balances and transactions through a read-only feed, about once a day.</li>
           <li>${sayHtml('settings.does', ctx.words)}</li>
-          <li>Keep all of it on this device, in 1 record.</li>
+          <li>Keep all of it on this device, in 1 record${sharing(ctx) ? ', and what your devices share in your own private GitHub file' : ''}.</li>
         </ul>
       </div>
       <div>
         <h3 class="lab"><b>It does not</b></h3>
         <ul class="set-points">
           <li>${sayHtml('settings.doesNot', ctx.words)}</li>
-          <li>Have a server, an account or tracking. 0 requests go anywhere but the bank feed.</li>
+          <li>Have a server, an account or tracking. 0 requests go anywhere but the bank feed${sharing(ctx) ? ' and your own GitHub' : ''}.</li>
           <li>Present an estimate as the bank’s figure: italic figures marked <span class="approx">≈</span> are computed.</li>
         </ul>
       </div>
@@ -1327,6 +1337,7 @@ async function restore() {
   // the decisions on money in and out (3.11): a backup from before this version has no copy of them; it is made now,
   // as at boot, so a cut it holds carries today and never claims a charge made before it
   openFlows(doc, nowMs());
+  seedThings(doc); // and what was typed in, at the times its figures were entered (model/things.js)
   // Reversible: the copy is shown first and only saved over the previous record once a screen has drawn from it.
   store.load(doc, { save: false });
   applyTheme(doc.settings.theme, true);

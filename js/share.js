@@ -1,5 +1,5 @@
 /**
- * Sharing between the owner's devices: keeping the payments they send, and their ticks, in step with
+ * Sharing between the owner's devices: keeping the payments they send, their ticks and what they typed in, in step with
  * one private file on their own GitHub. See ARCHITECTURE.md section 3.5.
  *
  * The key is read from device storage (db.js) at the start of a round and handed to the transport
@@ -38,6 +38,8 @@ const live = {
   /** when this device and the file last agreed, how many payments, and whether GitHub showed a file */
   agreedAt: null,
   count: 0,
+  /** how many things the owner typed in are in the file */
+  things: 0,
   file: true,
   /** the key generation of the last round that agreed (cleared by a round that failed) */
   agreedGen: null,
@@ -163,6 +165,7 @@ async function round() {
         live.agreedAt = nowMs();
         live.agreedGen = gen;
         live.count = result.count || 0;
+        live.things = result.things || 0;
         live.file = result.file !== false;
       }
       if (store.state && usable()) lastExport = exportShared(store.state, 0);
@@ -197,7 +200,7 @@ export function autoShare() {
  * The state of sharing for the interface.
  * @returns {{ available: boolean, owner: string|null, on: boolean, busy: boolean,
  *             state: 'off'|'working'|'error'|'ok'|'waiting', code: string|null, message: string|null,
- *             failedAt: number|null, agreedAt: number|null, count: number, file: boolean,
+ *             failedAt: number|null, agreedAt: number|null, count: number, things: number, file: boolean,
  *             retryAt: number|null, canShare: boolean }}
  */
 export function shareInfo() {
@@ -213,6 +216,7 @@ export function shareInfo() {
     failedAt: live.failedAt,
     agreedAt: live.agreedAt,
     count: live.count,
+    things: live.things,
     file: live.file,
     retryAt: paused ? live.pauseUntil : null,
     canShare: usable() && !live.busy && !paused,
@@ -288,6 +292,7 @@ export async function forgetShare() {
   live.failedAt = null;
   live.agreedAt = null;
   live.count = 0;
+  live.things = 0;
   live.file = true;
   lastExport = null;
   poke();

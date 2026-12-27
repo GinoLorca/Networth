@@ -6,7 +6,8 @@
  * choices that reach every device (`prefs`, 11: the words of the interface); the daily game (`game`, 3.9: its
  * settings, each day's type, exempt day, note and plan, the baseline's segments and the owner's weekly transfers); and the
  * owner's decisions on money in and out (`flows`, 3.11: subscriptions, verdicts, lines added by hand, targets, the shared
- * floor, and the sources and filings of a later pass). See ARCHITECTURE.md section 3.5.
+ * floor, and the sources and filings of a later pass); and what the owner typed in because no bank can see it (`things`,
+ * model/things.js: equipment, loans and other debts, with what each is worth or owed). See ARCHITECTURE.md section 3.5.
  *
  * Pure: no clock, no DOM, no network. A round (`roundShared`) is handed the device and the transport.
  * The shared file is untrusted input: `readSharedFile` checks every field `makeByHand` will be given.
@@ -22,6 +23,10 @@ import {
 } from './corrections.js';
 import { applyPrefs, exportPrefs, isBlankPrefs, mergePrefs, noteSeenPrefs, prefsDiffer, prefsUnseen, readPrefs } from './prefs.js';
 import { applyGame, arrivedGame, exportGame, gameDiffers, hearServer, hearsServer, isBlankGame, mergeGame, readGame } from './game.js';
+import {
+  applyThings, arrivedThings, boundThings, countThings, exportThings, isBlankThings, lookalikes, mergeThings, readThings, readThingsWhole, setAsideThings,
+  strippable, thingsDiffer,
+} from './things.js';
 import { applyFlows, arrivedFlows, boundFlows, exportFlows, floorOf, flowsDiffer, heldRemovals, isBlankFlows, isNotPay, mergeFlows, notPayKeys, readFlows, readFlowsWhole, takeCells, takeFlows } from './flowsection.js';
 
 const VERSION = 1;
@@ -40,7 +45,7 @@ const MAX_DEPTH = 12;
 const TOMB_KEEP_MS = 400 * 86400000;
 /** How many times a round starts again when another device wrote the file meanwhile. */
 const RESTARTS = 3;
-const KNOWN = new Set(['v', 'app', 'savedAt', 'byHand', 'income', 'corrections', 'flowRules', 'prefs', 'game', 'flows']);
+const KNOWN = new Set(['v', 'app', 'savedAt', 'byHand', 'income', 'corrections', 'flowRules', 'prefs', 'game', 'flows', 'things']);
 /** Removals of payments by hand a written file keeps at most, the newest first (the reader still takes 1,000). */
 export const TOMBS_WRITTEN = 250;
 /** A round's own export: the decisions on money in and out whole, for the merge (exportShared). */
@@ -120,6 +125,12 @@ function fileOf(raw, whole = false) {
     const flows = whole ? readFlowsWhole(raw.flows) : readFlows(raw.flows);
     if (!flows) return null;
     if (!isBlankFlows(flows)) out.flows = flows;
+  }
+  if (raw.things !== undefined) {
+    // what the owner typed in that no bank can see (things.js): checked like the rest; an empty section is left out
+    const things = whole ? readThingsWhole(raw.things) : readThings(raw.things);
+    if (!things) return null;
+    if (!isBlankThings(things)) out.things = things;
   }
   for (const key of Object.keys(raw)) {
     if (!KNOWN.has(key) && !UNSAFE.has(key)) out[key] = plain(raw[key], 0);
@@ -210,6 +221,9 @@ export function exportShared(state, nowMs, opts = {}) {
   // the decisions on money in and out: this device's copy within its bounds, its own first day as the floor (3.11)
   const flows = exportFlows(doc, nowMs, { whole: !!(opts && opts.whole) });
   if (!isBlankFlows(flows)) out.flows = flows;
+  // what the owner typed in that no bank can see: this device's copy (things.js)
+  const things = exportThings(doc);
+  if (!isBlankThings(things)) out.things = things;
   return out;
 }
 
@@ -254,6 +268,8 @@ export function mergeShared(a, b) {
   if (!isBlankGame(game)) out.game = game;
   const flows = mergeFlows(x.flows, y.flows);
   if (!isBlankFlows(flows)) out.flows = flows;
+  const things = mergeThings(x.things, y.things);
+  if (!isBlankThings(things)) out.things = things;
   for (const key of union(x, y)) {
     if (KNOWN.has(key)) continue;
     const p = own(x, key);
@@ -369,12 +385,14 @@ export function applyShared(state, merged, nowMs) {
   if (ops.some((one) => one.op === 'game')) applyGame(state, fileOf(merged, true).game);
   // the decisions on money in and out: the copy takes the cells that win, and the record follows them (3.11)
   if (ops.some((one) => one.op === 'flows')) takeFlows(state, fileOf(merged, true).flows, nowMs);
+  // what the owner typed in that no bank can see: the copy takes the cells that win, and the accounts follow it (things.js)
+  if (ops.some((one) => one.op === 'things')) applyThings(state, fileOf(merged, true).things);
   if (!Array.isArray(state.recurring)) state.recurring = [];
   if (!isObject(state.share)) state.share = { tombs: {} };
   if (!isObject(state.share.tombs)) state.share.tombs = {};
   const tombs = state.share.tombs;
   for (const { op, id, want } of ops) {
-    if (op === 'income' || op === 'corrections' || op === 'prefs' || op === 'game' || op === 'flows') continue;
+    if (op === 'income' || op === 'corrections' || op === 'prefs' || op === 'game' || op === 'flows' || op === 'things') continue;
     const at = state.recurring.findIndex((r) => isObject(r) && r.id === id);
     if (op === 'remove') {
       if (at >= 0) state.recurring.splice(at, 1);
@@ -415,6 +433,7 @@ function planOf(state, merged) {
   if (prefsDiffer(state, file.prefs) || prefsUnseen(state, file.prefs)) ops.push({ op: 'prefs' });
   if (gameDiffers(state, file.game)) ops.push({ op: 'game' });
   if (flowsDiffer(state, file.flows)) ops.push({ op: 'flows' });
+  if (thingsDiffer(state, file.things)) ops.push({ op: 'things' });
   for (const id of Object.keys(file.byHand)) {
     const want = file.byHand[id];
     const have = list.find((r) => isObject(r) && r.id === id);
@@ -455,11 +474,13 @@ function notPayStreams(s) {
  * whether it is stale (its key replaced or forgotten); a stale round stops at once and sends nothing.
  * The server's time a read or a write answered with (`serverMs`, when the transport has one) is kept in the device's
  * share state when it brings a later day, before this round's export: it moves the daily game's noting limit (3.9).
+ * A thing the owner typed here and never shared that reads as one the file brings is set aside in the same update, so the
+ * two are never both counted before the owner says whether they are one (things.js lookalikes).
  * @param {{ state: () => object, update: (now: (s: object) => void, past: (s: object) => void) => void, stale?: () => boolean }} device
  *        update(now, past): `now` changes the document; `past` makes the same arrivals in an earlier copy of it
  * @param {{ read: () => Promise<{ text: string|null, sha: string|null, serverMs?: number }>, write: (text: string, sha: string|null) => Promise<object> }} transport
  * @param {() => number} clock
- * @returns {Promise<{ ok: boolean, skipped?: boolean, changed?: boolean, wrote?: boolean, file?: boolean, count?: number }>}
+ * @returns {Promise<{ ok: boolean, skipped?: boolean, changed?: boolean, wrote?: boolean, file?: boolean, count?: number, things?: number }>}
  *          rejects with an error carrying `code` ('file' here; the transport's own otherwise)
  */
 export async function roundShared(device, transport, clock) {
@@ -495,6 +516,10 @@ export async function roundShared(device, transport, clock) {
       // and the decisions on money in and out
       const decided = arrivedFlows(local.flows, merged.flows);
       if (isBlankFlows(decided)) delete arrived.flows; else arrived.flows = decided;
+      // and what the owner typed in on another device
+      const typed = arrivedThings(local.things, merged.things);
+      if (isBlankThings(typed)) delete arrived.things; else arrived.things = typed;
+      const twice = lookalikes(local.things, file.things);
       const all = merged;
       // the earlier copies run detection when corrections arrived, and when what arrived changes which streams are pay in
       // that copy (the pay fix, flowsection.notPayKeys: a payer's, an app's or a catch-all key's filings, a source's kind
@@ -504,15 +529,21 @@ export async function roundShared(device, transport, clock) {
       // (step 3b). Any other arrival (a name, a goal, a tag, Leave it, a filing that changes no pay) runs none: the set
       // costs about a millisecond to read, a run of detection about fifty (round 7, review 3)
       device.update(
-        (s) => { if (applyShared(s, all, now).changed) refresh(s, now); },
+        (s) => {
+          const { changed: any } = applyShared(s, all, now);
+          setAsideThings(s, twice, now);
+          if (any) refresh(s, now);
+        },
         (s) => {
           // round 11: what the copy reads as no pay (its streams that isNotPay marks), not the set's keys: a payer filed to
           // a source that is not Steady pay adds its key whether or not it was pay, and such a filing changes no stream
           const payBefore = arrived.flows || arrived.income ? notPayStreams(s) : null;
           const floorBefore = arrived.flows ? floorOf(s) : null;
           const corrected = applyShared(s, mergeShared(exportShared(s, now, WHOLE), arrived), now).corrected;
+          setAsideThings(s, twice, now);
           const moved = !!arrived.flows && floorOf(s) !== floorBefore;
-          if (corrected || moved || (payBefore !== null && payBefore !== notPayStreams(s))) refresh(s, now);
+          // a loan that arrived, changed or went is tied to the payments of the earlier copy too
+          if (corrected || moved || arrived.things || (payBefore !== null && payBefore !== notPayStreams(s))) refresh(s, now);
         },
       );
       changed = true;
@@ -528,21 +559,22 @@ export async function roundShared(device, transport, clock) {
     }
     merged = withoutOldTombs(merged, now, file);
     const count = Object.keys(merged.byHand).filter((id) => !merged.byHand[id].deleted).length;
+    const things = countThings(merged.things);
     const none = got.text == null;
-    if (none && isBlank(merged)) return { ok: true, changed, wrote: false, file: false, count };
+    if (none && isBlank(merged)) return { ok: true, changed, wrote: false, file: false, count, things };
     // the guard: a file over its mark is pruned in a fixed order, the same on every device, before it is written. It
     // reads the content alone, so what is compared with the file is the pruned merge: a device that still holds what the
     // guard pruned writes nothing once the file is that pruned merge
     const guarded = guardShared({ ...merged, savedAt: now });
     if (!guarded) throw oversize();
-    if (!none && sameShared(guarded, file)) return { ok: true, changed, wrote: false, file: true, count };
+    if (!none && sameShared(guarded, file)) return { ok: true, changed, wrote: false, file: true, count, things };
     const text = fileText(guarded);
     if (!readSharedFile(text)) throw unreadable();
     if (stale()) return { ok: false, skipped: true };
     try {
       const put = await transport.write(text, got.sha);
       heard(device, put && put.serverMs);
-      return { ok: true, changed, wrote: true, file: true, count };
+      return { ok: true, changed, wrote: true, file: true, count, things };
     } catch (err) {
       if (!err || err.code !== 'conflict' || turn >= RESTARTS) throw err;
     }
@@ -572,14 +604,17 @@ export function fileText(file) {
     if (corrections) out.corrections = corrections;
     if (flowRules) out.flowRules = flowRules;
   }
-  // the decisions on money in and out (3.11) are written on one line, after the rest: whitespace only, the same JSON,
-  // which keeps the section at its caps about 35,000 characters shorter (an older build writes it back indented)
-  const flows = out.flows;
-  delete out.flows;
-  const text = JSON.stringify(out, null, 1);
-  if (flows === undefined) return text;
-  const body = JSON.stringify(flows);
-  return text === '{}' ? '{\n "flows": ' + body + '\n}' : text.slice(0, -2) + ',\n "flows": ' + body + '\n}';
+  // the decisions on money in and out (3.11) and what the owner typed in (things.js) are written on a line each, after the
+  // rest: whitespace only, the same JSON, which keeps the first at its caps about 35,000 characters shorter (an older build
+  // writes them back indented)
+  const lines = [];
+  for (const key of ['flows', 'things']) {
+    if (out[key] !== undefined) lines.push(' "' + key + '": ' + JSON.stringify(out[key]));
+    delete out[key];
+  }
+  const rest = JSON.stringify(out, null, 1);
+  if (!lines.length) return rest;
+  return (rest === '{}' ? '{\n' : rest.slice(0, -2) + ',\n') + lines.join(',\n') + '\n}';
 }
 
 /** The file without the row corrections 400 days older than its newest one (by their days alone, never a clock: 3.8). */
@@ -618,6 +653,11 @@ export function withoutOldTombs(file, nowMs, read) {
     const flows = boundFlows(file.flows, nowMs, read && read.flows);
     if (isBlankFlows(flows)) delete out.flows; else out.flows = flows;
   }
+  if (file.things) {
+    // and what the owner typed in within its bounds, a removal the file just read still holds as there kept (things.js)
+    const things = boundThings(file.things, nowMs, read && read.things);
+    if (isBlankThings(things)) delete out.things; else out.things = things;
+  }
   return out;
 }
 
@@ -625,7 +665,8 @@ export function withoutOldTombs(file, nowMs, read) {
  * The guard at write time: a file whose text is over 1,990,000 characters is pruned, in a fixed order read from its
  * content alone (so two devices prune one file the same way), until it is under: first the ticks and skips (and payee)
  * that removals of payments by hand carry, the oldest removal first; then the removals of the decisions on money in and
- * out, the oldest first; then the filings of one deposit or reported payment, the oldest day first. When that is not
+ * out, the oldest first; then the filings of one deposit or reported payment, the oldest day first; then what removals of
+ * things the owner typed in still carry, the oldest removal first. When that is not
  * enough (payments with their ticks, which have no cap, an older build's file), the pruned file is still written while
  * its text is within what a reader takes (2,000,000); null only past that (the round stops and says so).
  * @param {object} file  a merged file
@@ -650,6 +691,7 @@ export function guardShared(file, limit = GUARD_TEXT) {
     },
     () => removalItems(out.flows),
     () => rowFilingItems(out.flows),
+    () => strippable(out.things),
   ];
   for (const step of steps) {
     let items = step();
@@ -752,7 +794,7 @@ function blank() {
 
 function isBlank(file) {
   return Object.keys(file).every((key) => KNOWN.has(key)) && Object.keys(file.byHand).length === 0 && !file.income && !file.corrections && !file.prefs
-    && !file.game && !file.flows;
+    && !file.game && !file.flows && !file.things;
 }
 
 /** A copy with every object's keys in order, so that equal content prints the same. */

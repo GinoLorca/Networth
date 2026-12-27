@@ -13,6 +13,7 @@ import { saveDoc, mirrorDoc, mirrorProblem, snapshotDaily, storageMode, loadDoc 
 import { ymd, fmtTime, nowMs } from './model/dates.js';
 import { checkDoc, migrate } from './model/schema.js';
 import { openFlows } from './model/flowsection.js';
+import { seedThings } from './model/things.js';
 import { toast } from './runtime.js';
 
 const SAVE_DELAY_MS = 350;
@@ -108,6 +109,7 @@ async function reloadFromStorage(msg) {
   const record = migrate(stored);
   // a record saved by a page of an older version holds no copy of the decisions on money in and out: made now, as at boot
   openFlows(record, nowMs());
+  seedThings(record);
   store.load(record, { save: false });
   status.savedAt = savedAt;
   // Ruling T9: no replay of the lost change; the owner is told.

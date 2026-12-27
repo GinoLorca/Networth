@@ -96,6 +96,11 @@
   .mat-quick-fig { font-size: 2.625rem; }
 }
 
+/* one thing typed on two devices: the question, above the statement */
+.mat-twice { padding: var(--s-4) 0; border-bottom: var(--rule-hair); max-width: 62ch; }
+.mat-twice > p { margin: 0 0 var(--s-2); }
+.mat-twice > .cluster { margin: var(--s-3) 0 0; }
+
 /* a name inside a sentence that opens a sheet */
 .mat-inline { font: inherit; font-style: normal; color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .2em; }
 @media (hover: hover) { .mat-inline:hover { text-decoration-thickness: 2px; } }
