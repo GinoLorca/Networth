@@ -77,7 +77,8 @@ out.social = radios();
 sheet.actions['tx.save']({ values: { category: 'social', klass: form.value('klass'), purpose: 'personal', scope: form.value('scope') }, data: { id: byExt('R2').id } });
 out.saved = { one: seen('R2'), other: seen('R1'), rules: store.state.settings.rules.length, toast: toasts.at(-1) };
 setCtx();
-out.reopened = !formOf(byExt('R2').id).help.hidden;
+const again = formOf(byExt('R2').id);
+out.reopened = { help: !again.help.hidden, scope: again.value('scope') };
 
 // the purchase check: the chip, its read-out, and what is recorded
 store.setUi({ move: { amount: '64', merchant: 'Fernleaf Restaurant', mkey: '', category: null, at: now, error: null } });

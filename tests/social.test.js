@@ -171,7 +171,7 @@ test('the sheets: picking it from a daily stop starts at this purchase alone, sa
   assert.deepEqual(out.social, { klass: 'want', scope: 'one', help: true });
   assert.deepEqual([out.saved.one, out.saved.other, out.saved.rules], [['social', 'want'], ['eating_out', 'game'], 0]);
   assert.equal(out.saved.toast.action, 'Undo');
-  assert.ok(out.reopened);
+  assert.deepEqual(out.reopened, { help: true, scope: 'one' });
   assert.deepEqual(out.chip, { pressed: true, text: true });
 });
 

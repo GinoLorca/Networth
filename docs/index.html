@@ -8,8 +8,8 @@
 <meta name="description" content="Networth: a private net-worth board. It reads your bank feed itself; your data stays on your device.">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
-<meta name="networth-build" content="47a19cc19853">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wHO/cyLZ5R92+U/dTJX5dgzOEPyieoOSjvyTESCVVfo=' 'sha256-506/u3TL3BzjvC0mwfyfOM3yVDIt3l8rk+daL2uoOPM='; style-src 'self' 'unsafe-inline'; style-src-elem 'sha256-rrcgv2y0KMkdT76+jAxvRcNQTlj6UpNB9oKKC0whQNA=' 'sha256-e/tbGNncdNoZz13l4nvoF3bB1VC0tPaMfOMw7T5fyIM=' 'sha256-00GezhcI1ZaVjjlOLV3RM8Tf1HypBFKnY9FwRJ+6MAI=' 'sha256-gnYLJzxOBPh5QgQbZIj2G+nvt/s7Fk7+giieAWglRVA=' 'sha256-mWyR0uEfYfOYn50RpiS4yHEIGUrIkBVIBlxANl9lID8=' 'sha256-YTRDt7PXjYzBkQkyfFA2AHGRdVUogW4SSHL9jbJ+Q08=' 'sha256-1CUa0sZUQ4JpPv4DC0AQgwjOwEnQ+0+T8bngLunVXyI=' 'sha256-aI2u0dVqAizfJ2Yur//5YJcN5nViEyNIlIPEHSKavdk=' 'sha256-+ElYrGma4N+3tSxwcOSe/XcF2qrL5kwmS0kdm0bwZb0=' 'sha256-FlJ8U1pK6jx8HYv83wej/d4PhPgGeYtYJOtMdI5Xd/0=' 'sha256-eAoKPya/ruITf5uUtSMR08ir0WDLMGsiVBK+s/UfCqk=' 'sha256-7++bcW6unXZ4TqF3yVZDWH2Zup0fPM9B6DVdnBZJtNk=' 'sha256-y0R0sGC9m2NVy5ezCDMVf+9AykMuwjyTSGMdoHg36xA=' 'sha256-eEeOYy22sdI6xurJjOLf6BpvLIG767+l4tB9zPSzXoo=' 'sha256-BH7SwzknVEcXg6G2n2ASkZcok2VcMPa1l1UiQf3zCeU='; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://beta-bridge.simplefin.org https://bridge.simplefin.org https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="networth-build" content="5b7610929a5b">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wHO/cyLZ5R92+U/dTJX5dgzOEPyieoOSjvyTESCVVfo=' 'sha256-8/R0bRhyzVzzX2NagGTZ491/+rq7307K7S7Hmz8spmA='; style-src 'self' 'unsafe-inline'; style-src-elem 'sha256-rrcgv2y0KMkdT76+jAxvRcNQTlj6UpNB9oKKC0whQNA=' 'sha256-e/tbGNncdNoZz13l4nvoF3bB1VC0tPaMfOMw7T5fyIM=' 'sha256-00GezhcI1ZaVjjlOLV3RM8Tf1HypBFKnY9FwRJ+6MAI=' 'sha256-gnYLJzxOBPh5QgQbZIj2G+nvt/s7Fk7+giieAWglRVA=' 'sha256-mWyR0uEfYfOYn50RpiS4yHEIGUrIkBVIBlxANl9lID8=' 'sha256-YTRDt7PXjYzBkQkyfFA2AHGRdVUogW4SSHL9jbJ+Q08=' 'sha256-1CUa0sZUQ4JpPv4DC0AQgwjOwEnQ+0+T8bngLunVXyI=' 'sha256-aI2u0dVqAizfJ2Yur//5YJcN5nViEyNIlIPEHSKavdk=' 'sha256-+ElYrGma4N+3tSxwcOSe/XcF2qrL5kwmS0kdm0bwZb0=' 'sha256-FlJ8U1pK6jx8HYv83wej/d4PhPgGeYtYJOtMdI5Xd/0=' 'sha256-eAoKPya/ruITf5uUtSMR08ir0WDLMGsiVBK+s/UfCqk=' 'sha256-7++bcW6unXZ4TqF3yVZDWH2Zup0fPM9B6DVdnBZJtNk=' 'sha256-y0R0sGC9m2NVy5ezCDMVf+9AykMuwjyTSGMdoHg36xA=' 'sha256-eEeOYy22sdI6xurJjOLf6BpvLIG767+l4tB9zPSzXoo=' 'sha256-BH7SwzknVEcXg6G2n2ASkZcok2VcMPa1l1UiQf3zCeU='; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://beta-bridge.simplefin.org https://bridge.simplefin.org https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#F3EDE1" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#15130F" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
@@ -4535,6 +4535,7 @@ const PHRASES = Object.freeze({
   'tx.read': { chess: "How this move is read", finance: "How this transaction is read" },
   'tx.stream.book': { chess: "The stream itself is edited in the Book.", finance: "The stream itself is edited in Recurring." },
   'tx.class.help': { chess: "Only Convenience is played against Habit in the daily round.", finance: "Only Convenience counts against the baseline in the daily budget." },
+  'tx.social.help': { chess: "A night out counts in your spending, never against Habit in the daily round. With “This move only”, other visits to the same place stay as they are.", finance: "A night out counts in your spending, never against the daily budget. With “This transaction only”, other visits to the same place stay as they are." },
   'tx.scope.one': { chess: "This move only", finance: "This transaction only" },
   'tx.scope.all.out': { chess: "All money out: the {count} moves out to {merchant} on record, and every later one, follow. Money in from them is left alone, but for a refund. A move corrected on its own keeps its correction.", finance: "All money out: the {count} transactions out to {merchant} on record, and every later one, follow. Money in from them is left alone, but for a refund. A transaction corrected on its own keeps its correction." },
   'tx.scope.all.in': { chess: "All money in: the {count} moves in from {merchant} on record, and every later one, follow. Money out to them is left alone. A move corrected on its own keeps its correction.", finance: "All money in: the {count} transactions in from {merchant} on record, and every later one, follow. Money out to them is left alone. A transaction corrected on its own keeps its correction." },
@@ -6271,6 +6272,8 @@ const CATEGORIES = {
   supplies: { label: 'Work supplies', klass: 'need' },
   cash_withdrawal: { label: 'Cash withdrawal', klass: 'need' },
   fees_interest: { label: 'Interest & fees', klass: 'need' },
+  // people, not a habit: a dinner, a bar, a date. In all spending, never in the daily round (newcats.js: how it travels)
+  social: { label: 'Social & going out', klass: 'want' },
   rideshare: { label: 'Rideshare & taxis', klass: 'want' },
   shopping: { label: 'Shopping', klass: 'want' },
   entertainment: { label: 'Entertainment', klass: 'want' },
@@ -7887,6 +7890,135 @@ function listOf(x) {
 return { payeeKey, makeByHand, addByHand, editByHand, removeByHand, tickByHand, skipRow, claimByHand, unpaidByPayee, restampByHand, byHandMonth };
 })();
 
+// ---- js/model/newcats.js
+__mods["js/model/newcats.js"] = (function () {
+const STAND_IN = Object.freeze({ social: 'entertainment' });
+
+const SECTION = 'newCategories';
+const MAX_CELLS = 4000;
+const MAX_STAMP = 1e14;
+
+function standInOf(category) {
+  return isNew(category) ? STAND_IN[category] : category;
+}
+
+function isNew(category) {
+  return typeof category === 'string' && Object.hasOwn(STAND_IN, category);
+}
+
+function oldForm(cell) {
+  if (!isObject(cell)) return cell;
+  if (isNew(cell.v)) return { ...cell, v: STAND_IN[cell.v] };
+  if (isObject(cell.v) && isNew(cell.v.category)) return { ...cell, v: { ...cell.v, category: STAND_IN[cell.v.category] } };
+  return cell;
+}
+
+function isNewer(cell) {
+  return oldForm(cell) !== cell;
+}
+
+function withStandIns(file) {
+  const cells = {};
+  const targets = {};
+  const out = { ...file };
+  delete out[SECTION];
+  for (const [place, at] of PLACES) {
+    const map = mapAt(out, at);
+    if (!map) continue;
+    const next = {};
+    let any = false;
+    for (const key of Object.keys(map)) {
+      const cell = cellIn(place, map[key]);
+      const old = oldForm(cell);
+      if (old === cell) { next[key] = map[key]; continue; }
+      cells[place + '/' + key] = { v: categoryOf(cell), at: cell.at };
+      next[key] = place === 'added' ? old : { ...map[key], category: old };
+      any = true;
+    }
+    if (any) putAt(out, at, next);
+  }
+  const held = mapAt(out, ['flows', 'targets']);
+  if (held && Object.keys(held).some(isNew)) {
+    const rest = {};
+    for (const key of Object.keys(held)) (isNew(key) ? targets : rest)[key] = held[key];
+    putAt(out, ['flows', 'targets'], Object.keys(rest).length ? rest : undefined);
+    if (!Object.keys(out.flows).length) delete out.flows;
+  }
+  const section = {};
+  if (Object.keys(cells).length) section.cells = cells;
+  if (Object.keys(targets).length) section.targets = targets;
+  if (Object.keys(section).length) out[SECTION] = section;
+  return out;
+}
+
+function fromStandIns(raw) {
+  if (!isObject(raw) || raw[SECTION] === undefined) return raw;
+  const section = raw[SECTION];
+  if (!isObject(section)) return null;
+  const { cells = {}, targets = {} } = section;
+  if (!isObject(cells) || !isObject(targets) || Object.keys(cells).length > MAX_CELLS) return null;
+  const out = { ...raw };
+  delete out[SECTION];
+  for (const [place, at] of PLACES) {
+    const map = mapAt(out, at);
+    if (!map) continue;
+    let next = null;
+    for (const key of Object.keys(map)) {
+      const name = place + '/' + key;
+      if (!Object.hasOwn(cells, name)) continue;
+      const note = cells[name];
+      if (!isObject(note) || typeof note.v !== 'string' || !(Number.isFinite(note.at) && note.at >= 0 && note.at <= MAX_STAMP)) return null;
+      const cell = cellIn(place, map[key]);
+      // (a category a later build added is not known here either: its stand-in stands)
+      if (!isNew(note.v) || !isObject(cell) || cell.at !== note.at || categoryOf(cell) !== STAND_IN[note.v]) continue;
+      if (!next) next = { ...map };
+      next[key] = place === 'added' ? { ...cell, v: { ...cell.v, category: note.v } } : { ...map[key], category: { ...cell, v: note.v } };
+    }
+    if (next) putAt(out, at, next);
+  }
+  const known = Object.keys(targets).filter(isNew);
+  if (known.length) {
+    if (out.flows !== undefined && !isObject(out.flows)) return null;
+    const held = isObject(out.flows) ? out.flows.targets : undefined;
+    if (held !== undefined && !isObject(held)) return null;
+    const next = { ...held };
+    for (const key of known) next[key] = targets[key];
+    out.flows = { ...out.flows, targets: next };
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ helpers */
+
+const PLACES = [
+  ['rules', ['corrections', 'rules']], ['out', ['flowRules', 'out']], ['in', ['flowRules', 'in']],
+  ['moves', ['corrections', 'moves']], ['added', ['flows', 'added']],
+];
+
+function cellIn(place, entry) {
+  if (place === 'added') return entry;
+  return isObject(entry) ? entry.category : undefined;
+}
+
+function categoryOf(cell) {
+  return isObject(cell.v) ? cell.v.category : cell.v;
+}
+
+function mapAt(file, [part, name]) {
+  return isObject(file[part]) && isObject(file[part][name]) ? file[part][name] : null;
+}
+
+function putAt(file, [part, name], map) {
+  file[part] = { ...file[part], [name]: map };
+  if (map === undefined) delete file[part][name];
+}
+
+function isObject(x) {
+  return x !== null && typeof x === 'object' && !Array.isArray(x);
+}
+return { STAND_IN, SECTION, standInOf, oldForm, isNewer, withStandIns, fromStandIns };
+})();
+
 // ---- js/model/rules-data.js
 __mods["js/model/rules-data.js"] = (function () {
 const r = String.raw;
@@ -8216,7 +8348,7 @@ const MERCHANT_RULES = [
   { id: 'games', re: r`playstation|\bpsn\b|sony interactive|nintendo|xbox|steam ?games|steampowered|valve\b|epic games|blizzard|riot games|\broblox|\bea \*|electronic arts|\bgamestop|\bitch\.io|duolingo|headspace|calm\.com|\bmasterclass`, category: 'entertainment', klass: 'want', purpose: 'personal', merchant: null, review: false, glyph: null },
   { id: 'cinema', re: r`\bamc\b (theat|\d|empire|lincoln|village|kips|34th|84th)|amc theatres|regal (cinema|union|essex|battery|e-walk)|alamo drafthouse|angelika|ifc center|film forum|metrograph|nitehawk|\bbam\b (rose|harvey|cinema)|village east|cinema village|quad cinema|film at lincoln|fandango|atom tickets|\bcinemas?\b|\btheat(er|re)s?\b|\bmovie`, category: 'entertainment', klass: 'want', purpose: 'personal', merchant: null, review: false, glyph: null },
   { id: 'tickets', re: r`ticketmaster|live ?nation|stubhub|seatgeek|\baxs\b|vivid ?seats|eventbrite|dice\.fm|\bdice fm|resident advisor|\bra\.co|\btixr|\bseetickets|see tickets|todaytix|telecharge|\btkts\b|ticketweb|\betix\b|ovationtix|madison square|\bmsg\b (ent|ticket)|barclays center|\bubs arena|yankee stadium|citi field|comedy cellar|blue note|village vanguard|\bsmalls jazz|birdland|bowery (ballroom|presents)|brooklyn steel|terminal 5|webster hall|music hall of w|\belsewhere\b|\bknockdown|\bavant gardner|\bnational sawdust|lincoln center|carnegie hall|\bthe met\b|metropolitan (museum|opera)|\bmoma\b|whitney museum|guggenheim|\bamnh\b|museum|brooklyn museum|\bbowlero|\bbarcade|\bchelsea piers bowl|\bkaraoke|\bbilliards|\bescape (room|the room)|\barcade\b`, category: 'entertainment', klass: 'want', purpose: 'personal', merchant: null, review: false, glyph: null },
-  { id: 'wine-shop', re: r`liquor|wine ?(shop|store|merchants?|& ?spirits|s & spirits)|\bwines?\b|\bspirits\b|beer (store|shop|distribut)|\bbottle shop|astor wines|union square wines|\bbevmo|total wine|beverage (center|barn)|\bdrizly|\bminibar delivery|\breservebar`, category: 'entertainment', klass: 'want', purpose: 'personal', merchant: null, review: false, glyph: null },
+  { id: 'wine-shop', re: r`liquor|wine ?(shop|store|merchants?|& ?spirits|s & spirits)|\bwines?\b(?! bar\b)|\bspirits\b|beer (store|shop|distribut)|\bbottle shop|astor wines|union square wines|\bbevmo|total wine|beverage (center|barn)|\bdrizly|\bminibar delivery|\breservebar`, category: 'entertainment', klass: 'want', purpose: 'personal', merchant: null, review: false, glyph: null },
 
   // utilities, phone, internet, insurance, housing
   { id: 'con-edison', re: r`con ?ed(ison)?\b|coned|consolidated edison|con ed of ny`, category: 'utilities', klass: 'book', purpose: 'personal', merchant: 'Con Edison', review: true, glyph: null },
@@ -8255,6 +8387,8 @@ const MERCHANT_RULES = [
   // generic words, weakest last
   { id: 'deli-bodega', re: r`\bdeli\b|delicatessen|\bbodega\b|deli ?& ?grocery|deli grocery|grocery ?& ?deli|gourmet deli|gourmet market|\bconvenience\b|\bconv\.? store|mini ?mart|mini ?market|minimarket|food ?mart|quick ?stop|\bstop ?(1|one)\b|smoke ?shop|\btobacco|\bvape\b|\bcandy\b|\blotto\b|\blottery\b|\bnews\b ?(corp|inc|shop)?$|\b24 ?(hr|hour)s?\b|\bfood corp\b|\bkiosk\b`, category: 'convenience', klass: 'game', purpose: 'personal', merchant: null, review: false, glyph: null },
   { id: 'cafe', re: r`coffee|\bcafe\b|\bcaf[eé]\b|caff[eè]|cafeteria|espresso|roaster|\btea\b|\bteahouse|bakery|bakeshop|\bbake shop|patisserie|p[aâ]tisserie|pasticceria|panader[ií]a|donut|doughnut|\bjuice\b|smoothie|creperie|cr[eê]perie|gelato|ice cream|\bfroyo|frozen yogurt`, category: 'cafe', klass: 'game', purpose: 'personal', merchant: null, review: false, glyph: null },
+  // a bar or a club by its own words, never a counter of food (a salad bar, a bar & grill), which stays below
+  { id: 'night-out', re: r`^(?!.*(salad|sushi|taco|juice|noodle|ramen|oyster|burger|burrito|snack|milk|smoothie|a[cç]a[ií]|poke|soup|sandwich|breakfast|coffee|espresso|candy|chocolate|dessert|nail|brow|blow|dry bar|grill|kitchen|restaurant|diner|pizza|bbq|barbecue|\bbar (method|exam|review|assoc|code|stool)|\bassoc|protein|\bclif\b)).*(\bbar\b|\bpub\b|\btavern\b|brewery|brewing|\bbrewpub|taproom|tap room|beer (garden|hall)|biergarten|cocktail|speakeasy|night ?club|\bhookah)`, category: 'social', klass: 'want', purpose: 'personal', merchant: null, review: false, glyph: null },
   { id: 'restaurant', re: r`restaurant|\brestaur|\bdiner\b|\bgrill\b|\bgrille\b|kitchen|bistro|brasserie|trattoria|osteria|ristorante|ramen|sushi|izakaya|noodle|dumpling|taqueria|\btacos?\b|burrito|burger|\bbbq\b|barbecue|bar-?b-?q|steakhouse|steak house|shawarma|falafel|\bhalal\b|\bwok\b|\bpho\b|\bpoke\b|\bthai\b|szechuan|sichuan|\bhunan\b|curry|tandoor|biryani|\bkebab|\bgyro|empanada|arepa|\bchicken\b|\bwings\b|sandwich|\bhero(es)?\b|\beatery\b|cantina|tavern|\bpub\b|\bbar\b|\bbar ?& ?grill|brewery|brewing|taproom|tap room|\blounge\b|food (court|hall|truck)|cuisine|buffet|\bcatering|\bfood cart|oyster|seafood|\bcrab\b|lobster|\bbrunch\b|\bbreakfast|\bluncheonette|\bchinese food|\bmexican\b|\bitalian\b|\bkorean\b|\bjapanese\b|\bindian\b|\bcaribbean|jerk (chicken|center)|soul food|\bsalad\b|\bsoup\b|\bcreamery\b|\btst ?\*|toast ?\*`, category: 'eating_out', klass: 'game', purpose: 'personal', merchant: null, review: false, glyph: null },
   { id: 'grocery', re: r`supermarket|super market|\bgrocer(y|ies)?\b|\bfoods\b|\bfood market|\bmarketplace\b|meat market|fish market|\bbutcher|\bproduce\b|\bfruit|\borganic|\bnatural foods|health food|\bfarm\b|\bmarket\b`, category: 'groceries', klass: 'need', purpose: 'personal', merchant: null, review: true, glyph: null },
   { id: 'cheque-bill-pay', re: r`\bcheck ?#? ?\d+\b|^check\b|check paid|\bcheck_paid\b|\bbill ?pay(ment)?\b|\bbillpay\b`, category: 'other', klass: 'need', purpose: 'personal', merchant: null, review: true, glyph: null },
@@ -8265,7 +8399,7 @@ const MERCHANT_RULES = [
 
 const MCC = {
   // food and drink
-  5812: 'eating_out', 5813: 'eating_out', 5814: 'eating_out', 5811: 'eating_out',
+  5812: 'eating_out', 5813: 'social', 5814: 'eating_out', 5811: 'eating_out',
   5462: 'cafe',
   5499: 'convenience', 5441: 'convenience', 5993: 'convenience', 5994: 'convenience',
   5411: 'groceries', 5422: 'groceries', 5451: 'groceries', 5300: 'groceries',
@@ -9148,6 +9282,7 @@ const { CADENCES, CATEGORIES, FLOW_CATEGORIES, KLASSES, PURPOSES, STREAM_KINDS }
 const { isYmd } = __mods["js/model/dates.js"];
 const { learnRule, reclassify, ruleCovers, ruleOfRow } = __mods["js/model/classify.js"];
 const { payeeKey } = __mods["js/model/byhand.js"];
+const { isNewer, oldForm } = __mods["js/model/newcats.js"];
 const MAX_RULES = 1000;
 const MAX_MOVES = 1000;
 const MAX_STREAM_SETTINGS = 200;
@@ -9418,7 +9553,9 @@ function laterCell(p, q) {
   if (!q) return p;
   if (p.at !== q.at) return p.at > q.at ? p : q;
   if (!p.undo !== !q.undo) return p.undo ? q : p;
-  return canon(p) <= canon(q) ? p : q;
+  const cp = canon(oldForm(p));
+  const cq = canon(oldForm(q));
+  return cp !== cq ? (cp < cq ? p : q) : isNewer(q) && !isNewer(p) ? q : p;
 }
 
 function entryAt(entry) {
@@ -10162,6 +10299,7 @@ __mods["js/model/flowsection.js"] = (function () {
 const { CADENCES, CATEGORIES, makeRecurring } = __mods["js/model/schema.js"];
 const { addDays, diffDays, gameDay, isYmd, parts } = __mods["js/model/dates.js"];
 const { payeeKey } = __mods["js/model/byhand.js"];
+const { isNewer, oldForm } = __mods["js/model/newcats.js"];
 const { merchantOf } = __mods["js/model/classify.js"];
 const { accountKeys, merchantKeyOf, rowWhere } = __mods["js/model/corrections.js"];
 const MAX_STAMP = 1e14;
@@ -10550,7 +10688,9 @@ function laterCell(p, q) {
   if (!q) return p;
   if (p.at !== q.at) return p.at > q.at ? p : q;
   if (!!p.undo !== !!q.undo) return p.undo ? q : p;
-  return canon(p) <= canon(q) ? p : q;
+  const cp = canon(oldForm(p));
+  const cq = canon(oldForm(q));
+  return cp !== cq ? (cp < cq ? p : q) : isNewer(q) && !isNewer(p) ? q : p;
 }
 
 function stampOf(entry, fields) {
@@ -18007,7 +18147,7 @@ __mods["js/model/merge.js"] = (function () {
 const { ACCOUNT_TYPES, CATEGORIES, hasLeftFeed, klassOf, makeAccount, makeTx } = __mods["js/model/schema.js"];
 const { addDays, diffDays, feedDay, feedHasTime, gameDay, isYmd } = __mods["js/model/dates.js"];
 const { roundCents } = __mods["js/model/money.js"];
-const { classify, inferAccountType, isBrokerage, merchantOf, namesType, normalizeDescription, reclassify } = __mods["js/model/classify.js"];
+const { classify, inferAccountType, isBrokerage, learnRule, merchantOf, namesType, normalizeDescription, reclassify } = __mods["js/model/classify.js"];
 const { rebuildIncome } = __mods["js/model/income.js"];
 const { settleTyped, takeReading } = __mods["js/model/stocks.js"];
 const PROVISIONAL_STALE_DAYS = 7;
@@ -18752,7 +18892,10 @@ function confirmGap(move, tx) {
   return gap <= CONFIRM_AMOUNT_TOLERANCE * move.amount && days <= CONFIRM_DAY_WINDOW ? { gap, days } : null;
 }
 
-function inheritOwnerMarks(tx, move) {
+function inheritOwnerMarks(state, tx, move) {
+  if (move.category === 'social' && tx.category !== 'social' && tx.recurringId == null && !(Array.isArray(tx.locks) && tx.locks.includes('category'))) {
+    learnRule(state, tx.id, { category: 'social' }, { onlyThis: true });
+  }
   if (move.planned === true) tx.planned = true;
   if (move.note && !tx.note) tx.note = move.note;
   if (move.glyph && !tx.glyph) tx.glyph = move.glyph;
@@ -18776,7 +18919,7 @@ function confirmProvisional(state, arrivals, summary) {
     move.matchId = tx.id;
     move.review = false;
     taken.add(tx.id);
-    inheritOwnerMarks(tx, move);
+    inheritOwnerMarks(state, tx, move);
     summary.matched++;
   }
 }
@@ -18793,7 +18936,7 @@ function confirmStored(state, move) {
   if (!best) return false;
   move.matchId = best.tx.id;
   move.review = false;
-  inheritOwnerMarks(best.tx, move);
+  inheritOwnerMarks(state, best.tx, move);
   return true;
 }
 
@@ -23493,6 +23636,7 @@ const { applyCorrections, arrivedCorrections, exportCorrections, isBlankCorrecti
 const { applyPrefs, exportPrefs, isBlankPrefs, mergePrefs, noteSeenPrefs, prefsDiffer, prefsUnseen, readPrefs } = __mods["js/model/prefs.js"];
 const { applyGame, arrivedGame, exportGame, gameDiffers, hearServer, hearsServer, isBlankGame, mergeGame, readGame } = __mods["js/model/game.js"];
 const { applyThings, arrivedThings, boundThings, countThings, exportThings, isBlankThings, lookalikes, mergeThings, readThings, readThingsWhole, setAsideThings, strippable, thingsDiffer } = __mods["js/model/things.js"];
+const { fromStandIns, withStandIns } = __mods["js/model/newcats.js"];
 const { applyFlows, arrivedFlows, boundFlows, exportFlows, floorOf, flowsDiffer, heldRemovals, isBlankFlows, isNotPay, mergeFlows, notPayKeys, readFlows, readFlowsWhole, takeCells, takeFlows } = __mods["js/model/flowsection.js"];
 const VERSION = 1;
 const APP = 'networth';
@@ -23522,7 +23666,8 @@ function readSharedFile(text) {
   if (typeof text !== 'string' || text.length > MAX_TEXT) return null;
   let raw = null;
   try { raw = JSON.parse(text); } catch { return null; }
-  return fileOf(raw);
+  // a category an older build does not know is in the file under one it does (newcats.js): back to its own name first
+  return fileOf(fromStandIns(raw));
 }
 
 function fileOf(raw, whole = false) {
@@ -23972,7 +24117,7 @@ function heard(device, serverMs) {
 }
 
 function fileText(file) {
-  const out = { ...file };
+  let out = { ...file };
   delete out.corrections;
   delete out.flowRules;
   if (file.corrections) {
@@ -23980,6 +24125,8 @@ function fileText(file) {
     if (corrections) out.corrections = corrections;
     if (flowRules) out.flowRules = flowRules;
   }
+  // a category an older build does not know goes under one it does, and a section it keeps whole says which (newcats.js)
+  out = withStandIns(out);
   // the decisions on money in and out (3.11) and what the owner typed in (things.js) are written on a line each, after the
   // rest: whitespace only, the same JSON, which keeps the first at its caps about 35,000 characters shorter (an older build
   // writes them back indented)
@@ -26706,6 +26853,8 @@ function moveQueue(state, nowMs, opts) {
   const items = [...byKey.values()].sort((a, b) => a.tier - b.tier || (a.last < b.last ? 1 : a.last > b.last ? -1 : 0) || (a.key < b.key ? -1 : 1));
   for (const item of items) {
     const offered = item.guess !== UNFILED ? [item.guess] : [];
+    // the bank's words cannot tell a dinner out from a quick lunch: a restaurant always offers both
+    if (item.guess === 'eating_out') offered.push('social');
     for (const category of ranking[item.direction]) {
       if (offered.length >= CHIP_COUNT + (item.guess !== UNFILED ? 1 : 0)) break;
       if (!offered.includes(category)) offered.push(category);
@@ -41126,6 +41275,7 @@ const DRAFT_KEEP_MS = 15 * 60 * 1000;
 const LARGE_CENTS = 10000;
 const ELSE = 'else';
 const FALLBACK_STOP = 'cafe';
+const OUT = 'social';
 const STOP_CHIPS = [['cafe', 'Cafe'], ['eating_out', 'Meal out'], ['convenience', 'Snack'], ['delivery', 'Delivery']];
 const BLANK = { amount: '', merchant: '', mkey: '', category: null, at: 0, error: null };
 
@@ -41133,6 +41283,10 @@ const BLANK = { amount: '', merchant: '', mkey: '', category: null, at: 0, error
 
 function isStop(category) {
   return Object.hasOwn(CATEGORIES, category) && !!CATEGORIES[category].stop;
+}
+
+function hasChip(category) {
+  return isStop(category) || category === OUT;
 }
 
 function draftOf(ui, now) {
@@ -41159,8 +41313,8 @@ function reading(state, source, usual) {
   const merchant = String(source.merchant || '').trim();
   const guess = guessCategory(state, merchant);
   let category;
-  if (source.category && source.category !== ELSE && isStop(source.category)) category = source.category;
-  else if (source.category === ELSE) category = guess && !isStop(guess) ? guess : 'other';
+  if (source.category && source.category !== ELSE && hasChip(source.category)) category = source.category;
+  else if (source.category === ELSE) category = guess && !hasChip(guess) ? guess : 'other';
   else if (guess) category = guess;
   else if (cents != null && cents >= LARGE_CENTS) category = 'other';
   else category = usual.length && isStop(usual[0].category) ? usual[0].category : FALLBACK_STOP;
@@ -41325,7 +41479,7 @@ function editView(ctx, draft) {
   const round = ctx.d.todayRound;
   const usual = ctx.d.chips;
   const move = reading(ctx.state, draft, usual);
-  const pressed = isStop(move.category) ? move.category : ELSE;
+  const pressed = hasChip(move.category) ? move.category : ELSE;
   const cover = !!ctx.state.settings.cover;
   return html`<div class="sheet-body mv"${attrs({ 'data-cover': cover })}>
     ${headLine(ctx, round)}
@@ -41350,6 +41504,7 @@ function editView(ctx, draft) {
     </label>
     <div class="chips mv-cats" role="group" aria-label="Counts as">
       ${STOP_CHIPS.map(([key, text]) => html`<button class="chip" type="button" data-key="${key}" data-action="move.category" data-category="${key}" aria-pressed="${pressed === key ? 'true' : 'false'}">${text}</button>`)}
+      <button class="chip" type="button" data-key="${OUT}" data-action="move.category" data-category="${OUT}" aria-pressed="${pressed === OUT ? 'true' : 'false'}">Going out</button>
       <button class="chip" type="button" data-key="else" data-action="move.category" data-category="${ELSE}" aria-pressed="${pressed === ELSE ? 'true' : 'false'}">Something else</button>
     </div>
     ${move.amount === null ? standing(ctx, round) : consequence(ctx, round, move)}
@@ -41538,7 +41693,7 @@ const actions = {
   },
 
   'move.category': ({ data }) => {
-    if (data.category === ELSE || isStop(data.category)) patchDraft({ category: data.category });
+    if (data.category === ELSE || hasChip(data.category)) patchDraft({ category: data.category });
   },
 
   'move.play': ({ el }) => {
@@ -42261,8 +42416,8 @@ function classification(ctx, tx) {
   const canLearn = !!tx.mkey && !decline && !(moved && frozen);
   // a bank row that carries a reported payment's label: a correction defaults to this move only (3.7); so does a move
   // whose merchant key hides many sellers or purchases (Amazon, a big store, a marketplace, a payment app, a check:
-  // model/flows.js isCatchAll), since a save now always files its category
-  const labelled = (typeof tx.reportedAs === 'string' && !!tx.reportedAs) || (isSpendish(tx) && isCatchAll(tx));
+  // model/flows.js isCatchAll), since a save now always files its category; and so does a night out, said of one evening
+  const labelled = (typeof tx.reportedAs === 'string' && !!tx.reportedAs) || (isSpendish(tx) && isCatchAll(tx)) || (isSpendish(tx) && tx.category === 'social');
   const stream = tx.streamId ? ctx.state.streams.find((s) => s.id === tx.streamId) : null;
 
   return html`<fieldset class="tx-class">
@@ -42273,7 +42428,8 @@ function classification(ctx, tx) {
       : html`<label class="field">
           <span class="field-label lab">Category</span>
           <span class="select"><select name="category" data-change="tx.category">${categoryOptions(tx, ctx.words)}</select></span>
-        </label>`}
+        </label>
+        ${isSpendish(tx) ? html`<p class="field-help cap tx-social" aria-live="polite" ${attrs({ hidden: tx.category !== 'social' })}>${sayHtml('tx.social.help', ctx.words)}</p>` : ''}`}
     ${isSpendish(tx) ? html`<fieldset class="field">
       <legend class="field-label lab">Class</legend>
       <div class="chips" role="radiogroup" aria-label="Class">
@@ -42584,6 +42740,14 @@ const actions = {
     const def = CATEGORIES[el.value];
     const radio = def && el.form ? el.form.querySelector('input[name="klass"][value="' + def.klass + '"]') : null;
     if (radio) radio.checked = true;
+    // a night out is said of the evening, not of the place: from a daily stop, it starts at this move alone (the owner
+    // can still choose the whole merchant before saving)
+    const ctx = context();
+    const tx = ctx && el.form && el.form.dataset ? findTx(ctx.state, el.form.dataset.id) : null;
+    const one = el.value === 'social' && tx && tx.klass === 'game' ? el.form.querySelector('input[name="scope"][value="one"]') : null;
+    if (one) one.checked = true;
+    const help = el.form ? el.form.querySelector('.tx-social') : null;
+    if (help) help.hidden = el.value !== 'social';
   },
   'tx.pay-skip': ({ data }) => {
     const ctx = context();

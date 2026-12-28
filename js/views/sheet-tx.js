@@ -296,8 +296,8 @@ function classification(ctx, tx) {
   const canLearn = !!tx.mkey && !decline && !(moved && frozen);
   // a bank row that carries a reported payment's label: a correction defaults to this move only (3.7); so does a move
   // whose merchant key hides many sellers or purchases (Amazon, a big store, a marketplace, a payment app, a check:
-  // model/flows.js isCatchAll), since a save now always files its category
-  const labelled = (typeof tx.reportedAs === 'string' && !!tx.reportedAs) || (isSpendish(tx) && isCatchAll(tx));
+  // model/flows.js isCatchAll), since a save now always files its category; and so does a night out, said of one evening
+  const labelled = (typeof tx.reportedAs === 'string' && !!tx.reportedAs) || (isSpendish(tx) && isCatchAll(tx)) || (isSpendish(tx) && tx.category === 'social');
   const stream = tx.streamId ? ctx.state.streams.find((s) => s.id === tx.streamId) : null;
 
   return html`<fieldset class="tx-class">
