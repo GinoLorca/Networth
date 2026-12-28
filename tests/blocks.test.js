@@ -45,9 +45,10 @@ test('type is readable on every ground of a block, in both themes', () => {
     for (const area of AREAS) {
       // a bar is a gradient between two ends: type is read against each of them
       for (const ink of ['--bar-ink', '--bar-ink-2', '--area-' + area + '-t']) for (const end of ['', '-2']) if (!ink.endsWith('-t') || named) pairs.push([ink, '--area-' + area + end]);
-      for (const ground of ['--panel', '--panel-2', '--area-' + area + '-glow']) pairs.push(['--area-' + area + '-t', ground]);
+      // a block's ground runs from its bar's second end through the panel to the subject's low tint: all type is read against each
+      const grounds = ['--panel', '--panel-2', '--area-' + area + '-2', '--area-' + area + '-low'];
+      for (const ink of ['--area-' + area + '-t', '--ink', '--ink-2', '--ink-3', '--spot', '--gain', '--loss']) for (const ground of grounds) pairs.push([ink, ground]);
     }
-    for (const ink of ['--ink', '--ink-2', '--ink-3', '--spot', '--gain', '--loss']) for (const ground of ['--panel', '--panel-2']) pairs.push([ink, ground]);
     for (const ink of ['--plate-ink', '--plate-ink-2', '--plate-spot', '--plate-gain']) for (const end of ['--plate', '--plate-2']) pairs.push([ink, end]);
     for (const [ink, ground] of pairs) {
       const ratio = contrast(t[ink], t[ground]);

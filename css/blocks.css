@@ -4,8 +4,8 @@
  *   1  Every section is a BLOCK: its own ground, an outline, and open space before the next one.
  *   2  A block opens with a solid BAR holding its name (.sec-head). The bar's colour is its subject, the same on
  *      every screen: what you have and owe · what you spend · bills, pay and income · how it is going · the app itself.
- *      The bar is a soft gradient between two ends of that one colour. (tokens.css --area-*; js/app.js VIEW_AREAS; data-area on a section of another
- *      subject than its screen's.)
+ *      The bar is a soft gradient between two ends of that one colour, and the block's ground carries it on (--ground).
+ *      (tokens.css --area-*; js/app.js VIEW_AREAS; data-area on a section of another subject than its screen's.)
  *   3  The one line that matters most is a PLATE: a box in the opposite of the block, white at night, black on paper
  *      (.title and .verdict directly in a block).
  *   4  The key figures (.tally) sit on a tinted STRIP; rows are ruled; a sub-heading is a strip with an edge in the
@@ -16,11 +16,11 @@
  * Inside a block --paper and --paper-2 are the block's own grounds, so whatever is painted with them still blends in.
  */
 
-[data-area="worth"] { --area: var(--area-worth); --area-2: var(--area-worth-2); --area-line: var(--area-worth-line); --area-t: var(--area-worth-t); --glow: var(--area-worth-glow); }
-[data-area="spend"] { --area: var(--area-spend); --area-2: var(--area-spend-2); --area-line: var(--area-spend-line); --area-t: var(--area-spend-t); --glow: var(--area-spend-glow); }
-[data-area="plan"] { --area: var(--area-plan); --area-2: var(--area-plan-2); --area-line: var(--area-plan-line); --area-t: var(--area-plan-t); --glow: var(--area-plan-glow); }
-[data-area="read"] { --area: var(--area-read); --area-2: var(--area-read-2); --area-line: var(--area-read-line); --area-t: var(--area-read-t); --glow: var(--area-read-glow); }
-[data-area="ref"] { --area: var(--area-ref); --area-2: var(--area-ref-2); --area-line: var(--area-ref-line); --area-t: var(--area-ref-t); --glow: var(--area-ref-glow); }
+[data-area="worth"] { --area: var(--area-worth); --area-2: var(--area-worth-2); --area-line: var(--area-worth-line); --area-t: var(--area-worth-t); --low: var(--area-worth-low); }
+[data-area="spend"] { --area: var(--area-spend); --area-2: var(--area-spend-2); --area-line: var(--area-spend-line); --area-t: var(--area-spend-t); --low: var(--area-spend-low); }
+[data-area="plan"] { --area: var(--area-plan); --area-2: var(--area-plan-2); --area-line: var(--area-plan-line); --area-t: var(--area-plan-t); --low: var(--area-plan-low); }
+[data-area="read"] { --area: var(--area-read); --area-2: var(--area-read-2); --area-line: var(--area-read-line); --area-t: var(--area-read-t); --low: var(--area-read-low); }
+[data-area="ref"] { --area: var(--area-ref); --area-2: var(--area-ref-2); --area-line: var(--area-ref-line); --area-t: var(--area-ref-t); --low: var(--area-ref-low); }
 
 :root { --gut: 10px; --pad: 14px; --gap: 18px; }
 @media (min-width: 720px) { :root { --gut: 24px; --pad: 20px; --gap: 22px; } }
@@ -38,7 +38,7 @@
 
 #view :is(.band, .col:not(:has(> .band)), .ss-side, .ss-main) {
   --paper: var(--panel); --paper-2: var(--panel-2); --hair: var(--panel-rule); --chart-bg: var(--panel);
-  min-width: 0; padding: 0 var(--pad) 18px; border: 1px solid var(--panel-edge); background: var(--panel) linear-gradient(180deg, var(--glow), var(--panel)) no-repeat 0 0 / 100% 190px;
+  min-width: 0; padding: 0 var(--pad) 18px; border: 1px solid var(--panel-edge); background: var(--ground);
   box-shadow: var(--panel-lift);
 }
 /* columns inside a block are parts of it, not blocks */
@@ -51,6 +51,12 @@
   --ink: var(--bar-ink); --ink-2: var(--bar-ink-2); --ink-3: var(--bar-ink-2); --spot: var(--bar-ink); --hair: var(--bar-ink-2);
   align-items: center; margin: 0 calc(-1 * var(--pad)) 14px; padding: 9px var(--pad); min-height: 44px;
   background: var(--bar-fill); color: var(--ink);
+}
+/* The ground of a block is never one flat colour. It begins in the shade its bar ends in, so the bar runs on into it, clears
+   within a hand's breadth, and turns warm again toward its foot. */
+[data-area] {
+  --strip: linear-gradient(90deg, var(--panel-2) 25%, transparent); --strip-down: linear-gradient(180deg, var(--panel-2), transparent);
+  --ground: linear-gradient(180deg, var(--area-2), transparent) no-repeat 0 0 / 100% 300px, linear-gradient(172deg, var(--panel) 40%, var(--low)) var(--panel);
 }
 [data-area] { --bar-fill: linear-gradient(90deg, var(--area-line), transparent 82%) no-repeat 0 0 / 100% 2px, linear-gradient(180deg, var(--area), var(--area-2)); }
 .sec-head > .lab:first-child { font-size: .8125rem; letter-spacing: .09em; line-height: 1.25; }
@@ -69,7 +75,7 @@
 :is(.sec-head ~ .sec-head, .sec-head:has(> h3), .ss-head .xt .sec-head, .board-pay-col .sec-head, .hero > .board-acct .sec-head, figcaption.sec-head),
 :is(#view, .sheet-body) :is(.rows-title, .fl-grp-head, .exp-head, .an-sub, .hb-sub, .wd-head) {
   min-height: 34px; padding: 7px 10px 6px 10px; border-top: 0; border-left: 4px solid var(--area-t);
-  background-color: var(--panel-2);
+  background: var(--strip);
 }
 :is(.sec-head ~ .sec-head, .sec-head:has(> h3), .ss-head .xt .sec-head, .board-pay-col .sec-head, .hero > .board-acct .sec-head, figcaption.sec-head) > .lab:first-child b,
 :is(#view, .sheet-body) :is(.rows-title, .fl-grp-head, .exp-head, .an-sub, .hb-sub, .wd-head):is(.lab, :has(.lab)) { color: var(--area-t); }
@@ -90,7 +96,7 @@
 
 :is(.band, .col) > .tally:not(.tally-ruled), :is(.band, .col) > .xt > .xt-head > .xt-score {
   margin-inline: calc(-1 * var(--pad)); padding: 11px var(--pad) 12px;
-  border-top: 1px solid var(--panel-edge); border-bottom: 1px solid var(--panel-edge); background-color: var(--panel-2);
+  border-top: 1px solid var(--panel-edge); border-bottom: 1px solid var(--panel-edge); background: var(--strip-down);
 }
 /* a strip right under a bar or a plate, or last in its block, closes up to it */
 :is(.band, .col) > :is(.sec-head, .title) + .tally:not(.tally-ruled), :is(.band, .col) > .xt > .xt-head > .sec-head + .xt-score { margin-top: -14px; border-top: 0; }
@@ -112,7 +118,7 @@
 [data-read="good"] .factor-title i { border-color: var(--gain); color: var(--gain); }
 [data-read="poor"] .factor-title i { border-color: var(--loss); color: var(--loss); }
 :is(.note-n, .move-n, .principles > li > b) { color: var(--area-t); }
-.table thead th { background-color: var(--panel-2); }
+.table thead th { background-color: var(--panel-2); }   /* stands over the rows that scroll under it */
 
 /* ------------------------------------------------------------------ colours dropped by the reader's own scheme */
 @media (forced-colors: active) {
@@ -127,13 +133,13 @@
 #view .xt-head .xt-score { justify-content: flex-start; margin-bottom: 14px; }
 
 /* the foot of a side of the balance sheet: its total on a strip of its own */
-#view .mat-grand { width: auto; margin: 18px calc(-1 * var(--pad)) -18px; padding: 12px var(--pad) 13px; background-color: var(--panel-2); border-top: 2px solid var(--area-t); }
+#view .mat-grand { width: auto; margin: 18px calc(-1 * var(--pad)) -18px; padding: 12px var(--pad) 13px; background: var(--strip-down); border-top: 2px solid var(--area-t); }
 
 /* ----------------------------------------------------- the days of a month */
 
 #view .ss-body { gap: var(--gap); margin-top: var(--gap); border-top: 0; }
 #view .ss-round { margin-top: 14px; border-top: 0; }
-.ss-rd { background-color: var(--panel-2); border-left: 4px solid var(--area-t); }
+.ss-rd { background: var(--strip); border-left: 4px solid var(--area-t); }
 #view .ss-rd { padding: 9px 12px 8px; }
 .ss-rd-lab { font-size: .8125rem; }
 .ss-rd-lab b { font-size: .9375rem; font-weight: 700; letter-spacing: .08em; color: var(--area-t); }
@@ -156,8 +162,9 @@
 
 dialog.sheet {
   --paper: var(--panel); --paper-2: var(--panel-2); --hair: var(--panel-rule); --chart-bg: var(--panel); --pad: var(--sheet-pad);
-  border-color: var(--panel-edge); border-top: 0;
+  border-color: var(--panel-edge); border-top: 0; background: var(--ground);
 }
+dialog.sheet .sheet-actions { background: linear-gradient(180deg, var(--panel), var(--low)); }
 dialog.sheet > .sheet-frame::before { border-bottom: 0; background: var(--bar-fill); }
 dialog.sheet .sheet-grab::before { background: var(--bar-ink); }
 dialog.sheet .sheet-x, dialog.sheet .sheet-x:hover { background: none; color: var(--bar-ink); }
@@ -167,10 +174,10 @@ dialog.sheet .sheet-x, dialog.sheet .sheet-x:hover { background: none; color: va
 }
 .sheet-body > .sheet-head { margin-top: calc(-1 * var(--s-3)); }
 .sheet-body > .sheet-head + .sheet-title { margin-top: 0; padding-top: 5px; }
-.sheet-body > .sheet-title { padding-bottom: 14px; color: var(--ink); }
+.sheet-body > .sheet-title { padding-bottom: 14px; background: linear-gradient(180deg, var(--plate), var(--plate-2)); color: var(--ink); }
 .sheet-body > .sheet-head b { font-weight: 700; }
 .sheet-body .field-label { font-weight: 700; color: var(--area-t); }
-.sheet-body > .tally { margin-inline: calc(-1 * var(--pad)); padding: 11px var(--pad) 12px; background-color: var(--panel-2); }
+.sheet-body > .tally { margin-inline: calc(-1 * var(--pad)); padding: 11px var(--pad) 12px; background: var(--strip-down); }
 
 /* ---------------------------------------------------- what earns for you */
 
@@ -183,11 +190,11 @@ dialog.sheet .sheet-x, dialog.sheet .sheet-x:hover { background: none; color: va
 .earn-bar > .is-yes { background: var(--area-t); }
 #view .earn-part { border-bottom: 0; }
 #view .earn-part + .earn-part, #view .earn-none + .earn-part { margin-top: 14px; }
-#view .earn-part > summary { padding-inline: 24px 10px; background-color: var(--panel-2); border-left: 4px solid var(--area-t); }
+#view .earn-part > summary { padding-inline: 24px 10px; background: var(--strip); border-left: 4px solid var(--area-t); }
 #view .earn-part > summary::before { left: 8px; }
 
 /* -------------------------------------------------------------- expenses */
 
 #view .exp-head { margin-top: 14px; }
-#view .exp-total { margin-inline: calc(-1 * var(--pad)); padding-inline: var(--pad); border-top: 2px solid var(--area-line); background-color: var(--panel-2); }
+#view .exp-total { margin-inline: calc(-1 * var(--pad)); padding-inline: var(--pad); border-top: 2px solid var(--area-line); background: var(--strip-down); }
 .exp-total .lab, .exp-total b { color: var(--ink); }
