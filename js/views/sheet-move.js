@@ -16,7 +16,7 @@
  * Actions
  *   move.chip      one of the usual stops: fills amount, place and category
  *   move.input     amount or place typed (data-input): keeps the draft, so the read-out follows
- *   move.category  one of the four stop categories, or "something else"
+ *   move.category  one of the four stop categories, a night out, or "something else"
  *   move.play      record a tapped-in move (merge.addProvisional), close, "Recorded." with Undo
  *   move.adjourn   seal the move for ten minutes
  *   move.decline   record a declined purchase (merge.addDecline), then ask "Instead:"
@@ -50,6 +50,8 @@ const DRAFT_KEEP_MS = 15 * 60 * 1000;
 const LARGE_CENTS = 10000;
 const ELSE = 'else';
 const FALLBACK_STOP = 'cafe';
+/** A night out: an extra, never a stop, so the read-out says the day's result stands. */
+const OUT = 'social';
 /** The four stop categories as chips, in the order they are met in a day. */
 const STOP_CHIPS = [['cafe', 'Cafe'], ['eating_out', 'Meal out'], ['convenience', 'Snack'], ['delivery', 'Delivery']];
 const BLANK = { amount: '', merchant: '', mkey: '', category: null, at: 0, error: null };
@@ -58,6 +60,11 @@ const BLANK = { amount: '', merchant: '', mkey: '', category: null, at: 0, error
 
 function isStop(category) {
   return Object.hasOwn(CATEGORIES, category) && !!CATEGORIES[category].stop;
+}
+
+/** A category the sheet has a chip for: a stop, or a night out. */
+function hasChip(category) {
+  return isStop(category) || category === OUT;
 }
 
 /** The draft as it stands; a stale one reads as blank (the "Instead:" step never goes stale by time). */
@@ -92,8 +99,8 @@ function reading(state, source, usual) {
   const merchant = String(source.merchant || '').trim();
   const guess = guessCategory(state, merchant);
   let category;
-  if (source.category && source.category !== ELSE && isStop(source.category)) category = source.category;
-  else if (source.category === ELSE) category = guess && !isStop(guess) ? guess : 'other';
+  if (source.category && source.category !== ELSE && hasChip(source.category)) category = source.category;
+  else if (source.category === ELSE) category = guess && !hasChip(guess) ? guess : 'other';
   else if (guess) category = guess;
   else if (cents != null && cents >= LARGE_CENTS) category = 'other';
   else category = usual.length && isStop(usual[0].category) ? usual[0].category : FALLBACK_STOP;
@@ -265,7 +272,7 @@ function editView(ctx, draft) {
   const round = ctx.d.todayRound;
   const usual = ctx.d.chips;
   const move = reading(ctx.state, draft, usual);
-  const pressed = isStop(move.category) ? move.category : ELSE;
+  const pressed = hasChip(move.category) ? move.category : ELSE;
   const cover = !!ctx.state.settings.cover;
   return html`<div class="sheet-body mv"${attrs({ 'data-cover': cover })}>
     ${headLine(ctx, round)}
@@ -290,6 +297,7 @@ function editView(ctx, draft) {
     </label>
     <div class="chips mv-cats" role="group" aria-label="Counts as">
       ${STOP_CHIPS.map(([key, text]) => html`<button class="chip" type="button" data-key="${key}" data-action="move.category" data-category="${key}" aria-pressed="${pressed === key ? 'true' : 'false'}">${text}</button>`)}
+      <button class="chip" type="button" data-key="${OUT}" data-action="move.category" data-category="${OUT}" aria-pressed="${pressed === OUT ? 'true' : 'false'}">Going out</button>
       <button class="chip" type="button" data-key="else" data-action="move.category" data-category="${ELSE}" aria-pressed="${pressed === ELSE ? 'true' : 'false'}">Something else</button>
     </div>
     ${move.amount === null ? standing(ctx, round) : consequence(ctx, round, move)}
@@ -489,7 +497,7 @@ export const actions = {
   },
 
   'move.category': ({ data }) => {
-    if (data.category === ELSE || isStop(data.category)) patchDraft({ category: data.category });
+    if (data.category === ELSE || hasChip(data.category)) patchDraft({ category: data.category });
   },
 
   'move.play': ({ el }) => {

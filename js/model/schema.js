@@ -75,7 +75,7 @@ export const TX_KINDS = {
  *  game   — convenience food and drink bought on the go (cafes, delis, restaurants, delivery,
  *           snacks). The ONLY class judged in the daily round against Habit.
  *  need   — necessary variable spending (groceries, transit, tolls, health, work supplies).
- *  want   — extras (entertainment, personal shopping, rideshare). Judged monthly, never daily.
+ *  want   — extras (a night out, entertainment, personal shopping, rideshare). Judged monthly, never daily.
  *  book   — a recurring bill (The Book). A forced move.
  *  oneoff — an exceptional item outside the usual pattern (equipment, a tax bill).
  */
@@ -109,6 +109,8 @@ export const CATEGORIES = {
   supplies: { label: 'Work supplies', klass: 'need' },
   cash_withdrawal: { label: 'Cash withdrawal', klass: 'need' },
   fees_interest: { label: 'Interest & fees', klass: 'need' },
+  // people, not a habit: a dinner, a bar, a date. In all spending, never in the daily round (newcats.js: how it travels)
+  social: { label: 'Social & going out', klass: 'want' },
   rideshare: { label: 'Rideshare & taxis', klass: 'want' },
   shopping: { label: 'Shopping', klass: 'want' },
   entertainment: { label: 'Entertainment', klass: 'want' },

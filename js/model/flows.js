@@ -471,6 +471,8 @@ export function moveQueue(state, nowMs, opts) {
   const items = [...byKey.values()].sort((a, b) => a.tier - b.tier || (a.last < b.last ? 1 : a.last > b.last ? -1 : 0) || (a.key < b.key ? -1 : 1));
   for (const item of items) {
     const offered = item.guess !== UNFILED ? [item.guess] : [];
+    // the bank's words cannot tell a dinner out from a quick lunch: a restaurant always offers both
+    if (item.guess === 'eating_out') offered.push('social');
     for (const category of ranking[item.direction]) {
       if (offered.length >= CHIP_COUNT + (item.guess !== UNFILED ? 1 : 0)) break;
       if (!offered.includes(category)) offered.push(category);

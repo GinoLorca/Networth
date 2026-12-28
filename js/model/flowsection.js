@@ -51,6 +51,7 @@
 import { CADENCES, CATEGORIES, makeRecurring } from './schema.js';
 import { addDays, diffDays, gameDay, isYmd, parts } from './dates.js';
 import { payeeKey } from './byhand.js';
+import { isNewer, oldForm } from './newcats.js';
 import { merchantOf } from './classify.js';
 import { accountKeys, merchantKeyOf, rowWhere } from './corrections.js';
 
@@ -544,13 +545,18 @@ function laterAdded(p, q) {
   return laterCell(p, q);
 }
 
-/** The cell that wins: the later stamp; on the same stamp an edit before an Undo's cell; then the smaller canonical form. */
+/**
+ * The cell that wins: the later stamp; on the same stamp an edit before an Undo's cell; then the smaller canonical form,
+ * as an older build reads it; then a newer category before its stand-in (newcats.js).
+ */
 export function laterCell(p, q) {
   if (!p) return q;
   if (!q) return p;
   if (p.at !== q.at) return p.at > q.at ? p : q;
   if (!!p.undo !== !!q.undo) return p.undo ? q : p;
-  return canon(p) <= canon(q) ? p : q;
+  const cp = canon(oldForm(p));
+  const cq = canon(oldForm(q));
+  return cp !== cq ? (cp < cq ? p : q) : isNewer(q) && !isNewer(p) ? q : p;
 }
 
 /** An entry's stamp for its rank: the latest stamp of its cells. */

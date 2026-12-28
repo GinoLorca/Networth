@@ -35,6 +35,7 @@ import { CADENCES, CATEGORIES, FLOW_CATEGORIES, KLASSES, PURPOSES, STREAM_KINDS 
 import { isYmd } from './dates.js';
 import { learnRule, reclassify, ruleCovers, ruleOfRow } from './classify.js';
 import { payeeKey } from './byhand.js';
+import { isNewer, oldForm } from './newcats.js';
 
 /** At most this many entries of each kind travel, the newest by stamp kept (then by key), the same on every device. */
 export const MAX_RULES = 1000;
@@ -354,13 +355,18 @@ function mergeEntry(p, q, fields, placed) {
   return { ...out, ...placeOf(where) };
 }
 
-/** The cell that wins: the later stamp; on the same stamp an edit beats an Undo; then the smaller canonical form. */
+/**
+ * The cell that wins: the later stamp; on the same stamp an edit beats an Undo; then the smaller canonical form, as an
+ * older build reads it; then a newer category before its stand-in (newcats.js).
+ */
 function laterCell(p, q) {
   if (!p) return q;
   if (!q) return p;
   if (p.at !== q.at) return p.at > q.at ? p : q;
   if (!p.undo !== !q.undo) return p.undo ? q : p;
-  return canon(p) <= canon(q) ? p : q;
+  const cp = canon(oldForm(p));
+  const cq = canon(oldForm(q));
+  return cp !== cq ? (cp < cq ? p : q) : isNewer(q) && !isNewer(p) ? q : p;
 }
 
 /** An entry's latest stamp, over its fields. */

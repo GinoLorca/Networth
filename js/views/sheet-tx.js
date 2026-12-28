@@ -14,7 +14,7 @@
  * A bank row that pays a payment the owner sends (a Book entry with `byHand`) says so under its account,
  * and can be taken off that payment ("Not this payment": byhand.skipRow, then detect.refresh, with undo).
  *
- * Actions: tx.save (submit) · tx.category (the class follows a new category) · tx.remove · tx.pay-skip
+ * Actions: tx.save (submit) · tx.category (the class follows a new category; a night out starts at this move only) · tx.remove · tx.pay-skip
  * The business block is shown by the stylesheet from the form's own state (css/views/scoresheet.css, .tx-biz).
  */
 
@@ -308,7 +308,8 @@ function classification(ctx, tx) {
       : html`<label class="field">
           <span class="field-label lab">Category</span>
           <span class="select"><select name="category" data-change="tx.category">${categoryOptions(tx, ctx.words)}</select></span>
-        </label>`}
+        </label>
+        ${isSpendish(tx) ? html`<p class="field-help cap tx-social" aria-live="polite" ${attrs({ hidden: tx.category !== 'social' })}>${sayHtml('tx.social.help', ctx.words)}</p>` : ''}`}
     ${isSpendish(tx) ? html`<fieldset class="field">
       <legend class="field-label lab">Class</legend>
       <div class="chips" role="radiogroup" aria-label="Class">
@@ -629,6 +630,14 @@ export const actions = {
     const def = CATEGORIES[el.value];
     const radio = def && el.form ? el.form.querySelector('input[name="klass"][value="' + def.klass + '"]') : null;
     if (radio) radio.checked = true;
+    // a night out is said of the evening, not of the place: from a daily stop, it starts at this move alone (the owner
+    // can still choose the whole merchant before saving)
+    const ctx = context();
+    const tx = ctx && el.form && el.form.dataset ? findTx(ctx.state, el.form.dataset.id) : null;
+    const one = el.value === 'social' && tx && tx.klass === 'game' ? el.form.querySelector('input[name="scope"][value="one"]') : null;
+    if (one) one.checked = true;
+    const help = el.form ? el.form.querySelector('.tx-social') : null;
+    if (help) help.hidden = el.value !== 'social';
   },
   /** "Not this payment": the row is taken off the payment the owner sends, and never offered to it again. */
   'tx.pay-skip': ({ data }) => {

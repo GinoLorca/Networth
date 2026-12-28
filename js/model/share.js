@@ -27,6 +27,7 @@ import {
   applyThings, arrivedThings, boundThings, countThings, exportThings, isBlankThings, lookalikes, mergeThings, readThings, readThingsWhole, setAsideThings,
   strippable, thingsDiffer,
 } from './things.js';
+import { fromStandIns, withStandIns } from './newcats.js';
 import { applyFlows, arrivedFlows, boundFlows, exportFlows, floorOf, flowsDiffer, heldRemovals, isBlankFlows, isNotPay, mergeFlows, notPayKeys, readFlows, readFlowsWhole, takeCells, takeFlows } from './flowsection.js';
 
 const VERSION = 1;
@@ -69,7 +70,8 @@ export function readSharedFile(text) {
   if (typeof text !== 'string' || text.length > MAX_TEXT) return null;
   let raw = null;
   try { raw = JSON.parse(text); } catch { return null; }
-  return fileOf(raw);
+  // a category an older build does not know is in the file under one it does (newcats.js): back to its own name first
+  return fileOf(fromStandIns(raw));
 }
 
 /**
@@ -596,7 +598,7 @@ function heard(device, serverMs) {
  * covering both directions) and `flowRules` (the rules of one direction, 3.3), an empty one left out.
  */
 export function fileText(file) {
-  const out = { ...file };
+  let out = { ...file };
   delete out.corrections;
   delete out.flowRules;
   if (file.corrections) {
@@ -604,6 +606,8 @@ export function fileText(file) {
     if (corrections) out.corrections = corrections;
     if (flowRules) out.flowRules = flowRules;
   }
+  // a category an older build does not know goes under one it does, and a section it keeps whole says which (newcats.js)
+  out = withStandIns(out);
   // the decisions on money in and out (3.11) and what the owner typed in (things.js) are written on a line each, after the
   // rest: whitespace only, the same JSON, which keeps the first at its caps about 35,000 characters shorter (an older build
   // writes them back indented)

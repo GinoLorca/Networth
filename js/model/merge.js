@@ -18,7 +18,7 @@
 import { ACCOUNT_TYPES, CATEGORIES, hasLeftFeed, klassOf, makeAccount, makeTx } from './schema.js';
 import { addDays, diffDays, feedDay, feedHasTime, gameDay, isYmd } from './dates.js';
 import { roundCents } from './money.js';
-import { classify, inferAccountType, isBrokerage, merchantOf, namesType, normalizeDescription, reclassify } from './classify.js';
+import { classify, inferAccountType, isBrokerage, learnRule, merchantOf, namesType, normalizeDescription, reclassify } from './classify.js';
 import { rebuildIncome } from './income.js';
 import { settleTyped, takeReading } from './stocks.js';
 
@@ -947,8 +947,15 @@ export function confirmGap(move, tx) {
   return gap <= CONFIRM_AMOUNT_TOLERANCE * move.amount && days <= CONFIRM_DAY_WINDOW ? { gap, days } : null;
 }
 
-/** What the owner said about the move belongs to the bank row that replaces it. */
-function inheritOwnerMarks(tx, move) {
+/**
+ * What the owner said about the move belongs to the bank row that replaces it. A night out is said of one purchase: the
+ * bank's row reads as any meal at that place, so it takes the category for itself alone (a lock, which the owner's other
+ * devices take up from there: corrections.js), unless the owner has filed that row already.
+ */
+function inheritOwnerMarks(state, tx, move) {
+  if (move.category === 'social' && tx.category !== 'social' && tx.recurringId == null && !(Array.isArray(tx.locks) && tx.locks.includes('category'))) {
+    learnRule(state, tx.id, { category: 'social' }, { onlyThis: true });
+  }
   if (move.planned === true) tx.planned = true;
   if (move.note && !tx.note) tx.note = move.note;
   if (move.glyph && !tx.glyph) tx.glyph = move.glyph;
@@ -977,7 +984,7 @@ function confirmProvisional(state, arrivals, summary) {
     move.matchId = tx.id;
     move.review = false;
     taken.add(tx.id);
-    inheritOwnerMarks(tx, move);
+    inheritOwnerMarks(state, tx, move);
     summary.matched++;
   }
 }
@@ -1001,7 +1008,7 @@ export function confirmStored(state, move) {
   if (!best) return false;
   move.matchId = best.tx.id;
   move.review = false;
-  inheritOwnerMarks(best.tx, move);
+  inheritOwnerMarks(state, best.tx, move);
   return true;
 }
 
