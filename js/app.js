@@ -34,6 +34,7 @@ import { restampCorrections, seedCorrections } from './model/corrections.js';
 import { noteGame, restampGame, seedGame } from './model/game.js';
 import { openFlows, restampFlows } from './model/flowsection.js';
 import { asideThings, noteThings, restampThings, seedThings } from './model/things.js';
+import { restampEarning } from './model/earning.js';
 import { addDemoBrokerage, buildDemoState, demoFeed } from './model/demo.js';
 import { mergeFeed } from './model/merge.js';
 import { followIncome, refresh } from './model/detect.js';
@@ -188,7 +189,7 @@ async function boot() {
   if (!search.get('theme')) applyTheme(store.state.settings.theme);
   await initSync();
   // an Undo makes what it put back the newest, so that the other devices take the Undo and do not bring the change back
-  store.onRestore((before, after) => { restampByHand(before, after, nowMs()); restampCorrections(before, after); restampGame(before, after); restampFlows(before, after, nowMs()); restampThings(before, after); });
+  store.onRestore((before, after) => { restampByHand(before, after, nowMs()); restampCorrections(before, after); restampGame(before, after); restampFlows(before, after, nowMs()); restampThings(before, after); restampEarning(before, after); });
   // whatever a change (or an Undo) touched that the matching of reported payments reads (the pending switch, an account
   // left out or retyped, the rollover hour, a row reclassified, paired or claimed, an answer), the payments follow in the
   // same update (3.7); the rebuild changes nothing when its inputs did not change. When the bank rows reported payments
