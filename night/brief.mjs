@@ -84,10 +84,11 @@ function atRisk(b, i) {
 /**
  * The brief in words.
  * @param {object} b  a sound file (briefform.readBriefFile), of either format: a brief/1 has none of the newer parts
- * @param {{ guide?: boolean }} [opts]  guide: the job writes the guide to the app beside it
+ * @param {{ guide?: boolean, others?: object[] }} [opts]  guide: the job writes the guide to the app beside it; others: the
+ *   sound files of the owner's other devices, read only for the finished months they count otherwise
  * @returns {string}
  */
-export function briefText(b, { guide = false } = {}) {
+export function briefText(b, { guide = false, others = [] } = {}) {
   const lines = [];
   const say = (...text) => lines.push(...text);
   const path = b.ahead.wait || b.ahead.now;
@@ -186,7 +187,7 @@ export function briefText(b, { guide = false } = {}) {
   say('A move to investments or a payment on a debt leaves net worth the same that day. A purchase lowers it.', '');
 
   /* ---- expenses */
-  if (b.expenses) say(...expensesText(b));
+  if (b.expenses) say(...expensesText(b, others));
   else say('## Expenses', '', 'Not here yet: the device that wrote this has not opened the newest version of the app.', '');
 
   /* ---- in and out */
@@ -319,7 +320,18 @@ const centsIn = (month, key) => month.groups.find((group) => group.key === key).
 const TABLE_MONTHS = 6;
 const HOUSING = new Set(['studio', 'home', 'housing']);
 
-function expensesText(b) {
+/**
+ * The finished months another device counts otherwise. Purchases stay on the device that read them, so one that was linked
+ * later, or that lost an account, holds less of the months before. Said only from a dollar apart.
+ */
+function apartOf(months, others) {
+  return months.filter((m) => !m.current).map((m) => {
+    const read = others.filter((one) => one.expenses).map((one) => one.expenses.months.find((other) => other.ym === m.ym)).filter(Boolean).map((other) => other.cents);
+    return { ym: m.ym, here: m.cents, there: read.sort((x, y) => Math.abs(y - m.cents) - Math.abs(x - m.cents))[0] ?? m.cents };
+  }).filter((one) => Math.abs(one.there - one.here) >= 100);
+}
+
+function expensesText(b, others) {
   const x = b.expenses;
   const [now, last] = x.months;
   const shown = x.months.slice(0, TABLE_MONTHS);
@@ -340,7 +352,12 @@ function expensesText(b) {
         : what + ' was not followed by the app yet and is not in the month, unless the bank shows it.'));
   }
   if (now.back > 0) lines.push('- ' + money(now.back) + ' came back in refunds for earlier purchases and is not taken off these totals.');
-  if (last) lines.push('- Spending from an account that is not linked now is not here, so an earlier month can read lower than it was. Do not take a difference between two months for a change of habits without asking the owner.');
+  if (last) lines.push('- Spending from an account that is not linked now may not be here, so an earlier month can read lower than it was. Do not take a difference between two months for a change of habits without asking the owner.');
+  const apart = apartOf(shown, others);
+  if (apart.length) {
+    lines.push('- **The owner\'s devices disagree on past months:** ' + apart.map((one) => monthName(one.ym) + ' is ' + money(one.here) + ' here and ' + money(one.there) + ' on another device').join('; ')
+      + '. Each device keeps the purchases it read itself, so the higher figure is probably the fuller one. The categories below are this device\'s.');
+  }
   if (b.due.some((d) => HOUSING.has(d.what)) && !(x.gaps || []).length && !now.groups.some((g) => g.rows.some((row) => row.key === 'housing'))) {
     lines.push('- **Rent is not in this month yet:** a bill the owner pays by hand counts once they tick it, or once the bank shows it.');
   }
@@ -372,7 +389,7 @@ function expensesText(b) {
   lines.push(...table(['Category', ...shown.map(heading)], rows));
   lines.push('**Month by month**', '', ...table(['Month', 'All', 'Fixed', 'Flexible', 'One-off', 'No category yet', 'Flexible, a day'], x.months.map((m) => [
     heading(m), money(m.cents), money(centsIn(m, 'bills')), money(centsIn(m, 'everyday')), money(centsIn(m, 'oneoff')), money(centsIn(m, 'unfiled')), some(m.perDay, money)])));
-  lines.push('**Day by day**, this month' + (last ? ' and last' : ''), '', ...table(['Day', 'Spent', 'Of it bills', 'Standing'], x.days.map((one) => [date(one.day), money(one.cents), one.bills === 0 ? '-' : money(one.bills), statusOf(one)])));
+  lines.push('**Day by day**, this month' + (last ? ' and last' : ''), '', ...table(['Day', 'Spent', 'Of it fixed', 'Standing'], x.days.map((one) => [date(one.day), money(one.cents), one.bills === 0 ? '-' : money(one.bills), statusOf(one)])));
   return lines;
 }
 
@@ -453,21 +470,26 @@ function readText(file) {
 
 /** The newest sound file of a data folder, when the switch is there; else null. */
 export function newestBrief(dataDir) {
+  return soundBriefs(dataDir)[0] || null;
+}
+
+/** Every sound file of a data folder, the newest first; none without the switch. */
+export function soundBriefs(dataDir) {
   const dir = join(dataDir, 'brief');
-  if (!briefOn(readText(join(dir, 'on.json')))) return null;
+  if (!briefOn(readText(join(dir, 'on.json')))) return [];
   let names = [];
-  try { names = readdirSync(dir).filter((name) => FILE_NAME.test(name)); } catch { return null; }
+  try { names = readdirSync(dir).filter((name) => FILE_NAME.test(name)); } catch { return []; }
   const at = (iso) => (iso === null ? 0 : Date.parse(iso));
   return names.map((name) => ({ name, file: readBriefFile(readText(join(dir, name))) })).filter(({ name, file }) => file && file.device + '.json' === name).map(({ file }) => file)
-    .sort((a, b) => at(b.dataAt) - at(a.dataAt) || at(b.writtenAt) - at(a.writtenAt))[0] || null;
+    .sort((a, b) => at(b.dataAt) - at(a.dataAt) || at(b.writtenAt) - at(a.writtenAt));
 }
 
 function main([dataDir, outDir]) {
   if (!dataDir || !outDir) { console.log('usage: node night/brief.mjs <dataDir> <outDir>'); return 2; }
-  const newest = newestBrief(dataDir);
+  const [newest, ...others] = soundBriefs(dataDir);
   if (!newest) { console.log('No brief to share.'); return 0; }
   mkdirSync(outDir, { recursive: true });
-  writeFileSync(join(outDir, BRIEF_NAME), briefText(newest, { guide: existsSync(join(outDir, GUIDE_NAME)) }));
+  writeFileSync(join(outDir, BRIEF_NAME), briefText(newest, { guide: existsSync(join(outDir, GUIDE_NAME)), others }));
   console.log('Brief written.');
   return 0;
 }

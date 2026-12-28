@@ -396,3 +396,16 @@ test('the text warns where a month cannot be compared, and where a rent paid by 
   assert.match(briefText(brief()), /Rent is not in this month yet|was not followed by the app yet|is not marked as paid/);
   assert.ok(!/Rent is not in|not marked as paid/.test(briefText(exportBrief(sample(), NOW, DEVICE))), 'the sample has its rent at the bank');
 });
+
+test('a finished month another device counts otherwise is told, the month under way and equal ones never', () => {
+  const here = brief();
+  const other = structuredClone(here);
+  assert.ok(!/devices disagree/.test(briefText(here, { others: [other] })));
+  other.expenses.months[0].cents += 90000;
+  assert.ok(!/devices disagree/.test(briefText(here, { others: [other] })), 'the month under way differs from hour to hour');
+  other.expenses.months[1].cents += 12345;
+  assert.match(briefText(here, { others: [other] }), /devices disagree on past months:\*\* February 2027 is \$1,680\.00 here and \$1,803\.45 on another device\./);
+  const first = structuredClone(here);
+  delete first.expenses;
+  assert.ok(!/devices disagree/.test(briefText(here, { others: [first] })), 'a file of the first format says nothing of it');
+});
