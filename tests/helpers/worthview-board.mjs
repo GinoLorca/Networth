@@ -43,7 +43,7 @@ function ctxNow(words, wide) {
 
 /** Everything outside the first and the figures' section, to show that a view leaves the rest of the page alone. */
 const rest = (page) => page.replace(/<section class="[^"]*hero[^"]*" aria-labelledby="b-nw">[\s\S]*?<\/section>/, '')
-  .replace(/<section class="[^"]*" aria-labelledby="b-material">[\s\S]*?<\/section>/, '').replace(/<section class="[^"]*" aria-labelledby="b-figs">[\s\S]*?<\/section>/, '');
+  .replace(/<section class="[^"]*" aria-labelledby="b-material"[^>]*>[\s\S]*?<\/section>/, '').replace(/<section class="[^"]*" aria-labelledby="b-figs"[^>]*>[\s\S]*?<\/section>/, '');
 
 function look(words = 'chess', wide = false) {
   const ctx = ctxNow(words, wide);

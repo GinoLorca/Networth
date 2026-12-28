@@ -138,8 +138,14 @@
 .ss-round.is-target .ss-rd { border-left-color: var(--spot); }
 @media (min-width: 720px) {
   #view .ss-rd-h { display: grid; }   /* the day's own box is as tall as its purchases */
-  #view .ss-rd { align-content: start; }
+  #view .ss-rd { display: flex; flex-direction: column; justify-content: flex-start; }
   #view .ss-round { padding-bottom: 14px; border-bottom: 1px solid var(--panel-edge); align-items: stretch; }
+}
+
+/* on a phone the queue is only its bar until it is opened */
+@media (max-width: 719px) {
+  #view .fl-q:not(.is-open) { padding-bottom: 0; }
+  .fl-q:not(.is-open) > .sec-head { margin-bottom: 0; }
 }
 
 /* ------------------------------------------------------------------ sheets */
@@ -162,3 +168,17 @@ dialog.sheet .sheet-x, dialog.sheet .sheet-x:hover { background: var(--area); co
 .sheet-body > .sheet-head b { font-weight: 700; }
 .sheet-body .field-label { font-weight: 700; color: var(--area-t); }
 .sheet-body > .tally { margin-inline: calc(-1 * var(--pad)); padding: 11px var(--pad) 12px; background-color: var(--panel-2); }
+
+/* ---------------------------------------------------- what earns for you */
+
+.earn-tag[data-earns="yes"] { border-color: var(--area); background-color: var(--area); color: var(--bar-ink); }
+.earn-tag[data-earns="no"] { border-color: var(--panel-edge); color: var(--ink-2); }
+.earn-said {
+  --ink: var(--plate-ink); --spot: var(--plate-spot);
+  margin-bottom: var(--s-3); padding: 12px 14px 13px; background-color: var(--plate); color: var(--ink);
+}
+.earn-bar > .is-yes { background: var(--area-t); }
+#view .earn-part { border-bottom: 0; }
+#view .earn-part + .earn-part, #view .earn-none + .earn-part { margin-top: 14px; }
+#view .earn-part > summary { padding-inline: 24px 10px; background-color: var(--panel-2); border-left: 4px solid var(--area-t); }
+#view .earn-part > summary::before { left: 8px; }

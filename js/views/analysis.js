@@ -250,7 +250,7 @@ function reserveSection(ctx) {
     ? plainFig('reached', { est: false })
     : r.atScenario.months == null ? plainFig('no date', { est: true }) : plainFig(monthAfterDay(r.atScenario.day), { est: true });
 
-  return html`<section class="col col-5 an-reserve" data-area="worth" aria-labelledby="an-reserve-h">
+  return html`<section class="col col-5 an-reserve" aria-labelledby="an-reserve-h" data-area="worth">
     <div class="sec-head">
       <h2 class="lab" id="an-reserve-h"><b>${sayHtml('analysis.reserve', ctx.words)}</b><i class="sep"></i>cash set aside</h2>
       ${pct ? html`<span class="lab" data-cover-keep>${pct} of the goal</span>` : ''}
@@ -319,7 +319,7 @@ function cardsSection(ctx) {
     </div>`;
 
   if (!now.cards.length) {
-    return html`<section class="col col-7 an-cards" data-area="worth" aria-labelledby="an-cards-h">${head}
+    return html`<section class="col col-7 an-cards" aria-labelledby="an-cards-h" data-area="worth">${head}
       <div class="empty empty-plain">
         <p class="empty-title">No card is linked.</p>
         <p class="cap">A payoff scenario is drawn here from the first day the bank reports a card balance. As of ${fmtDate(ctx.today, 'short')} there is none.</p>
@@ -327,7 +327,7 @@ function cardsSection(ctx) {
     </section>`;
   }
   if (p.owed <= 0) {
-    return html`<section class="col col-7 an-cards" data-area="worth" aria-labelledby="an-cards-h">${head}
+    return html`<section class="col col-7 an-cards" aria-labelledby="an-cards-h" data-area="worth">${head}
       <div class="empty empty-plain">
         <p class="empty-title">Nothing is owed on a card.</p>
         <p class="cap">${now.cards.length === 1 ? now.cards[0].label : now.cards.length + ' cards'}: ${amt(0)} owed as of ${fmtDate(ctx.today, 'short')}. A payoff scenario appears here when a balance is carried.</p>
@@ -374,7 +374,7 @@ function cardsSection(ctx) {
     caption = html`${amt(p.payment)} a month clears ${amt(p.owed)} in ${monthsWord(p.months)}, by ${monthAfter(ctx, p.months)}${p.apr === null ? '; interest is unknown and left out' : html`, with ${amt(p.interest, { est: true })} of interest at ${aprText}`}. New charges are not in the scenario.`;
   }
 
-  return html`<section class="col col-7 an-cards" data-area="worth" aria-labelledby="an-cards-h">${head}
+  return html`<section class="col col-7 an-cards" aria-labelledby="an-cards-h" data-area="worth">${head}
     <div class="an-cards-grid">
       <div class="an-cards-side">
         <p class="lab an-over">Owed now</p>
@@ -579,7 +579,7 @@ function buyConsequences(ctx, buy) {
 function purchaseSection(ctx) {
   const buy = buyState(ctx);
   const result = buy.amount > 0 ? buyConsequences(ctx, buy) : null;
-  return html`<section class="band an-buy" data-area="spend" aria-labelledby="an-buy-h">
+  return html`<section class="band an-buy" aria-labelledby="an-buy-h" data-area="spend">
     <div class="sec-head">
       <h2 class="lab" id="an-buy-h"><b>Before a larger purchase</b><span class="not-phone"><i class="sep"></i>${sayHtml('analysis.buy.note', ctx.words)}</span></h2>
       ${scenarioTag('nothing is recorded', true)}
@@ -633,13 +633,13 @@ function opponentSection(ctx) {
     </div>`;
   if (!segment) {
     const days = historyDays(ctx);
-    return html`<section class="band an-opp" data-area="spend" aria-labelledby="an-opp-h">${head}
+    return html`<section class="band an-opp" aria-labelledby="an-opp-h" data-area="spend">${head}
       <p class="title title-s an-opp-title">${sayHtml('analysis.opp.vs', ctx.words)}</p>
       <p class="cap an-note">${sayHtml('analysis.opp.young', ctx.words, { day: matchFromDay(ctx), days, date: fmtDate(ctx.today, 'short') })}</p>
       <p class="an-opp-open"><button class="btn btn-s" type="button" data-action="app.sheet" data-sheet="habit">${sayHtml('analysis.opp.how', ctx.words)}</button></p>
     </section>`;
   }
-  return html`<section class="band an-opp" data-area="spend" aria-labelledby="an-opp-h">${head}
+  return html`<section class="band an-opp" aria-labelledby="an-opp-h" data-area="spend">${head}
     <p class="title title-s an-opp-title">${sayHtml('analysis.opp.vs', ctx.words)}</p>
     <p class="cap">Your own frozen baseline of convenience spending${segment.window ? html`, averaged over ${fmtDate(segment.window.from, 'short')} – ${fmtDate(segment.window.to, 'short')}` : ''}.</p>
     <div class="tally tally-s an-opp-tally">
