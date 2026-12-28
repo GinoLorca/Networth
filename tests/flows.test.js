@@ -705,6 +705,8 @@ test('no public file this pass made or changed holds the words the owner’s own
     `\\bauto\\b|${S}|\\bvehicle\\b`, // rules-data.js, the loan keyword of an account's name
     `loan: loan, mortgage, auto, ${S}, line of credit`, // classify.js, that keyword's comment
     `'a ${S}, car or equipment loan.`, // sheet-account.js, the loan type's note
+    `['sq *sq *chess ${L}s with sam', 'chess ${L}s with sam']`, // classify.test.js, invented names the starting build
+    `['${S} checking', 'checking']`, `['${S} loan gr`, // already tested with: a payee, an account and a loan servicer
   ].map((one) => one.toLowerCase());
   const leftover = (text) => text.split('\n').flatMap((line, i) => {
     let rest = line.toLowerCase();
