@@ -1125,6 +1125,7 @@ test('the workflow: started by a device’s write but not by its own record, on 
   const yml = readFileSync(fileURLToPath(new URL('../night/wrap.yml.txt', import.meta.url)), 'utf8');
   assert.match(yml, /paths: \['wrap\/\*\.json', '!wrap\/sent\.json'\]/);
   assert.match(yml, /ref: \$\{\{ github\.ref_name \}\}\n {10}path: data/, 'a run that waited sees what the one before it sent');
-  assert.match(yml, /wrap\.mjs data \$\{\{ inputs\.night && '--scheduled' \|\| '' \}\}/);
+  assert.match(yml, /repository_dispatch:\n {4}types: \[night\]/, 'the owner’s iPhone asks for the night');
+  assert.match(yml, /wrap\.mjs data \$\{\{ \(inputs\.night \|\| github\.event_name == 'repository_dispatch'\) && '--scheduled' \|\| '' \}\}/, 'which is never a test');
   assert.match(yml, /concurrency: wrap/);
 });
