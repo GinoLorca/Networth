@@ -8,15 +8,17 @@
  * sentence stands here. It prints whether it wrote, never a figure. TZ is the owner's zone.
  */
 
-import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ACCOUNT_TYPES, CATEGORIES } from '../js/model/schema.js';
 import { addDays, diffDays, ymd } from '../js/model/dates.js';
 import { BRIEF_MAX_BYTES, briefOn, readBriefFile } from '../js/model/briefform.js';
+import { evalName, phrase } from '../js/model/words.js';
 
 export const BRIEF_NAME = 'financial-brief.md';
+export const GUIDE_NAME = 'app-guide.md';
 const FILE_NAME = /^[A-Za-z0-9_-]{8,40}\.json$/;
 /** The amount of the worked example: what taking this out today would do. */
 const EXAMPLE = 10000;
@@ -38,6 +40,7 @@ const dated = (day) => new Intl.DateTimeFormat('en-US', { month: 'short', day: '
 const time = (iso) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(iso)).replace(/\s/g, ' ');
 const table = (head, rows) => ['| ' + head.join(' | ') + ' |', '|' + head.map(() => '---').join('|') + '|', ...rows.map((row) => '| ' + row.join(' | ') + ' |'), ''];
 const some = (value, words) => (value === null ? 'unknown' : words(value));
+const monthName = (ym) => new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(noon(ym + '-01'));
 const sumOf = (rows, pick) => rows.reduce((n, row) => n + pick(row), 0);
 const groupOf = (account) => ACCOUNT_TYPES[account.kind].group;
 const nameOf = (account) => (KIND[account.kind] || ACCOUNT_TYPES[account.kind].label) + ' ' + account.letter;
@@ -80,10 +83,11 @@ function atRisk(b, i) {
 
 /**
  * The brief in words.
- * @param {object} b  a sound file (briefform.readBriefFile)
+ * @param {object} b  a sound file (briefform.readBriefFile), of either format: a brief/1 has none of the newer parts
+ * @param {{ guide?: boolean }} [opts]  guide: the job writes the guide to the app beside it
  * @returns {string}
  */
-export function briefText(b) {
+export function briefText(b, { guide = false } = {}) {
   const lines = [];
   const say = (...text) => lines.push(...text);
   const path = b.ahead.wait || b.ahead.now;
@@ -98,7 +102,8 @@ export function briefText(b) {
     'Written by the Networth app on ' + time(b.writtenAt) + ', New York time. US dollars. Say this date with the figures.',
     b.dataAt === null ? 'The date of the bank balances is unknown.' : 'Bank balances are from ' + time(b.dataAt) + ' or later.'
       + (bankAge >= OLD_DAYS ? ' They are ' + bankAge + ' days old, so newer spending and deposits are missing. Say this too.' : ''),
-    '', 'Accounts are named by type and a letter. Projections are arithmetic on the figures below, not promises.', '');
+    '', 'Accounts are named by type and a letter. Projections are arithmetic on the figures below, not promises.',
+    ...(guide ? ['How the app works, screen by screen, and how each figure is worked out: ' + GUIDE_NAME + ', beside this file.'] : []), '');
 
   /* ---- at a glance */
   say('## Start here', '');
@@ -147,9 +152,9 @@ export function briefText(b) {
     ? b.pay.days.map(date).join(', ') + '. ' + (b.pay.low === null ? 'The amount is unknown, so none is counted.' : 'Each is counted as ' + money(b.pay.low)
       + (b.pay.seen > 1 ? ', the smallest of the last ' + b.pay.seen + ' paychecks (the largest was ' + money(b.pay.high) + ')' : '') + '.')
     : 'none in this period.') + (b.pay.awaited === null ? '' : ' Pay due on ' + date(b.pay.awaited) + ' had not arrived.'), '');
-  say('**Everyday spending:** ' + (b.cash.everyday === null
+  say('**Usual cash going out:** ' + (b.cash.everyday === null
     ? 'unknown, with under two weeks of history. The cash below falls only by dated bills, so it looks better than it is.'
-    : 'about ' + money(b.cash.everyday) + ' a day, what left the cash accounts over the last ' + b.cash.over + ' days without the dated bills above. It includes payments to cards with no dated payment.'), '');
+    : 'about ' + money(b.cash.everyday) + ' a day, what left the cash accounts over the last ' + b.cash.over + ' days without the dated bills above. It is wider than "everyday spending" under Expenses: it holds payments to cards with no dated payment, and money sent to others.'), '');
 
   say('### Cash day by day', '',
     (b.ahead.wait ? 'The overdue ' + money(lateSum) + ' is paid here on the next payday, once the pay is in. If it is paid today instead, the lowest point is ' + money(lowest(b.ahead.now, 0, b.ahead.now.length - 1).cents) + ' on ' + on(lowest(b.ahead.now, 0, b.ahead.now.length - 1).i) + '. '
@@ -180,8 +185,12 @@ export function briefText(b) {
   if (after.short !== null && atRisk(b, after.short)) say('First bill at risk after it: ' + atRisk(b, after.short) + '.', '');
   say('A move to investments or a payment on a debt leaves net worth the same that day. A purchase lowers it.', '');
 
+  /* ---- expenses */
+  if (b.expenses) say(...expensesText(b));
+  else say('## Expenses', '', 'Not here yet: the device that wrote this has not opened the newest version of the app.', '');
+
   /* ---- in and out */
-  say('## Money in and out', '');
+  say('## Money in and out', '', 'Rolling periods that end today, not calendar months.', '');
   say(...table(['', ...b.flows.map((f) => 'Last ' + f.days + ' days')], [
     ['Days on record', ...b.flows.map((f) => f.covered + ' of ' + f.days)],
     ['Money in', ...b.flows.map((f) => money(f.in))],
@@ -237,6 +246,12 @@ export function briefText(b) {
     ['Cards', money(p.cards)], ['Loans and other debts', money(p.loans)], ['Pay earned, not received yet', money(p.pay)], ['Bills building up', money(p.bills)],
     ['Entries the bank has not confirmed', money(p.pencil)], ['**Total**', '**' + money(b.worth.cents) + '**'],
   ]));
+  if (b.expenses) {
+    const left = b.worth.cents - b.now;
+    say('The app shows this figure in two ready-made views:', '',
+      '- **Full picture: ' + money(b.worth.cents) + '.** Everything owned and owed, as in the table.',
+      '- **Right now: ' + money(b.now) + '.** Cash and investments less cards. It leaves out equipment and other things, loans and other debts, and pay and bills counted day by day, ' + money(left) + ' together.', '');
+  }
   if (b.worth.live && b.worth.perDay !== 0) say('It ' + (b.worth.perDay > 0 ? 'rises' : 'falls') + ' by ' + money(Math.abs(b.worth.perDay)) + ' a day as pay is earned and bills build up. That is not money saved: everyday spending comes off separately.', '');
   if (b.things.count) say('Equipment and other things would bring about ' + money(b.things.quick) + ' in a quick sale' + (b.things.unrated ? ', with ' + plural(b.things.unrated, 'entry', 'entries') + ' not rated' : '')
     + '. These are the owner\'s estimates. Some may be tied to a loan or needed for work, so do not treat this as cash.', '');
@@ -248,6 +263,8 @@ export function briefText(b) {
       ['Now', ...b.changes.map((c) => money(c.end))],
     ]));
   }
+
+  if (b.expenses) say(...earnsText(b.earns), ...healthText(b));
 
   /* ---- investments */
   say('## Investments', '');
@@ -275,17 +292,123 @@ export function briefText(b) {
     ['Of that, in cash', money(inc.cash)],
   ]));
   if (inc.reported.count) say('Jobs marked as paid in the owner\'s other apps since ' + dated(inc.reported.from) + ': ' + inc.reported.count + ', ' + money(inc.reported.cents) + '. They are already inside the figures above where they were received, so do not add them.', '');
+  if (b.expenses) say(...sourcesText(b.sources));
   if (b.goals.ladder.length) say('Milestones for annual gross income: ' + b.goals.ladder.map((n) => money(n).replace(/\.00$/, '')).join(', ') + (b.goals.by === null ? '' : ', the last by ' + dated(b.goals.by)) + '.', '');
-  say('Work costs, hours and income by activity are not recorded here.', '');
+  say('Work costs and hours are not recorded here.', '');
+
+  if (b.expenses) say(...budgetText(b), ...planText(b.plan));
 
   /* ---- limits */
   say('## Not in this brief', '',
     '- **Cash reserve target:** ' + some(b.goals.reserve, (n) => money(n) + ', set by the owner') + (b.goals.reserve === null ? '. The owner has not set one.' : '.'),
     '- **Money set aside for taxes, investment plans and past decisions:** ask the owner.',
-    '- **Names of banks, shops, payers and people, account numbers and single transactions:** left out on purpose.', '');
+    '- **Names of banks, shops, payers and people, account numbers and single transactions:** left out on purpose. A day is told as one total, because its split by category would often show a single purchase.', '');
   return lines.join('\n');
 }
 
+/* ------------------------------------------------------------------------------------------ the newer parts */
+
+const rowOf = (key) => (Object.hasOwn(CATEGORIES, key) ? CATEGORIES[key].label : phrase('exp.row.' + key, 'finance'));
+const groupName = (key) => (key === 'unfiled' ? 'No category yet' : phrase('exp.group.' + key, 'finance'));
+const STATUS = { awaiting: 'the bank has not sent it all yet', provisional: 'can still change', final: 'complete' };
+const statusOf = (one) => (one.status === null ? 'unknown' : STATUS[one.status]);
+const heading = (m) => monthName(m.ym) + (m.current ? ' so far' : '') + (m.partial ? ' (from ' + date(m.from) + ')' : '');
+const centsIn = (month, key) => month.groups.find((group) => group.key === key).cents;
+
+/** The months of the category table, the one under way first; the table of months holds them all. */
+const TABLE_MONTHS = 6;
+
+function expensesText(b) {
+  const x = b.expenses;
+  const [now, last] = x.months;
+  const shown = x.months.slice(0, TABLE_MONTHS);
+  const lines = ['## Expenses', '', 'By calendar month, as the Expenses screen counts them: purchases and bills, less refunds. Card payments and transfers are not expenses, so nothing counts twice.', ''];
+  lines.push('- **' + monthName(now.ym) + ' so far:** ' + money(now.cents) + ', of which necessities and bills ' + money(centsIn(now, 'bills')) + ' and everyday spending ' + money(centsIn(now, 'everyday'))
+    + (now.perDay === null ? '' : ', about ' + money(now.perDay) + ' of everyday spending a day') + '.',
+    '- **Today:** ' + money(x.today.cents) + ' (' + statusOf(x.today) + '). **Yesterday:** ' + money(x.yesterday.cents) + ' (' + statusOf(x.yesterday) + ').',
+    '- **Bills still to come this month:** ' + (x.due.length ? money(x.dueCents) + ': ' + x.due.map((d) => whatOf(d.what).toLowerCase() + ' ' + money(d.cents) + ', ' + (d.overdue ? 'expected ' + date(d.day) + ' and not seen at the bank' : 'due ' + date(d.day))).join('; ') + '. That makes the month ' + money(x.full) + ' in all.' : 'none on record.'));
+  if (x.late !== null) lines.push('- The bank can still add to ' + date(x.late) + ' and later, so the newest days may be low.');
+  if (x.unposted !== 0) lines.push('- ' + money(x.unposted) + ' of the month is not posted yet and can still change.');
+  if (now.cash > 0) lines.push('- ' + money(now.cash) + ' of the month is cash taken out. The bank cannot see what it bought.');
+  if (now.back > 0) lines.push('- ' + money(now.back) + ' came back in refunds for earlier purchases and is not taken off these totals.');
+  lines.push('', '**By category**', '');
+  const keys = (group) => [...new Set(shown.flatMap((m) => m.groups.find((g) => g.key === group).rows.map((row) => row.key)))];
+  const find = (m, group, key) => m.groups.find((g) => g.key === group).rows.find((row) => row.key === key);
+  const rows = [];
+  for (const { key: group } of now.groups) {
+    if (!keys(group).length && group !== 'bills' && group !== 'everyday') continue;
+    rows.push(['**' + groupName(group) + '**', ...shown.map((m) => '**' + money(centsIn(m, group)) + '**')]);
+    for (const key of keys(group)) {
+      const cell = (m) => { const row = find(m, group, key); return money(row ? row.cents : 0); };
+      rows.push([rowOf(key), ...shown.map(cell)]);
+      if (Object.hasOwn(CATEGORIES, key)) continue;
+      const parts = [...new Set(shown.flatMap((m) => { const row = find(m, group, key); return row ? row.parts.map((part) => part.category) : []; }))];
+      for (const category of parts) {
+        const part = (m) => { const row = find(m, group, key); const held = row && row.parts.find((one) => one.category === category); return money(held ? held.cents : 0); };
+        rows.push(['of it ' + CATEGORIES[category].label.toLowerCase(), ...shown.map(part)]);
+      }
+    }
+  }
+  rows.push(['**All expenses**', ...shown.map((m) => '**' + money(m.cents) + '**')]);
+  lines.push(...table(['Category', ...shown.map(heading)], rows));
+  lines.push('**Month by month**', '', ...table(['Month', 'All', 'Necessities and bills', 'Everyday', 'One-off', 'No category yet', 'Everyday, a day'], x.months.map((m) => [
+    heading(m), money(m.cents), money(centsIn(m, 'bills')), money(centsIn(m, 'everyday')), money(centsIn(m, 'oneoff')), money(centsIn(m, 'unfiled')), some(m.perDay, money)])));
+  lines.push('**Day by day**, this month' + (last ? ' and last' : ''), '', ...table(['Day', 'Spent', 'Of it bills', 'Standing'], x.days.map((one) => [date(one.day), money(one.cents), one.bills === 0 ? '-' : money(one.bills), statusOf(one)])));
+  return lines;
+}
+
+function earnsText(earns) {
+  const lines = ['## What earns', '', 'The owner marks which of their assets earn for them. The mark says what earns, never how much, and changes no figure.', ''];
+  if (!earns.yes.count && !earns.no.count && !earns.none.count) return [...lines, 'No asset that can be marked is on record.', ''];
+  const names = { yes: 'Earns', no: 'Does not earn', none: 'Not marked yet' };
+  lines.push(...table(['Mark', 'Assets', 'Worth', 'What they are'], Object.keys(names).map((mark) => [names[mark], String(earns[mark].count), money(earns[mark].cents),
+    earns[mark].kinds.map((one) => ACCOUNT_TYPES[one.kind].label.toLowerCase() + ' ' + one.count + ' (' + money(one.cents) + ')').join(', ') || '-'])));
+  if (!earns.yes.count && !earns.none.count) lines.push('Nothing is marked as earning, so ask the owner before building on this.', '');
+  return lines;
+}
+
+function healthText(b) {
+  const step = (symbol) => evalName(symbol, 'finance');
+  const cards = b.accounts.some((a) => groupOf(a) === 'card');
+  return ['## Financial health, as the app reads it', '', ...table(['Factor', 'Reading', 'Weight'], [
+    ['Liquidity: runway, and bills due before payday', step(b.health.liquidity), '35%'],
+    ['Debt trend: card balances', cards ? step(b.health.debt) : step(b.health.debt) + ', only because no card is linked', '25%'],
+    ['Net worth trend: the last 30 days against a month of pay', step(b.health.networth), '20%'],
+    ['Savings rate: this month so far', step(b.health.savings), '20%'],
+    ['**Overall**', '**' + step(b.health.overall) + '**', ''],
+  ]), 'Steps from best to worst: ' + ['winning', 'clear_plus', 'slight_plus', 'equal', 'slight_minus', 'clear_minus', 'losing'].map(step).join(', ') + '. It is a rule of thumb, not advice.'
+    + (cards ? '' : ' With no card linked, the overall reading leans high.'), ''];
+}
+
+const SOURCE = { steady: 'Steady pay', job: 'Paid by the job', backend: 'Back-end, such as royalties', oneoff: 'One-off' };
+
+function sourcesText(sources) {
+  const kinds = Object.keys(SOURCE).filter((kind) => sources.some((one) => one.kinds.some((held) => held.kind === kind)));
+  if (!kinds.length && !sources.some((one) => one.unfiled || one.apart)) return [];
+  const row = (words, pick) => [words, ...sources.map((one) => money(pick(one)))];
+  return ['**By kind of source**', '', ...table(['', ...sources.map((one) => 'Last ' + one.days + ' days' + (one.covered < one.days ? ' (' + one.covered + ' on record)' : ''))], [
+    ...kinds.map((kind) => row(SOURCE[kind], (one) => { const held = one.kinds.find((h) => h.kind === kind); return held ? held.cents : 0; })),
+    row('No source named yet', (one) => one.unfiled), row('Not earned: interest, tax refunds, rewards, benefits', (one) => one.apart),
+  ])];
+}
+
+function budgetText(b) {
+  const t = b.budget;
+  if (t === null) return [];
+  return ['## The daily budget', '', 'Convenience spending only: ' + CONVENIENCE + '. It is set against the owner\'s own past average, the baseline.', '',
+    '- **Baseline:** ' + money(t.work) + ' on a workday, ' + money(t.off) + ' on a day off, tracked since ' + dated(t.since) + '. Under budget is at or below ' + money(t.winWork) + ' and ' + money(t.winOff) + '.',
+    '- **This month:** ' + t.halves / 2 + ' points of ' + t.played + ' days scored, ' + plural(t.clean, 'day') + ' with no convenience spending, ' + money(t.spent) + ' spent, ' + signed(t.kept) + ' against the baseline.',
+    '- **Since tracking began:** ' + signed(t.total) + ' against the baseline. A comparison, not money in an account.',
+    ...(t.work < 500 && t.off < 500 ? ['- The baseline is close to zero, so almost any coffee or deli stop reads as over budget. Judge by the amounts, not the score.'] : []), ''];
+}
+
+function planText(plan) {
+  if (!plan.targets.length && !plan.cut && !plan.review) return ['## The plan', '', 'No category target is set and no bill is marked to cut or to review.', ''];
+  return ['## The plan', '', ...(plan.targets.length ? table(['Category', 'Target a month', 'Pace a month'], plan.targets.map((one) => [CATEGORIES[one.category].label, money(one.cents), some(one.pace, money)])) : ['No category target is set.', '']),
+    'Bills marked to cut: ' + money(plan.cut) + ' a month. Under review: ' + money(plan.review) + ' a month. The whole plan would free about ' + money(plan.frees) + ' a month.', ''];
+}
+
+const CONVENIENCE = Object.values(CATEGORIES).filter((one) => one.klass === 'game').map((one) => one.label.toLowerCase()).join(', ');
 const KLASS = { game: 'extra', want: 'extra', need: 'essential', book: 'bill', oneoff: 'one-off' };
 const CHANGE_LINES = [
   ['earned', 'Pay and other income'], ['bills', 'Bills'], ['spent', 'Everyday and one-off spending'], ['market', 'Investment prices'],
@@ -325,7 +448,7 @@ function main([dataDir, outDir]) {
   const newest = newestBrief(dataDir);
   if (!newest) { console.log('No brief to share.'); return 0; }
   mkdirSync(outDir, { recursive: true });
-  writeFileSync(join(outDir, BRIEF_NAME), briefText(newest));
+  writeFileSync(join(outDir, BRIEF_NAME), briefText(newest, { guide: existsSync(join(outDir, GUIDE_NAME)) }));
   console.log('Brief written.');
   return 0;
 }

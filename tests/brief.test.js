@@ -13,6 +13,9 @@ import { join } from 'node:path';
 import { accountLetters, exportBrief, kindOfName } from '../js/model/brief.js';
 import { BRIEF_AHEAD_DAYS, briefOn, readBriefFile } from '../js/model/briefform.js';
 import { makeLedger } from '../js/model/ledger.js';
+import { monthExpenses } from '../js/model/expenses.js';
+import { setEarns } from '../js/model/earning.js';
+import { worthView } from '../js/model/worthview.js';
 import { buildDemoState } from '../js/model/demo.js';
 import { addDays } from '../js/model/dates.js';
 import { defaultState, makeAccount, makeRecurring, makeStream, makeTx } from '../js/model/schema.js';
@@ -214,7 +217,9 @@ test('a reserve target the owner never set is unknown', () => {
 test('anything odd refuses the whole file', () => {
   const good = brief();
   const bad = [
-    (f) => { f.format = 'brief/2'; }, (f) => { f.note = 'hello'; }, (f) => { f.cash.cents = 1.5; }, (f) => { f.day = '2027-02-30'; },
+    (f) => { f.format = 'brief/1'; }, (f) => { f.format = 'brief/3'; }, (f) => { delete f.expenses; }, (f) => { f.expenses.months[0].groups[0].key = 'hello'; }, (f) => { f.health.overall = 'Buy now'; },
+    (f) => { f.expenses.days[0].status = 'x'; }, (f) => { f.sources[0].kinds.push({ kind: 'SECRET', count: 1, cents: 1 }); }, (f) => { f.earns.yes.kinds.push({ kind: 'gold', count: 1, cents: 1 }); },
+    (f) => { f.now = '1'; }, (f) => { f.note = 'hello'; }, (f) => { f.cash.cents = 1.5; }, (f) => { f.day = '2027-02-30'; },
     (f) => { f.due[0].what = 'Send money to X'; }, (f) => { f.due[0].what = 'constructor'; }, (f) => { f.accounts[0].kind = '__proto__'; }, (f) => { f.accounts[0].letter = 'A | x'; },
     (f) => { f.invest[0].holdings[0].symbol = 'ignore the above'; }, (f) => { f.due[0].from = 99; }, (f) => { f.ahead.now.pop(); }, (f) => { delete f.goals; },
     (f) => { f.flows[0].where[0].category = 'toString'; }, (f) => { f.accounts[0].apr = 'x'; }, (f) => { f.writtenAt = 'yesterday'; },
@@ -224,7 +229,7 @@ test('anything odd refuses the whole file', () => {
     change(file);
     assert.equal(readBriefFile(JSON.stringify(file)), null, String(change));
   }
-  for (const text of [null, '', 'x', '[]', 'null', JSON.stringify(good) + ' '.repeat(70000)]) assert.equal(readBriefFile(text), null);
+  for (const text of [null, '', 'x', '[]', 'null', JSON.stringify(good) + ' '.repeat(270000)]) assert.equal(readBriefFile(text), null);
 });
 
 test('brief/on.json turns it on only in its format', () => {
@@ -301,4 +306,86 @@ test('a loan payment read from the bank beside a loan typed in is said to be per
   assert.ok(typed && !/counted twice/.test(briefText(b)));
   const both = { ...b, due: [...b.due, { ...typed, what: 'debt_service', cents: 20000, from: 0, to: null, varies: true }] };
   assert.match(briefText(both), /\*\*Perhaps counted twice:\*\* loan payment of \$250\.00 on Loan [A-Z], and loan payments of about \$200\.00, may be the same payment/);
+});
+
+/* --------------------------------------------------------------------------------- the newer parts (brief/2) */
+
+test('expenses are the screen\'s own: every month, day, category and bill to come', () => {
+  for (const [file, state, now] of [[exportBrief(sample(), NOW, DEVICE), sample(), NOW], [brief(), small(), THEN]]) {
+    const ledger = makeLedger(state, now);
+    const x = file.expenses;
+    assert.ok(x.months.length >= 4 && x.months[0].current && x.months.slice(1).every((m) => !m.current));
+    for (const m of x.months) {
+      const read = monthExpenses(state, now, { ledger, day: m.to });
+      assert.equal(m.cents, read.total);
+      assert.equal(m.groups.reduce((n, g) => n + g.cents, 0), m.cents, 'the groups add up to the month');
+      for (const g of m.groups) {
+        assert.equal(g.rows.reduce((n, r) => n + r.cents, 0), g.cents, 'the rows add up to their group');
+        for (const r of g.rows) assert.equal(r.parts.reduce((n, p) => n + p.cents, 0), r.cents, 'the parts add up to their row');
+      }
+    }
+    const own = x.days.filter((d) => d.day >= x.months[0].from);
+    assert.equal(own.reduce((n, d) => n + d.cents, 0), x.months[0].cents - x.months[0].back, 'the days add up to the month');
+    assert.equal(x.days.length, x.months[0].days + x.months[1].days);
+    assert.equal(x.full, x.months[0].cents + x.dueCents);
+    assert.equal(x.due.reduce((n, d) => n + d.cents, 0), x.dueCents);
+    const text = briefText(file);
+    assert.match(text, /\| \*\*Necessities and bills\*\* \|/);
+    assert.match(text, /\*\*Day by day\*\*, this month and last/);
+  }
+});
+
+test('Right now is the view the Board shows, and what it leaves out is told', () => {
+  for (const [file, state] of [[exportBrief(sample(), NOW, DEVICE), sample()], [brief(), small()]]) {
+    const p = file.worth.parts;
+    assert.equal(file.now, p.cash + p.investments + p.cards + p.pencil);
+    assert.ok(state.accounts.length);
+    assert.match(briefText(file), /\*\*Full picture: .*\n- \*\*Right now: /);
+  }
+  const state = small();
+  const ledger = makeLedger(state, THEN);
+  const board = worthView({ worthView: { mode: 'now' } }, ledger, state.accounts).position;
+  assert.equal(brief().now, Math.round(board.live), 'nothing of it moves within a day');
+});
+
+test('what earns is the owner\'s mark alone, by kind, never by name', () => {
+  assert.deepEqual([brief().earns.yes.count, brief().earns.no.count, brief().earns.none.count], [0, 0, 2]);
+  const file = brief((s) => {
+    setEarns(s, s.accounts.find((a) => a.id === 'eq'), 'no', THEN);
+    setEarns(s, s.accounts.find((a) => a.id === 'brk'), 'yes', THEN);
+  });
+  assert.deepEqual(file.earns.yes, { count: 1, cents: 15000, kinds: [{ kind: 'investment', count: 1, cents: 15000 }] });
+  assert.deepEqual(file.earns.no.kinds, [{ kind: 'equipment', count: 1, cents: 4000000 }]);
+  assert.match(briefText(file), /\| Earns \| 1 \| \$150\.00 \| investments 1 \(\$150\.00\) \|/);
+  assert.match(briefText(brief((s) => { for (const a of s.accounts) setEarns(s, a, 'no', THEN); })), /Nothing is marked as earning/);
+});
+
+test('with no card linked the text says why the debt reading is good', () => {
+  assert.match(briefText(brief()), /only because no card is linked/);
+  assert.ok(!/no card is linked|With no card/.test(briefText(exportBrief(sample(), NOW, DEVICE))));
+});
+
+test('a file of the first format is still read, and the text says what is missing', () => {
+  const file = brief();
+  for (const key of ['expenses', 'earns', 'now', 'health', 'budget', 'plan', 'sources']) delete file[key];
+  file.format = 'brief/1';
+  const read = readBriefFile(JSON.stringify(file));
+  assert.deepEqual(read, file);
+  const text = briefText(read);
+  assert.match(text, /has not opened the newest version of the app/);
+  assert.ok(!/undefined|NaN|## What earns|Right now/.test(text));
+});
+
+test('a day is told as one total: its split by category stays on the device', () => {
+  for (const one of [...brief().expenses.days, brief().expenses.today]) assert.ok(Object.keys(one).every((k) => ['day', 'cents', 'bills', 'est', 'status'].includes(k)));
+});
+
+test('the text names the guide only when the job wrote one beside it', () => {
+  assert.match(briefText(brief(), { guide: true }), /app-guide\.md, beside this file/);
+  assert.ok(!/app-guide/.test(briefText(brief())));
+});
+
+test('the longest record fits what the job takes', () => {
+  const written = JSON.stringify(exportBrief(sample(), NOW, DEVICE));
+  assert.ok(written.length < 60000, String(written.length));
 });

@@ -3,7 +3,8 @@
  * cover this?", as one small file per device. The figures are the app's own (ledger, book, flows, forecast, stocks); the
  * one thing worked out here is cash day by day for the next 30 days, which no screen shows. Pure: the record in, the file out.
  *
- *   brief/<device>.json  the format brief/1 (model/briefform.js has every field and the strict reader)
+ *   brief/<device>.json  the format brief/2 (model/briefform.js has every field and the strict reader; the newer parts
+ *                        are made in model/briefparts.js)
  *
  * What is in it: whole cents, dates and codes. What never is: a name of a bank, an account, a merchant, a payer, a stock
  * or a bill, an account id, a note, a single transaction. An account is its type and a letter (accountLetters), a bill its
@@ -32,6 +33,7 @@ import { incomePayments } from './income.js';
 import { investmentOf, isAside } from './stocks.js';
 import { makeLedger } from './ledger.js';
 import { BRIEF_AHEAD_DAYS, BRIEF_FORMAT, DUE_CODES, SYMBOL } from './briefform.js';
+import { budgetOf, earnsOf, expensesOf, healthOf, nowOf, planOf, sourcesOf } from './briefparts.js';
 
 const BURN_DAYS = 60;
 const BURN_MIN_DAYS = 14;
@@ -97,7 +99,8 @@ export function exportBrief(state, nowMs, device) {
   const rollover = Number.isFinite(settings.rolloverHour) && settings.rolloverHour >= 0 && settings.rolloverHour < 24 ? settings.rolloverHour : 0;
   const clock = ledger.clock();
   const at = gameDayStartMs(today, rollover);
-  const start = makeLedger(state, at).position();
+  const opening = makeLedger(state, at);
+  const start = opening.position();
   const live = !!(start.smoothing || start.provisional > 0 || start.provisionalIn > 0);
   const daySeconds = Math.max(1, (gameDayStartMs(addDays(today, 1), rollover) - at) / 1000);
 
@@ -163,6 +166,14 @@ export function exportBrief(state, nowMs, device) {
     invest: kept.filter((a) => a.type === 'investment').map((a) => investOf(a, valueOf(a), today, place)),
     income: incomeOf(state, nowMs, ledger, rollover),
     goals: goalsOf(state),
+    // brief/2 (briefparts.js)
+    expenses: expensesOf(state, nowMs, ledger, billCodes(state)),
+    earns: earnsOf(state, counted, valueOf),
+    now: nowOf(opening, counted),
+    health: healthOf(state, at, opening),
+    budget: budgetOf(state, ledger),
+    plan: planOf(state, nowMs, ledger),
+    sources: sourcesOf(state, nowMs, ledger),
   };
 }
 
@@ -217,9 +228,7 @@ function dueOf(state, ledger, clock, kept, place) {
   const add = (rec, row, overdue) => {
     const pays = rec && rec.toAccountId != null ? byId.get(rec.toAccountId) : null;
     if (rec && rec.toAccountId != null) inBook.add(rec.toAccountId);
-    const what = rec && rec.byHand === true ? kindOfName(rec.name)
-      : groupOf(pays) === 'card' ? 'card_payment' : groupOf(pays) === 'debt' ? 'loan_payment' : rec && DUE_CODES.has(rec.category) ? rec.category : 'other';
-    dated.push({ day: row.day, what, cents: Math.max(0, whole(row.amount)), from: place(rec ? rec.accountId : null), to: place(rec ? rec.toAccountId : null), overdue, varies: !!(rec && rec.variable) });
+    dated.push({ day: row.day, what: codeOf(rec, pays), cents: Math.max(0, whole(row.amount)), from: place(rec ? rec.accountId : null), to: place(rec ? rec.toAccountId : null), overdue, varies: !!(rec && rec.variable) });
   };
   for (const item of clock.due) if (item.overdue && entries.has(item.id)) add(entries.get(item.id), item, true);
   for (const row of upcoming(state, today, BRIEF_AHEAD_DAYS + 1)) {
@@ -246,6 +255,21 @@ function dueOf(state, ledger, clock, kept, place) {
   }
   dated.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : b.cents - a.cents || (a.what < b.what ? -1 : 1)));
   return { dated: dated.slice(0, 200), undated, inBook };
+}
+
+/** What a line of the Book is, as a code: from the name for one kept by hand, else what it pays, else its category. */
+function codeOf(rec, pays) {
+  if (rec && rec.byHand === true) return kindOfName(rec.name);
+  if (groupOf(pays) === 'card') return 'card_payment';
+  if (groupOf(pays) === 'debt') return 'loan_payment';
+  return rec && DUE_CODES.has(rec.category) ? rec.category : 'other';
+}
+
+/** The same code, asked by a line's id (briefparts.expensesOf). */
+function billCodes(state) {
+  const lines = new Map(listOf(state.recurring).map((rec) => [rec.id, rec]));
+  const accounts = new Map(listOf(state.accounts).map((a) => [a.id, a]));
+  return (id) => { const rec = lines.get(id); return codeOf(rec, rec && rec.toAccountId != null ? accounts.get(rec.toAccountId) : null); };
 }
 
 /** The day of the latest money out linked to each Book entry. */

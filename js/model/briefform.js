@@ -4,18 +4,24 @@
  * nothing else: no text anyone typed and none a bank or another app sent, so nothing such a text says can reach the reader
  * of the brief. The one exception is a stock's symbol, kept only when it has the shape of one (SYMBOL).
  *
- * Pure. Imports: schema (the codes of categories and account types) and dates only.
+ * Pure. Imports: the codes (schema, expenses, assess, inlets) and dates only.
  */
 
 import { ACCOUNT_TYPES, CATEGORIES } from './schema.js';
 import { isYmd } from './dates.js';
+import { BUNDLES, GROUPS } from './expenses.js';
+import { SYMBOLS } from './assess.js';
+import { INLET_KINDS } from './inlets.js';
 
-export const BRIEF_FORMAT = 'brief/1';
+/** brief/1 is the same file without the parts of MORE below: a device that has not taken the newer build still writes it. */
+export const BRIEF_FORMAT = 'brief/2';
+const BRIEF_FORMAT_FIRST = 'brief/1';
 /** The marker that turns the brief on for every device: brief/on.json, `{ "format": "brief-on/1" }`. */
 export const BRIEF_ON_FORMAT = 'brief-on/1';
 /** How many days ahead the bills, the paydays and the cash are followed. */
 export const BRIEF_AHEAD_DAYS = 30;
-export const BRIEF_MAX_BYTES = 65536;
+/** A record of 13 full months comes to about 45 KB as the device writes it. */
+export const BRIEF_MAX_BYTES = 262144;
 const ON_MAX_BYTES = 1024;
 
 /** What a bill is, when the owner keeps it by hand: read from the words of its name, which never leave the device. */
@@ -53,8 +59,8 @@ const shape = (of) => {
 const STEP = shape({ low: cents, end: cents });
 const PATH = (v) => Array.isArray(v) && v.length === BRIEF_AHEAD_DAYS + 1 && v.every(STEP);
 
-const FILE = shape({
-  format: (v) => v === BRIEF_FORMAT,
+const FIRST = {
+  format: (v) => v === BRIEF_FORMAT_FIRST,
   device: (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(v),
   writtenAt: iso,
   dataAt: or(iso),
@@ -91,7 +97,39 @@ const FILE = shape({
     reported: shape({ count, cents: owed, from: or(isYmd) }),
   }),
   goals: shape({ reserve: or(owed), ladder: list(owed, 12), by: or(isYmd) }),
-});
+};
+
+const category = (v) => typeof v === 'string' && Object.hasOwn(CATEGORIES, v);
+const kindOfAccount = (v) => typeof v === 'string' && Object.hasOwn(ACCOUNT_TYPES, v);
+const month = (v) => typeof v === 'string' && isYmd(v + '-01');
+const status = or(oneOf(new Set(['awaiting', 'provisional', 'final'])));
+const step = oneOf(new Set(SYMBOLS));
+const DAY = { day: isYmd, cents, est: flag, status };
+const MARK = shape({ count, cents: owed, kinds: list(shape({ kind: kindOfAccount, count, cents: owed }), 20) });
+
+/** What brief/2 adds (model/briefparts.js). */
+const MORE = {
+  format: (v) => v === BRIEF_FORMAT,
+  expenses: shape({
+    months: list(shape({
+      ym: month, from: isYmd, to: isYmd, current: flag, partial: flag, days: count, cents, est: flag, perDay: or(cents), back: owed, cash: cents,
+      groups: list(shape({
+        key: oneOf(new Set(GROUPS)), cents,
+        rows: list(shape({ key: (v) => category(v) || (typeof v === 'string' && Object.hasOwn(BUNDLES, v)), cents, parts: list(shape({ category, cents }), 12) }), 60),
+      }), GROUPS.length),
+    }), 24),
+    days: list(shape({ ...DAY, bills: cents }), 62), today: shape(DAY), yesterday: shape(DAY), late: or(isYmd), unposted: cents,
+    due: list(shape({ day: isYmd, what: oneOf(DUE_CODES), cents: owed, overdue: flag }), 200), dueCents: owed, full: cents,
+  }),
+  earns: shape({ cents: owed, yes: MARK, no: MARK, none: MARK }),
+  now: cents,
+  health: shape({ overall: step, networth: step, liquidity: step, debt: step, savings: step }),
+  budget: or(shape({ since: isYmd, work: owed, off: owed, winWork: owed, winOff: owed, halves: count, played: count, clean: count, spent: cents, kept: cents, total: cents })),
+  plan: shape({ targets: list(shape({ category, cents: owed, pace: or(cents) }), 60), cut: owed, review: owed, frees: owed }),
+  sources: list(shape({ days: count, covered: count, kinds: list(shape({ kind: oneOf(new Set(INLET_KINDS)), count, cents }), 8), unfiled: cents, apart: cents }), 4),
+};
+
+const FILES = [shape(FIRST), shape({ ...FIRST, ...MORE })];
 
 /* ------------------------------------------------------------------------------------------ reading */
 
@@ -104,7 +142,7 @@ export function readBriefFile(text) {
   if (typeof text !== 'string' || text.length > BRIEF_MAX_BYTES) return null;
   let raw;
   try { raw = JSON.parse(text); } catch { return null; }
-  if (!FILE(raw)) return null;
+  if (!FILES.some((check) => check(raw))) return null;
   const places = [...raw.due.flatMap((d) => [d.from, d.to]), ...raw.undated.map((u) => u.account), ...raw.invest.map((i) => i.account)];
   return places.every((i) => i === null || i < raw.accounts.length) ? raw : null;
 }

@@ -23,5 +23,5 @@ const DEVICE = 'Abcdefgh_ijkl-01';
 test('written only with sharing on and its own switch there', () => {
   const state = buildDemoState(NOW);
   for (const how of [{ sharing: false, on: true }, { sharing: true, on: false }, { sharing: true, on: undefined }]) assert.equal(briefFileContent(state, NOW, DEVICE, how), null);
-  assert.equal(briefFileContent(state, NOW, DEVICE, { sharing: true, on: true }).format, 'brief/1');
+  assert.equal(briefFileContent(state, NOW, DEVICE, { sharing: true, on: true }).format, 'brief/2');
 });

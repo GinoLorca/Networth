@@ -49,7 +49,7 @@ const briefFile = makeExporter({
   content: () => briefFileContent(store.state, nowMs(), deviceId(), { sharing: usable(), on: live.on }),
   write: async (file) => {
     const key = await keyFor(shareGeneration());
-    await putRepoFile(shareInfo().owner, key, 'brief/' + file.device + '.json', (text) => (sameContent(parsed(text), file) ? null : JSON.stringify(file, null, 1) + '\n'), doFetch);
+    await putRepoFile(shareInfo().owner, key, 'brief/' + file.device + '.json', (text) => (sameContent(parsed(text), file) ? null : JSON.stringify(file) + '\n'), doFetch);
   },
 });
 
