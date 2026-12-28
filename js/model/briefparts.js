@@ -48,6 +48,8 @@ export function expensesOf(state, nowMs, ledger, codeOf) {
     months.push({
       ym: m.ym, from: m.from, to: m.to, current: m.current, partial: m.partial, days: m.daysIn,
       cents: whole(m.total), est: !!m.est, perDay: orNull(m.perDay), back: whole(m.back), cash: whole(m.cash),
+      // how much of the month another device's count adds to, or takes off, the purchases read here (months.js)
+      elsewhere: whole(m.away),
       groups: m.groups.map((group) => ({
         key: group.key, cents: whole(group.cents),
         rows: group.rows.filter((row) => row.cents !== 0 || row.parts.some((part) => part.cents !== 0))

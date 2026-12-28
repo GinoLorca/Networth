@@ -16,6 +16,9 @@
  * - A flexible line's plan (an amount and how often, spending.js) is no spending and no bill: it is only what the spending is
  *   held against, and it enters no total, no bill to come and no figure of cash. Eating out is held to the daily budget.
  * - Transfers and card payments are in no figure, nor is a line of the Book that is no spending (book.idleLines).
+ * - A finished month of which another device holds more takes that device's count (months.js), by category: the total is the same
+ *   on every device. The purchases behind it stay where they were read, so each line says how much of it (`away`) has none to
+ *   list here, and a day holds this device's own rows alone.
  * - A category whose refunds outweigh its purchases in the month counts as 0, as everywhere else; what came back beyond
  *   them is told apart (`back`), so the days add up to the month less it.
  *
@@ -86,7 +89,8 @@ const sum = (list, pick) => list.reduce((n, one) => n + pick(one), 0);
  *   the app followed it), `plan` the flexible lines that have one, together: { cents, spent, left, est } or null.
  *   a row: { key, cents, day, est, dayEst, parts: { category, cents, day, est }[], txs, bills, plan }; `bills` what it holds of the
  *   recurring bills: { id, name, cents, day, state: 'paid'|'ticked'|'due'|'late', due, how, said }; `plan` null or { from: 'set'|'daily'|'bills',
- *   cents, spent, left, est, parts: { category, cents, times, every, amount }[] }; `late` the first day of the month
+ *   cents, spent, left, est, parts: { category, cents, times, every, amount }[] }; `away` (of the month and of a row) what it holds, above or below this device's own rows, by another
+ *   device's count, 0 with none; `late` the first day of the month
  *   the bank may still add to; `partial` the record starts inside the month; `prev` and `next` the days that open the months
  *   beside it, null past either end of the record.
  */
@@ -103,7 +107,8 @@ export function monthExpenses(state, nowMs, opts) {
   const from = startOfMonth(ym) < floor ? (floor <= end ? floor : startOfMonth(ym)) : startOfMonth(ym);
   const to = current ? today : end;
 
-  const txs = ledger.spendRows(from, to);
+  const txs = ledger.ownSpendRows(from, to);
+  const counted = ledger.spendRows(from, to);
   const add = (map, key, cents) => map.set(key, (map.get(key) || 0) + cents);
   const month = new Map();
   for (const one of ledger.spendingByCategory(from, to)) add(month, known(one.category), one.amount);
@@ -114,10 +119,13 @@ export function monthExpenses(state, nowMs, opts) {
   const unsureDay = new Set();
   const byRow = new Map();
   const byDay = new Map();
+  for (const tx of counted) add(net, categoryOf(tx), signed(tx));
+  const elsewhere = ledger.elsewhere(from, to).months.length > 0;
+  const mine = new Map();
   for (const tx of txs) {
     const category = known(categoryOf(tx));
     const cents = signed(tx);
-    add(net, categoryOf(tx), cents);
+    add(mine, category, cents);
     if (isUnposted(tx)) unsure.add(category);
     if (tx.day === day) {
       add(onDay, category, cents);
@@ -148,14 +156,15 @@ export function monthExpenses(state, nowMs, opts) {
   for (const key of ALWAYS) rows.set(key, null);
   for (const one of placed) rows.set(rowOf(one.category), null);
   for (const category of Object.keys(CATEGORIES)) if (category !== UNFILED && groupOf(category) !== 'unfiled' && planOn(state, category, ym, today)) rows.set(rowOf(category), null);
-  for (const category of new Set([...month.keys(), ...onDay.keys()])) rows.set(rowOf(category), null);
+  for (const category of new Set([...month.keys(), ...onDay.keys(), ...(elsewhere ? mine.keys() : [])])) rows.set(rowOf(category), null);
   for (const key of rows.keys()) {
     const parts = (BUNDLES[key] || [key]).map((category) => ({
       category, cents: month.get(category) || 0, day: onDay.get(category) || 0, est: unsure.has(category), dayEst: unsureDay.has(category),
     })).filter((one) => !BUNDLES[key] || one.cents !== 0 || one.day !== 0);
     const row = {
       key, parts, cents: sum(parts, (one) => one.cents), day: sum(parts, (one) => one.day), est: parts.some((one) => one.est),
-      dayEst: parts.some((one) => one.dayEst), txs: (byRow.get(key) || []).slice().reverse(),
+      dayEst: parts.some((one) => one.dayEst),
+      away: elsewhere ? sum(BUNDLES[key] || [key], (category) => (month.get(category) || 0) - Math.max(0, mine.get(category) || 0)) : 0, txs: (byRow.get(key) || []).slice().reverse(),
     };
     row.bills = billsOf(row, lines, dueIn(key), ticks);
     row.plan = planOfRow(state, ledger, row, { ym, today, end, month, current });
@@ -195,6 +204,7 @@ export function monthExpenses(state, nowMs, opts) {
     perDay: daysIn > 0 ? Math.round(everyday / daysIn) : null,
     due, dueCents, full: total + dueCents,
     unposted: { count: pending.length, cents: sum(pending, signed) }, cash: month.get('cash_withdrawal') || 0, late, days,
+    away: elsewhere ? sum([...rows.values()], (row) => row.away) : 0, elsewhere,
     hand: { count: byTick.length, cents: sum(byTick, signed) },
     asks: ledger.paidByHand().asks.filter((one) => current || monthOf(one.on) === ym),
     gaps: gapsOf(state, ledger, ym, today, rows),
@@ -286,7 +296,10 @@ const SUGGEST_MIN = 14;
  */
 export function usualOf(ledger, category) {
   const to = addDays(ledger.today, -1);
-  const rows = ledger.spendRows(addDays(ledger.today, -SUGGEST_DAYS), to).filter((tx) => known(categoryOf(tx)) === category);
+  let from = addDays(ledger.today, -SUGGEST_DAYS);
+  // a month held here in part, of which another device holds more, would read low: the days begin after it
+  for (const ym of ledger.elsewhere(from, to).short) from = addDays(endOfMonth(ym), 1);
+  const rows = ledger.spendRows(from, to).filter((tx) => known(categoryOf(tx)) === category);
   if (!rows.length) return null;
   const days = diffDays(rows[0].day, to) + 1;
   const cents = sum(rows, signed);

@@ -207,6 +207,8 @@ export function briefText(b, { guide = false, others = [] } = {}) {
   ]));
   say('A card purchase counts as spending when it is made. Paying the card later is its own line, and never spending again. Transfers are neither income nor spending.'
     + (b.flows.some((f) => f.unposted) ? ' Some of this has not posted at the bank yet.' : ''), '');
+  const cut = b.flows.filter((f) => f.short && f.short.length);
+  if (cut.length) say('The spending of the last ' + cut.map((f) => f.days).join(', ').replace(/, (?=[^,]*$)/, ' and ') + ' days may be too low: ' + (cut.length > 1 ? 'they begin' : 'it begins') + ' inside a month of which another of the owner\'s devices read more. For spending, the calendar months under Expenses are complete.', '');
   const wide = b.flows[b.flows.length - 1];
   const near = b.flows[0];
   if (wide.where.length) {
@@ -321,12 +323,16 @@ const TABLE_MONTHS = 6;
 const HOUSING = new Set(['studio', 'home', 'housing']);
 
 /**
- * The finished months another device counts otherwise. Purchases stay on the device that read them, so one that was linked
- * later, or that lost an account, holds less of the months before. Said only from a dollar apart.
+ * The finished months another device counts otherwise. The devices share what each counted of a finished month, by category
+ * (model/months.js), so they agree once each has opened the app on a build that does; until then one that was linked later, or
+ * that never saw an account, holds less. Said only from a dollar apart, and of a file from before the sharing only when it
+ * holds more: when it holds less, the month here is already the fuller one.
  */
+const shares = (m) => m.elsewhere !== undefined;
 function apartOf(months, others) {
   return months.filter((m) => !m.current).map((m) => {
-    const read = others.filter((one) => one.expenses).map((one) => one.expenses.months.find((other) => other.ym === m.ym)).filter(Boolean).map((other) => other.cents);
+    const read = others.filter((one) => one.expenses).map((one) => one.expenses.months.find((other) => other.ym === m.ym)).filter(Boolean)
+      .filter((other) => shares(other) || !shares(m) || other.cents > m.cents).map((other) => other.cents);
     return { ym: m.ym, here: m.cents, there: read.sort((x, y) => Math.abs(y - m.cents) - Math.abs(x - m.cents))[0] ?? m.cents };
   }).filter((one) => Math.abs(one.there - one.here) >= 100);
 }
@@ -352,11 +358,12 @@ function expensesText(b, others) {
         : what + ' was not followed by the app yet and is not in the month, unless the bank shows it.'));
   }
   if (now.back > 0) lines.push('- ' + money(now.back) + ' came back in refunds for earlier purchases and is not taken off these totals.');
-  if (last) lines.push('- Spending from an account that is not linked now may not be here, so an earlier month can read lower than it was. Do not take a difference between two months for a change of habits without asking the owner.');
+  if (last) lines.push('- ' + (shares(last) ? 'A finished month takes, account by account, the fuller count of the owner\'s devices, from a week after it ends. Spending from an account none of them read' : 'Spending from an account that is not linked now')
+    + ' may not be here, so an earlier month can read lower than it was. Do not take a difference between two months for a change of habits without asking the owner.');
   const apart = apartOf(shown, others);
   if (apart.length) {
     lines.push('- **The owner\'s devices disagree on past months:** ' + apart.map((one) => monthName(one.ym) + ' is ' + money(one.here) + ' here and ' + money(one.there) + ' on another device').join('; ')
-      + '. Each device keeps the purchases it read itself, so the higher figure is probably the fuller one. The categories below are this device\'s.');
+      + '. Each device reads the bank for itself, and they agree once each has been opened and refreshed. Until then the higher figure is probably the fuller one. The categories below are this device\'s.');
   }
   if (b.due.some((d) => HOUSING.has(d.what)) && !(x.gaps || []).length && !now.groups.some((g) => g.rows.some((row) => row.key === 'housing'))) {
     lines.push('- **Rent is not in this month yet:** a bill the owner pays by hand counts once they tick it, or once the bank shows it.');
@@ -389,6 +396,7 @@ function expensesText(b, others) {
   lines.push(...table(['Category', ...shown.map(heading)], rows));
   lines.push('**Month by month**', '', ...table(['Month', 'All', 'Fixed', 'Flexible', 'One-off', 'No category yet', 'Flexible, a day'], x.months.map((m) => [
     heading(m), money(m.cents), money(centsIn(m, 'bills')), money(centsIn(m, 'everyday')), money(centsIn(m, 'oneoff')), money(centsIn(m, 'unfiled')), some(m.perDay, money)])));
+  if (last && last.elsewhere) lines.push('In ' + monthName(last.ym) + ', the days below hold only what one device read, so they can add up to less than the month.', '');
   lines.push('**Day by day**, this month' + (last ? ' and last' : ''), '', ...table(['Day', 'Spent', 'Of it fixed', 'Standing'], x.days.map((one) => [date(one.day), money(one.cents), one.bills === 0 ? '-' : money(one.bills), statusOf(one)])));
   return lines;
 }

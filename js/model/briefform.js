@@ -60,6 +60,14 @@ const shape = (of) => {
 const STEP = shape({ low: cents, end: cents });
 const PATH = (v) => Array.isArray(v) && v.length === BRIEF_AHEAD_DAYS + 1 && v.every(STEP);
 
+const FLOW = {
+  days: count, from: isYmd, to: isYmd, covered: count, in: cents, out: cents, inBefore: or(cents), outBefore: or(cents), unposted: flag,
+  cash: or(cents), paid: owed, sent: owed, moved: owed, fees: owed,
+  where: list(shape({ category: (v) => typeof v === 'string' && Object.hasOwn(CATEGORIES, v), cents, before: or(cents) }), 60),
+};
+/** A period as the first builds wrote it, and with the months it cuts through of which another device holds more (model/months.js). */
+const FLOWS = [shape(FLOW), shape({ ...FLOW, short: list((v) => typeof v === 'string' && isYmd(v + '-01'), 2) })];
+
 const FIRST = {
   format: (v) => v === BRIEF_FORMAT_FIRST,
   device: (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(v),
@@ -81,11 +89,7 @@ const FIRST = {
   pay: shape({ next: or(isYmd), days: list(isYmd, 6), awaited: or(isYmd), low: or(owed), high: or(owed), seen: count }),
   cash: shape({ cents, lastsTo: or(isYmd), trouble: flag, usual: or(owed), everyday: or(owed), over: count }),
   ahead: shape({ now: PATH, wait: or(PATH) }),
-  flows: list(shape({
-    days: count, from: isYmd, to: isYmd, covered: count, in: cents, out: cents, inBefore: or(cents), outBefore: or(cents), unposted: flag,
-    cash: or(cents), paid: owed, sent: owed, moved: owed, fees: owed,
-    where: list(shape({ category: (v) => typeof v === 'string' && Object.hasOwn(CATEGORIES, v), cents, before: or(cents) }), 60),
-  }), 4),
+  flows: list((v) => FLOWS.some((check) => check(v)), 4),
   changes: list(shape({ days: count, from: isYmd, start: cents, end: cents, earned: cents, bills: cents, spent: cents, other: cents, reval: cents, market: cents, today: cents }), 4),
   subs: shape({ count, perMonth: owed }),
   invest: list(shape({
@@ -109,14 +113,17 @@ const DAY = { day: isYmd, cents, est: flag, status };
 const MARK = shape({ count, cents: owed, kinds: list(shape({ kind: kindOfAccount, count, cents: owed }), 20) });
 
 const rowKey = (v) => category(v) || (typeof v === 'string' && Object.hasOwn(BUNDLES, v));
+const MONTH = {
+  ym: month, from: isYmd, to: isYmd, current: flag, partial: flag, days: count, cents, est: flag, perDay: or(cents), back: owed, cash: cents,
+  groups: list(shape({
+    key: oneOf(new Set(GROUPS)), cents,
+    rows: list(shape({ key: rowKey, cents, parts: list(shape({ category, cents }), 12) }), 60),
+  }), GROUPS.length),
+};
+/** A month as this device alone counted it, and with what another device's count changed in it (`elsewhere`, model/months.js). */
+const MONTHS = [shape(MONTH), shape({ ...MONTH, elsewhere: cents })];
 const SPENT = {
-  months: list(shape({
-    ym: month, from: isYmd, to: isYmd, current: flag, partial: flag, days: count, cents, est: flag, perDay: or(cents), back: owed, cash: cents,
-    groups: list(shape({
-      key: oneOf(new Set(GROUPS)), cents,
-      rows: list(shape({ key: rowKey, cents, parts: list(shape({ category, cents }), 12) }), 60),
-    }), GROUPS.length),
-  }), 24),
+  months: list((v) => MONTHS.some((check) => check(v)), 24),
   days: list(shape({ ...DAY, bills: cents }), 62), today: shape(DAY), yesterday: shape(DAY), late: or(isYmd), unposted: cents,
   due: list(shape({ day: isYmd, what: oneOf(DUE_CODES), cents: owed, overdue: flag }), 200), dueCents: owed, full: cents,
 };

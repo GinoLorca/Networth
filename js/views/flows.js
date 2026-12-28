@@ -36,7 +36,7 @@ import { store } from '../store.js';
 import { context, toast } from '../runtime.js';
 import { navigate, setParams } from '../router.js';
 import { fmt, fmtSigned, fmtPct } from '../model/money.js';
-import { fmtDate, nowMs } from '../model/dates.js';
+import { fmtDate, fmtMonth, nowMs } from '../model/dates.js';
 import { CADENCES, CATEGORIES, accountLabel, categoryLabel, klassLabel } from '../model/schema.js';
 import { correctionReach } from '../model/classify.js';
 import { PERIODS, STRAY, UNFILED, bookBills, fileItem, inAndOut, leaks, moveQueue, periodOf, repertoire, whereItWent } from '../model/flows.js';
@@ -107,6 +107,15 @@ function head(ctx) {
   </section>`;
 }
 
+/** Said when the period, or the one before it, cuts through a month of which another device holds more (model/months.js). */
+function awayLine(ctx, days, w) {
+  const names = (list) => list.map((ym) => fmtMonth(ym, 'name')).join(' · ');
+  const now = ctx.d.ledger.elsewhere(w.from, w.to).short;
+  if (now.length) return html`<p class="cap fl-short">${say('flows.away.now', ctx.words, { days, months: names(now) })}</p>`;
+  const before = w.comparable ? ctx.d.ledger.elsewhere(w.prevFrom, w.prevTo).short : [];
+  return before.length ? html`<p class="cap fl-short">${say('flows.away.before', ctx.words, { days, months: names(before) })}</p>` : '';
+}
+
 /** The period of everything under Expenses. */
 function periodBand(ctx, days, w) {
   return html`<section class="band fl-when" aria-labelledby="fl-period-lab">
@@ -120,6 +129,7 @@ function periodBand(ctx, days, w) {
     ${w.comparable ? '' : html`<p class="cap fl-short">${w.firstDay
       ? html`${say(ctx.share && ctx.share.on ? 'flows.short' : 'flows.short.own', ctx.words, { date: fmtDate(w.firstDay, 'medium'), days })}${w.covered < days ? ' ' + say('flows.short.part', ctx.words, { days, covered: w.covered }) : ''}`
       : say('flows.short.none', ctx.words)}</p>`}
+    ${awayLine(ctx, days, w)}
   </section>`;
 }
 
@@ -273,7 +283,7 @@ function categoryRow(ctx, row, held) {
     </summary>
     <div class="fl-cat-body">
       ${row.merchants.length ? html`<ul class="fl-merchants" aria-label="${say('flows.went.merchants', ctx.words)}">
-        ${row.merchants.map((m) => html`<li data-key="${m.mkey}"><span class="fl-m-name">${m.merchant || say('flows.queue.uncat', ctx.words)}</span><span class="fl-q-n" data-cover-keep>${m.count}×</span><span class="${cx('fig', m.est && 'est')}">${m.est ? html`<span class="approx">≈</span>` : ''}${fmt(m.amount)}</span></li>`)}
+        ${row.merchants.map((m) => html`<li data-key="${m.elsewhere ? 'elsewhere' : m.mkey}"><span class="fl-m-name">${m.elsewhere ? say('flows.went.away', ctx.words) : m.merchant || say('flows.queue.uncat', ctx.words)}</span><span class="fl-q-n" data-cover-keep>${m.elsewhere ? '' : html`${m.count}×`}</span><span class="${cx('fig', m.est && 'est')}">${m.est ? html`<span class="approx">≈</span>` : ''}${fmt(m.amount)}</span></li>`)}
       </ul>` : ''}
       ${targetLink(ctx, row.category, held)}
     </div>

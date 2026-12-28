@@ -370,6 +370,8 @@ function flowOf(state, nowMs, days, ledger, kept) {
     days, from: w.from, to: w.to, covered: w.covered,
     in: whole(both.in.cents), out: whole(both.out.cents), inBefore: orNull(both.in.before), outBefore: orNull(both.out.before),
     unposted: !!(both.in.est || both.out.est),
+    // the months the period cuts through of which another device holds more: its spending may be too low (months.js)
+    short: ledger.elsewhere(w.from, w.to).short.slice(0, 2),
     cash: known ? sumOf(cash, (a) => whole(ledger.accountValueOn(a.id, ledger.today)) - whole(ledger.accountValueOn(a.id, eve))) : null,
     ...total, fees: fees ? Math.max(0, whole(fees.cents)) : 0,
     where: where.groups.flatMap((g) => g.rows).filter((row) => Object.hasOwn(CATEGORIES, row.category) && (row.amount !== 0 || row.before))

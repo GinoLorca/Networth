@@ -17,6 +17,7 @@ import { store } from './store.js';
 import { loadShareKey, loadShareRefused, refuseShareKey, saveShareKey, wipeShareKey } from './db.js';
 import { nowMs } from './model/dates.js';
 import { exportShared, roundShared, sameShared } from './model/share.js';
+import { noteMonths } from './model/monthnote.js';
 import { ShareError, isShareKey, readSharedText, shareMessage, shareOwner, writeSharedText } from './github.js';
 
 /** However many changes are made, at most one round starts in any 2 seconds; a change is shared 2 seconds after it. */
@@ -63,6 +64,32 @@ let applying = false;
 let seenRev = -1;
 let seenDoc = null;
 let lastExport = null;
+/** this device's id (wrap.js deviceId), for its own counts of the finished months; '' until told */
+let deviceName = '';
+let notedRev = -1;
+let notedDoc = null;
+let notedOn = null;
+
+/**
+ * This device's own counts of its finished months (model/monthnote.js), brought up to date before a round shares them: once
+ * for each state of the record and each day. A count that could not be made leaves the round to share the rest.
+ */
+function noteOwnMonths() {
+  const day = new Date(nowMs()).toDateString();
+  if (!deviceName || (store.rev === notedRev && store.state === notedDoc && day === notedOn)) return;
+  applying = true;
+  try {
+    // tried on a copy first: a record that would not change is not saved again
+    const trial = { ...store.state, share: { ...store.state.share } };
+    if (noteMonths(trial, deviceName, nowMs())) {
+      const { months, monthsBy } = trial.share;
+      store.update((s) => { s.share = { ...s.share, months, monthsBy }; }, { silent: true });
+    }
+  } catch { /* the months wait for the next round */ } finally { applying = false; }
+  notedRev = store.rev;
+  notedDoc = store.state;
+  notedOn = day;
+}
 
 function doFetch(url, init) {
   return fetch(url, init);
@@ -130,6 +157,7 @@ async function round() {
       if (stale()) return;
       if (!isShareKey(key)) throw new ShareError('key');
       const owner = live.owner;
+      noteOwnMonths();
       const device = {
         state: () => store.state,
         stale,
@@ -179,9 +207,11 @@ async function round() {
  * Read where this page shares and whether this device holds a key. Call once at boot, after the
  * document is loaded.
  * @param {{ hostname: string, search: string }} where  the page's address
+ * @param {string} [device]  this device's id
  * @returns {Promise<boolean>} true when this device shares
  */
-export async function initShare(where) {
+export async function initShare(where, device) {
+  deviceName = typeof device === 'string' ? device : '';
   live.owner = shareOwner(where);
   if (!live.owner) return false;
   live.on = isShareKey(await loadShareKey());

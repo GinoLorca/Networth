@@ -226,6 +226,14 @@ function spentIn(ledger, fromDay, toDay) {
   return { cents, unposted };
 }
 
+/**
+ * Whether the spending of the period can be set against the window before: the record covers it, and neither holds a part of a
+ * month of which another device holds more (months.js; only whole months are known from there, so such a part reads low).
+ */
+export function outComparable(ledger, w) {
+  return w.comparable && !ledger.elsewhere(w.from, w.to).short.length && !ledger.elsewhere(w.prevFrom, w.prevTo).short.length;
+}
+
 /** The merchant keys that hold a learned rule with a category that files: only their rows can be filed by a rule. */
 function learnedKeys(state) {
   const keys = new Set();
@@ -267,7 +275,7 @@ function filedShareOf(state, ledger, fromDay, toDay) {
   let all = 0;
   let filed = 0;
   for (const tx of ledger.spendRows(fromDay, toDay)) {
-    if (tx.kind !== 'spend' || tx.flow === 'in' || tx.source === 'manual') continue;
+    if (tx.kind !== 'spend' || tx.flow === 'in' || tx.source === 'manual' || tx.elsewhere) continue;
     const amount = Math.round(tx.amount);
     all += amount;
     if (isFiled(state, tx, keys)) filed += amount;
@@ -336,8 +344,10 @@ export function inAndOut(state, nowMs, days, opts) {
     if (accountsOf.has(stream.mkey) && accountsOf.get(stream.mkey).size > 1 && stream.accountId != null) one.accountId = stream.accountId;
     streams.push(one);
   }
-  result.out.before = outBefore.cents;
-  result.out.change = out.cents - outBefore.cents;
+  if (outComparable(ledger, w)) {
+    result.out.before = outBefore.cents;
+    result.out.change = out.cents - outBefore.cents;
+  }
   result.in.before = inBefore.total;
   result.in.change = moneyIn.total - inBefore.total - leftCents;
   result.paydays = {
@@ -535,8 +545,9 @@ export function fileItem(state, item, category, at, nowMs) {
 export function whereItWent(state, nowMs, days, opts) {
   const ledger = ledgerOf(state, nowMs, opts);
   const w = windowsOf(ledger.today, days, floorOf(state));
+  const comparable = outComparable(ledger, w);
   const now = ledger.spendingByCategory(w.from, w.to);
-  const before = w.comparable ? ledger.spendingByCategory(w.prevFrom, w.prevTo) : [];
+  const before = comparable ? ledger.spendingByCategory(w.prevFrom, w.prevTo) : [];
   const merchants = ledger.spendingByMerchant(w.from, w.to);
   const unposted = new Set(ledger.spendRows(w.from, w.to).filter(isUnposted).map((tx) => tx.category || UNFILED));
   const total = now.reduce((sum, row) => sum + row.amount, 0);
@@ -544,7 +555,7 @@ export function whereItWent(state, nowMs, days, opts) {
   const rows = new Map();
   const row = (category) => {
     if (!rows.has(category)) {
-      rows.set(category, { category, klass: klassOf(category), amount: 0, count: 0, before: w.comparable ? 0 : null, change: null, share: 0, est: unposted.has(category), merchants: [] });
+      rows.set(category, { category, klass: klassOf(category), amount: 0, count: 0, before: comparable ? 0 : null, change: null, share: 0, est: unposted.has(category), merchants: [] });
     }
     return rows.get(category);
   };
@@ -556,7 +567,7 @@ export function whereItWent(state, nowMs, days, opts) {
   for (const one of merchants) if (counted.has(one.category) && rows.has(one.category)) rows.get(one.category).merchants.push(one);
   for (const one of rows.values()) {
     one.share = total > 0 && one.amount > 0 ? one.amount / total : 0;
-    if (w.comparable) one.change = one.amount - one.before;
+    if (comparable) one.change = one.amount - one.before;
   }
   const order = (a, b) => b.amount - a.amount || (a.category < b.category ? -1 : 1);
   // Uncategorized first, then the classes; a category of no class (none today) in a group of its own, last, so the
@@ -567,8 +578,8 @@ export function whereItWent(state, nowMs, days, opts) {
   const groups = [UNFILED, ...KLASS_ORDER, STRAY].map((klass) => {
     const list = [...rows.values()].filter((one) => inGroup(klass, one)).sort(order);
     const amount = list.reduce((sum, one) => sum + one.amount, 0);
-    const was = w.comparable ? list.reduce((sum, one) => sum + (one.before || 0), 0) : null;
-    return { klass, rows: list, amount, before: was, change: w.comparable ? amount - was : null, est: list.some((one) => one.est) };
+    const was = comparable ? list.reduce((sum, one) => sum + (one.before || 0), 0) : null;
+    return { klass, rows: list, amount, before: was, change: comparable ? amount - was : null, est: list.some((one) => one.est) };
   }).filter((group) => group.rows.length);
   // the top merchants of the period, the Book's lines aside (they have a section of their own)
   const byMerchant = new Map();
@@ -584,7 +595,7 @@ export function whereItWent(state, nowMs, days, opts) {
   const top = [...byMerchant.values()].sort((a, b) => b.amount - a.amount || (a.mkey < b.mkey ? -1 : 1)).slice(0, TOP_MERCHANTS);
   const cash = rows.has('cash_withdrawal') ? rows.get('cash_withdrawal').amount : 0;
   return {
-    window: w, total, before: w.comparable ? totalBefore : null, change: w.comparable ? total - totalBefore : null,
+    window: w, total, before: comparable ? totalBefore : null, change: comparable ? total - totalBefore : null,
     est: unposted.size > 0, groups, top, cash,
   };
 }
@@ -660,9 +671,11 @@ export function leaks(state, nowMs, days, opts) {
   let game = null;
   if (gameRows.length) {
     const cents = gameRows.reduce((sum, tx) => sum + signed(tx), 0);
-    const stops = gameRows.filter((tx) => tx.kind === 'spend').length;
-    const was = w.comparable ? gameOf(ledger.spendRows(w.prevFrom, w.prevTo)).reduce((sum, tx) => sum + signed(tx), 0) : null;
-    if (cents > 0) game = { cents, year: year(cents), stops, mean: stops ? Math.round(cents / stops) : 0, change: was === null ? null : cents - was, est: gameRows.some(unposted) };
+    // a stop is a purchase known here: another device's count (months.js) has none
+    const own = gameRows.filter((tx) => !tx.elsewhere);
+    const stops = own.filter((tx) => tx.kind === 'spend').length;
+    const was = outComparable(ledger, w) ? gameOf(ledger.spendRows(w.prevFrom, w.prevTo)).reduce((sum, tx) => sum + signed(tx), 0) : null;
+    if (cents > 0) game = { cents, year: year(cents), stops, mean: stops ? Math.round(own.reduce((sum, tx) => sum + signed(tx), 0) / stops) : 0, change: was === null ? null : cents - was, est: gameRows.some(unposted) };
   }
 
   // 3. small and often: merchants outside the daily game, the Book, fees and the needs of NOT_SMALL_LEAKS, at least 4

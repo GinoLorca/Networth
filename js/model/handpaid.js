@@ -56,18 +56,22 @@ const byDay = (a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.id < b.id ? 
  * @param {object} state
  * @param {string} today      the game day
  * @param {number} rollover   the hour the game day begins
- * @param {{ id: string, day: string }} [again]   a tick to read as if nobody had said how it was paid, to ask it again
+ * @param {{ id: string, day: string }|null} [again]   a tick to read as if nobody had said how it was paid, to ask it again
+ * @param {{ settled: Set<string>, cash: Map<string, number> }} [away]   what another device's rows paid already ('<payment>|<day>'),
+ *   for the months whose count is that device's (months.js elect): such a payment is in that count, and no tick counts beside it
  * @returns {{
  *   as: Map<string, { category: string, entry: object }>,   bank rows that are a payment: row id -> the payment
  *   cut: Map<string, number>,                               cents of a withdrawal that paid payments: row id -> cents
  *   rows: object[],                                         the payments only the tick shows, as spending, by day
  *   ticks: { id: string, name: string, category: string, day: string, on: string, cents: number, how: string|null, txId: string|null }[],
- *   asks: { id: string, name: string, category: string, day: string, on: string, cents: number, cash: boolean, rows: { tx: object, key: string }[] }[] }}
+ *   asks: { id: string, name: string, category: string, day: string, on: string, cents: number, cash: boolean, rows: { tx: object, key: string }[] }[],
+ *   by: Map<string, string>,                                each payment a bank row paid, ticked or not: '<payment>|<day>' -> row id
+ *   cuts: { key: string, id: string, cents: number }[] }}   what a withdrawal (its row id) paid of a payment
  *   `day` is the day a payment is due, `on` the day it counts; `how` as in spending.js, or carried over from an earlier tick
  *   of the payment.
  */
-export function paidByHand(state, today, rollover, again) {
-  const out = { as: new Map(), cut: new Map(), rows: [], ticks: [], asks: [] };
+export function paidByHand(state, today, rollover, again, away) {
+  const out = { as: new Map(), cut: new Map(), rows: [], ticks: [], asks: [], by: new Map(), cuts: [] };
   const entries = listOf(state.recurring).filter((one) => one.byHand === true && typeof one.id === 'string' && Number.isFinite(one.amount))
     .sort((a, b) => (a.id < b.id ? -1 : 1));
   if (!entries.length) return out;
@@ -95,6 +99,7 @@ export function paidByHand(state, today, rollover, again) {
   const ticks = [];
   for (const entry of entries) {
     const days = Object.keys(isObject(entry.marks) ? entry.marks : {}).filter((day) => isYmd(day) && isObject(entry.marks[day]) && entry.marks[day].paid === true && Number.isFinite(entry.marks[day].at));
+    if (claimed.has(entry.id)) for (const item of byHandStandingOf(state, entry, today, countPending)) if (item.row !== null) out.by.set(entry.id + '|' + item.day, item.row.id);
     if (!days.length) continue;
     const last = days.reduce((a, b) => (a > b ? a : b), today);
     const standing = new Map(byHandStandingOf(state, entry, last, countPending).map((item) => [item.day, item]));
@@ -103,16 +108,18 @@ export function paidByHand(state, today, rollover, again) {
     let carried = null;
     for (const day of days.sort()) {
       const item = standing.get(day);
-      if (item && item.row !== null) continue;
+      const key = entry.id + '|' + day;
+      if (item && item.row !== null) { out.by.set(key, item.row.id); continue; }
       if (!item) {
         // from before the payment's terms last changed: a row of it near that day is that payment
         const near = spare.findIndex((tx) => Math.abs(diffDays(tx.day, day)) <= REACH_DAYS);
-        if (near >= 0) { spare.splice(near, 1); continue; }
+        if (near >= 0) { out.by.set(key, spare.splice(near, 1)[0].id); continue; }
       }
       const on = gameDay(entry.marks[day].at, rollover);
       const said = paidSaid(state, entry.id, day);
       const how = again && again.id === entry.id && again.day === day ? null : said.how || carried;
       if (said.how === 'cash' || said.how === 'own') carried = said.how;
+      if (away && away.settled.has(key)) continue;
       ticks.push({ id: entry.id, entry, name: entry.name, category: billCategory(state, entry), day, on: on > today ? today : on, cents: Math.round(said.cents === null ? entry.amount : said.cents), how, txId: null });
     }
   }
@@ -134,6 +141,7 @@ export function paidByHand(state, today, rollover, again) {
       const tx = found.get(one.how);
       if (!tx || out.as.has(tx.id)) continue; // not on this device yet, or another payment's: the tick stands on its own
       out.as.set(tx.id, { category: one.category, entry: one.entry });
+      out.by.set(one.id + '|' + one.day, tx.id);
       Object.assign(one, { txId: tx.id, on: tx.day, cents: Math.round(tx.amount) });
     }
   }
@@ -147,10 +155,11 @@ export function paidByHand(state, today, rollover, again) {
   };
   for (const one of ticks) {
     if (one.how !== 'cash') continue;
-    let owed = one.cents;
-    for (const tx of cashFor(one)) {
+    let owed = one.cents - ((away && away.cash.get(one.id + '|' + one.day)) || 0);
+    for (const tx of owed > 0 ? cashFor(one) : []) {
       const part = Math.min(owed, leftOf(tx));
       out.cut.set(tx.id, (out.cut.get(tx.id) || 0) + part);
+      out.cuts.push({ key: one.id + '|' + one.day, id: tx.id, cents: part });
       owed -= part;
       if (!owed) break;
     }

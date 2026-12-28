@@ -24,6 +24,7 @@ import { floorOf, isNotPay, notPayKeys } from './flowsection.js';
 import { streamPaydays } from './payrule.js';
 import { isMarked, stocksOf, transfersBefore } from './stocks.js';
 import { billCategory, paidByHand } from './handpaid.js';
+import { elect, monthSpan } from './months.js';
 
 const EPOCH = '1970-01-01';
 const HOUR_MS = 3600000;
@@ -233,8 +234,8 @@ const MAX_LOAN_AGE_DAYS = 18263;
  * @param {number} nowMs
  * @returns {object}
  */
-export function makeLedger(state, nowMs) {
-  const core = makeCore(state, nowMs);
+export function makeLedger(state, nowMs, opts) {
+  const core = makeCore(state, nowMs, opts);
   return {
     today: core.today,
     dayType: (day) => typeOfDay(core.days, core.workdays, day),
@@ -283,6 +284,13 @@ export function makeLedger(state, nowMs) {
     spendingByMerchant: (fromDay, toDay) => merchantsBetween(core, fromDay, toDay),
     /** The spends and refunds spendingByCategory counts, in day order (the document's own rows, or copies of them: read-only). */
     spendRows: (fromDay, toDay) => spendsBetween(core, fromDay, toDay),
+    /** The same, of this device's own rows alone, whatever another device counted (months.js). */
+    ownSpendRows: (fromDay, toDay) => ownSpendsBetween(core, fromDay, toDay),
+    /**
+     * What a stretch takes from another device's count of a finished month (months.js): `months` those it holds whole, which are
+     * counted there; `short` those it holds in part, where only this device's own rows can count, so its figures may be too low.
+     */
+    elsewhere: (fromDay, toDay) => elsewhereBetween(core, fromDay, toDay),
     /** The payments the owner sends, as spending: what each tick counts as, and what is to be asked about (handpaid.js). */
     paidByHand: () => core.paid(),
     /** The money in every figure counts (moneyInBetween below): bank deposits, cash and pencil, a matched payment once. */
@@ -423,7 +431,7 @@ export function moneyIn(state, fromDay, toDay, nowMs) {
  * Everything one ledger shares. Days are held as day numbers (whole days since the epoch) so the
  * hot loops do integer arithmetic; `cal` converts at the edges. Each index is built on first use.
  */
-function makeCore(state, nowMs) {
+function makeCore(state, nowMs, opts) {
   const doc = isObject(state) ? state : {};
   const settings = settingsOf(doc);
   const now = timeOf(nowMs);
@@ -458,7 +466,9 @@ function makeCore(state, nowMs) {
   core.accruals = once(() => buildAccruals(core));
   core.position = once(() => buildPosition(core));
   core.emptied = once(() => emptiedStreams(doc));
-  core.paid = once(() => paidByHand(doc, today, rollover));
+  // the finished months another device holds more of; none for a ledger that reads this device alone (monthnote.js)
+  core.away = once(() => (opts && opts.alone ? null : elect(doc, today)));
+  core.paid = once(() => paidByHand(doc, today, rollover, null, core.away()));
   return core;
 }
 
@@ -2330,6 +2340,39 @@ function spendingBetween(core, fromDay, toDay) {
  * counts as that payment, not as cash as well.
  */
 function spendsBetween(core, fromDay, toDay) {
+  const rows = ownSpendsBetween(core, fromDay, toDay);
+  const { months } = elsewhereBetween(core, fromDay, toDay);
+  if (!months.length) return rows;
+  // a finished month another device holds more of: of the accounts it was counted for there, that count stands in place of the
+  // rows here, a row for each category, on the month's first day. No purchase of it is known, so each says it is no purchase
+  const away = core.away().months;
+  const whole = new Set(months);
+  const out = rows.filter((tx) => !(whole.has(monthOf(tx.day)) && tx.source !== 'manual' && away.get(monthOf(tx.day)).accounts.has(tx.accountId)));
+  for (const ym of months) {
+    const day = monthSpan(core.doc, ym).from;
+    for (const [category, cents] of away.get(ym).cents) {
+      if (!cents) continue;
+      out.push({ id: 'elsewhere:' + ym + ':' + category, source: 'elsewhere', elsewhere: true, day, at: null, amount: Math.abs(cents), flow: cents < 0 ? 'in' : 'out',
+        kind: cents < 0 ? 'refund' : 'spend', category, klass: klassOf(category), purpose: 'personal', merchant: '', mkey: '', desc: '', accountId: null, recurringId: null,
+        pending: false, locks: [], review: false });
+    }
+  }
+  return out.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+}
+
+function elsewhereBetween(core, fromDay, toDay) {
+  const out = { months: [], short: [] };
+  const away = core.away();
+  if (!away || !away.months.size || !isYmd(fromDay) || !isYmd(toDay)) return out;
+  for (const ym of [...away.months.keys()].sort()) {
+    const { from, to } = monthSpan(core.doc, ym);
+    if (to < fromDay || from > toDay) continue;
+    out[fromDay <= from && toDay >= to ? 'months' : 'short'].push(ym);
+  }
+  return out;
+}
+
+function ownSpendsBetween(core, fromDay, toDay) {
   const paid = core.paid();
   const rows = countedRows(core, fromDay, toDay, (tx) => isSpendOrRefund(tx) || paid.as.has(tx.id));
   if (!paid.as.size && !paid.cut.size && !paid.rows.length) return rows;
@@ -2367,10 +2410,11 @@ function merchantsBetween(core, fromDay, toDay) {
   for (const tx of spendsBetween(core, fromDay, toDay)) {
     const category = typeof tx.category === 'string' && tx.category ? tx.category : 'other';
     const mkey = typeof tx.mkey === 'string' ? tx.mkey : '';
-    const key = category + '\n' + mkey;
+    const key = category + '\n' + mkey + (tx.elsewhere ? '\nelsewhere' : '');
     let row = byKey.get(key);
     if (!row) {
       row = { mkey, merchant: '', category, klass: klassOf(category), amount: 0, count: 0, last: '', est: false };
+      if (tx.elsewhere) row.elsewhere = true; // counted on another device: no merchant is known
       byKey.set(key, row);
     }
     const amount = Math.round(tx.amount);
@@ -2378,7 +2422,7 @@ function merchantsBetween(core, fromDay, toDay) {
       row.amount -= amount;
     } else {
       row.amount += amount;
-      if (tx.kind === 'spend') row.count += 1;
+      if (tx.kind === 'spend' && !tx.elsewhere) row.count += 1;
     }
     // a counted row the bank has not posted (pending, or tapped in): the merchant's figure is an estimate
     if (tx.pending || tx.source === 'manual') row.est = true;
@@ -2421,7 +2465,7 @@ function addSpending(byCategory, tx) {
     row.amount -= amount;
   } else {
     row.amount += amount;
-    if (tx.kind === 'spend') row.count += 1;
+    if (tx.kind === 'spend' && !tx.elsewhere) row.count += 1;
   }
 }
 

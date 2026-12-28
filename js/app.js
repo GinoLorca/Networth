@@ -26,7 +26,7 @@ import { initSync, syncInfo, autoSync, syncNow } from './sync.js';
 import { initShare, shareInfo, autoShare, shareNow } from './share.js';
 import { autoInbox, inboxInfo } from './inbox.js';
 import { autoIncome, incomeInfo } from './income.js';
-import { autoWrap, initWrap, readWrapFiles, wrapInfo } from './wrap.js';
+import { autoWrap, deviceId, initWrap, readWrapFiles, wrapInfo } from './wrap.js';
 import { autoBrief, initBrief } from './brief.js';
 import { autoGlance, initGlance } from './glance.js';
 import { restampByHand } from './model/byhand.js';
@@ -211,7 +211,7 @@ async function boot() {
   // and whatever the owner changed of the daily game is stamped in its copy, so that it travels (3.9), as is whatever they
   // changed of the equipment, loans and other things they typed in, on whichever screen (model/things.js)
   store.onUpdate((s) => { followIncome(s, nowMs()); noteGame(s, nowMs()); noteThings(s, nowMs()); });
-  await initShare(location);
+  await initShare(location, deviceId());
   // the nightly wrap (3.10): this device's wrap file follows the record; its subscription is checked at each open
   initWrap();
   // the glance (3.12): this device's glance file follows the record while glance/on.json is in the private repository

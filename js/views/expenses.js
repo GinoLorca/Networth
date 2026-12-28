@@ -114,6 +114,8 @@ function row(ctx, m, one) {
   const seen = one.txs.filter((tx) => !tx.hand);
   const cut = seen.reduce((n, tx) => n + (tx.cut || 0), 0);
   const plans = m.current ? planned(one.key) : [];
+  // what another device counted beyond the purchases listed here (model/months.js)
+  const away = one.away ? html`<p class="cap exp-away">${sayHtml(one.away > 0 ? 'exp.away.row' : 'exp.away.row.less', ctx.words, { amount: inlineMoney(Math.abs(one.away)) })}</p>` : '';
   return html`<details class="exp-row" data-key="${one.key}">
     <summary>
       <span class="exp-line"><span class="exp-name">${name}</span>${figures(one.day, one.dayEst, one.cents, one.est)}</span>
@@ -121,11 +123,12 @@ function row(ctx, m, one) {
       ${planLine(ctx, m, one)}
     </summary>
     <div class="exp-open">
+      ${away}
       ${ticked.length ? html`<ul class="rows rows-plain exp-ticked">${ticked.map((tx) => html`<li class="row" data-key="${tx.id}"><span class="row-label">${tx.merchant}<em class="row-note">${say('exp.ticked.on', ctx.words, { due: fmtDate(tx.due, 'short'), date: fmtDate(tx.day, 'dowshort') })}</em>${one.key === UNFILED ? html`<button class="btn-link" type="button" data-action="app.sheet" data-sheet="recurring" data-id="${tx.recurringId}">${sayHtml('exp.ticked.file', ctx.words)}</button> ` : ''}<button class="btn-link" type="button" data-action="flows.unpaid" data-id="${tx.recurringId}" data-day="${tx.due}">${sayHtml('exp.ticked.undo', ctx.words)}</button></span>${money(tx.amount, { est: true, cls: 'row-value' })}</li>`)}</ul>` : ''}
       ${seen.length ? html`${recentList(ctx, seen.map((tx) => ({
         tx, account: accounts.get(tx.accountId) || null, isNew: false, provisional: tx.source === 'manual' && tx.inBalance !== true,
       })), { cls: 'exp-list', label: say('exp.row.list', ctx.words, { name, month }) })}
-      <p class="cap">${sayHtml('exp.row.fix', ctx.words)}</p>` : ticked.length ? '' : html`<p class="cap">${say(m.current ? 'exp.row.none' : 'exp.row.none.whole', ctx.words, { month })}</p>`}
+      <p class="cap">${sayHtml('exp.row.fix', ctx.words)}</p>` : ticked.length || away ? '' : html`<p class="cap">${say(m.current ? 'exp.row.none' : 'exp.row.none.whole', ctx.words, { month })}</p>`}
       ${cut ? html`<p class="cap">${sayHtml('exp.row.cut', ctx.words, { amount: about(cut, true) })}</p>` : ''}
       ${one.bills.filter((bill) => bill.said).map((bill) => html`<p class="cap">${say('exp.how.' + (bill.how === 'cash' || bill.how === 'own' ? bill.how : 'row'), ctx.words, { name: bill.name })}
         <button class="btn-link" type="button" data-action="flows.paid-ask" data-id="${bill.id}" data-day="${bill.due}">${sayHtml('exp.how.change', ctx.words)}</button></p>`)}
@@ -269,6 +272,7 @@ function summary(ctx, m) {
     </nav>
     <div class="exp-sum">
       <p><span class="lab"><b>${m.current ? sayHtml('exp.spent', ctx.words) : say('exp.spent.whole', ctx.words, { month })}</b></span>${money(m.total, { est: m.est, size: 'xl' })}</p>
+      ${m.elsewhere ? html`<p class="cap exp-away" role="note">${m.away > 0 ? sayHtml('exp.away.month', ctx.words, { amount: inlineMoney(m.away), month }) : say('exp.away.month.less', ctx.words, { month })}</p>` : ''}
       ${gapLines(ctx, m)}
       <div class="tally tally-s">
         ${m.current ? html`${day(phrase('exp.today', ctx.words), today)}${day(phrase('exp.yesterday', ctx.words), yesterday)}` : ''}
@@ -325,6 +329,7 @@ function notesBlock(ctx, m) {
 function daysBlock(ctx, m) {
   return html`<details class="exp-days">
     <summary class="btn-link">${sayHtml('exp.days', ctx.words)}</summary>
+    ${m.elsewhere ? html`<p class="cap exp-away">${say('exp.away.days', ctx.words, { month: fmtMonth(m.ym, 'name') })}</p>` : ''}
     <ul class="rows rows-plain">
       ${m.days.map((one) => html`<li data-key="${one.day}"><a class="row" href="${dayHref(ctx, one.day)}"${attrs({ 'aria-current': one.day === m.day ? 'date' : null })}>
         <span class="row-label">${fmtDate(one.day, 'dowshort')}${one.bills > 0 ? html`<em class="row-note">${sayHtml('exp.days.bills', ctx.words, { amount: inlineMoney(one.bills) })}</em>` : ''}${one.status === 'awaiting' ? html`<em class="row-note">${sayHtml('exp.day.awaiting', ctx.words)}</em>` : ''}</span>
