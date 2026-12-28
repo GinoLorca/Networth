@@ -8,7 +8,7 @@
  * owner's decisions on money in and out (`flows`, 3.11: subscriptions, verdicts, lines added by hand, targets, the shared
  * floor, and the sources and filings of a later pass); and what the owner typed in because no bank can see it (`things`,
  * model/things.js: equipment, loans and other debts, with what each is worth or owed); and which assets the owner said earn
- * for them (`earning`, model/earning.js). See ARCHITECTURE.md section 3.5.
+ * for them (`earning`, model/earning.js); and what they say about their expenses (`spending`, model/spending.js). See ARCHITECTURE.md section 3.5.
  *
  * Pure: no clock, no DOM, no network. A round (`roundShared`) is handed the device and the transport.
  * The shared file is untrusted input: `readSharedFile` checks every field `makeByHand` will be given.
@@ -29,6 +29,7 @@ import {
   strippable, thingsDiffer,
 } from './things.js';
 import { applyEarning, arrivedEarning, boundEarning, earningDiffers, exportEarning, isBlankEarning, mergeEarning, readEarning } from './earning.js';
+import { applySpending, arrivedSpending, boundSpending, exportSpending, isBlankSpending, mergeSpending, readSpending, spendingDiffers } from './spending.js';
 import { fromStandIns, withStandIns } from './newcats.js';
 import { applyFlows, arrivedFlows, boundFlows, exportFlows, floorOf, flowsDiffer, heldRemovals, isBlankFlows, isNotPay, mergeFlows, notPayKeys, readFlows, readFlowsWhole, takeCells, takeFlows } from './flowsection.js';
 
@@ -48,7 +49,7 @@ const MAX_DEPTH = 12;
 const TOMB_KEEP_MS = 400 * 86400000;
 /** How many times a round starts again when another device wrote the file meanwhile. */
 const RESTARTS = 3;
-const KNOWN = new Set(['v', 'app', 'savedAt', 'byHand', 'income', 'corrections', 'flowRules', 'prefs', 'game', 'flows', 'things', 'earning']);
+const KNOWN = new Set(['v', 'app', 'savedAt', 'byHand', 'income', 'corrections', 'flowRules', 'prefs', 'game', 'flows', 'things', 'earning', 'spending']);
 /** Removals of payments by hand a written file keeps at most, the newest first (the reader still takes 1,000). */
 export const TOMBS_WRITTEN = 250;
 /** A round's own export: the decisions on money in and out whole, for the merge (exportShared). */
@@ -141,6 +142,12 @@ function fileOf(raw, whole = false) {
     const earning = readEarning(raw.earning);
     if (!earning) return null;
     if (!isBlankEarning(earning)) out.earning = earning;
+  }
+  if (raw.spending !== undefined) {
+    // what the owner says about their expenses (spending.js): checked like the rest; an empty section is left out
+    const spending = readSpending(raw.spending);
+    if (!spending) return null;
+    if (!isBlankSpending(spending)) out.spending = spending;
   }
   for (const key of Object.keys(raw)) {
     if (!KNOWN.has(key) && !UNSAFE.has(key)) out[key] = plain(raw[key], 0);
@@ -237,6 +244,9 @@ export function exportShared(state, nowMs, opts = {}) {
   // which assets earn: this device's marks (earning.js)
   const earning = exportEarning(doc);
   if (!isBlankEarning(earning)) out.earning = earning;
+  // what the owner says about their expenses: this device's copy (spending.js)
+  const spending = exportSpending(doc);
+  if (!isBlankSpending(spending)) out.spending = spending;
   return out;
 }
 
@@ -285,6 +295,8 @@ export function mergeShared(a, b) {
   if (!isBlankThings(things)) out.things = things;
   const earning = mergeEarning(x.earning, y.earning);
   if (!isBlankEarning(earning)) out.earning = earning;
+  const spending = mergeSpending(x.spending, y.spending);
+  if (!isBlankSpending(spending)) out.spending = spending;
   for (const key of union(x, y)) {
     if (KNOWN.has(key)) continue;
     const p = own(x, key);
@@ -404,12 +416,14 @@ export function applyShared(state, merged, nowMs) {
   if (ops.some((one) => one.op === 'things')) applyThings(state, fileOf(merged, true).things);
   // which assets earn: the marks that win (earning.js)
   if (ops.some((one) => one.op === 'earning')) applyEarning(state, fileOf(merged, true).earning);
+  // what the owner says about their expenses: the cells that win (spending.js)
+  if (ops.some((one) => one.op === 'spending')) applySpending(state, fileOf(merged, true).spending);
   if (!Array.isArray(state.recurring)) state.recurring = [];
   if (!isObject(state.share)) state.share = { tombs: {} };
   if (!isObject(state.share.tombs)) state.share.tombs = {};
   const tombs = state.share.tombs;
   for (const { op, id, want } of ops) {
-    if (op === 'income' || op === 'corrections' || op === 'prefs' || op === 'game' || op === 'flows' || op === 'things' || op === 'earning') continue;
+    if (op === 'income' || op === 'corrections' || op === 'prefs' || op === 'game' || op === 'flows' || op === 'things' || op === 'earning' || op === 'spending') continue;
     const at = state.recurring.findIndex((r) => isObject(r) && r.id === id);
     if (op === 'remove') {
       if (at >= 0) state.recurring.splice(at, 1);
@@ -452,6 +466,7 @@ function planOf(state, merged) {
   if (flowsDiffer(state, file.flows)) ops.push({ op: 'flows' });
   if (thingsDiffer(state, file.things)) ops.push({ op: 'things' });
   if (earningDiffers(state, file.earning)) ops.push({ op: 'earning' });
+  if (spendingDiffers(state, file.spending)) ops.push({ op: 'spending' });
   for (const id of Object.keys(file.byHand)) {
     const want = file.byHand[id];
     const have = list.find((r) => isObject(r) && r.id === id);
@@ -540,6 +555,9 @@ export async function roundShared(device, transport, clock) {
       // and which assets they said earn
       const marked = arrivedEarning(local.earning, merged.earning);
       if (isBlankEarning(marked)) delete arrived.earning; else arrived.earning = marked;
+      // and what they said about their expenses
+      const told = arrivedSpending(local.spending, merged.spending);
+      if (isBlankSpending(told)) delete arrived.spending; else arrived.spending = told;
       const twice = lookalikes(local.things, file.things);
       const all = merged;
       // the earlier copies run detection when corrections arrived, and when what arrived changes which streams are pay in
@@ -682,6 +700,7 @@ export function withoutOldTombs(file, nowMs, read) {
     if (isBlankThings(things)) delete out.things; else out.things = things;
   }
   if (file.earning) out.earning = boundEarning(file.earning);
+  if (file.spending) out.spending = boundSpending(file.spending);
   return out;
 }
 
@@ -818,7 +837,7 @@ function blank() {
 
 function isBlank(file) {
   return Object.keys(file).every((key) => KNOWN.has(key)) && Object.keys(file.byHand).length === 0 && !file.income && !file.corrections && !file.prefs
-    && !file.game && !file.flows && !file.things && !file.earning;
+    && !file.game && !file.flows && !file.things && !file.earning && !file.spending;
 }
 
 /** A copy with every object's keys in order, so that equal content prints the same. */

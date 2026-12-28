@@ -50,7 +50,7 @@ import { depositQueue, figOne, isWalletRefund, lookOf, moneyInBySource, suggesti
 import { devSection, inList, inSection, paydayCount } from './inflows.js';
 import { flowPlan } from '../model/flowplan.js';
 import { contentsLine, planSection, targetLink } from './flowplan.js';
-import { expensesHead, monthSection, overDays } from './expenses.js';
+import { expenseActions, expensesHead, monthSection, overDays } from './expenses.js';
 
 /** Items of the queue shown before "+ All n" (from 720px; under it, once opened). */
 const QUEUE_FIRST = 3;
@@ -428,7 +428,7 @@ export function render(ctx) {
   return html`<div class="fl">
     ${faceSwitch('flows', ctx.words)}
     ${head(ctx)}
-    ${overDays(ctx) ? wentSection(ctx, whereItWent(ctx.state, ctx.now, days, opts), days, plan) : monthSection(ctx, days, plan)}
+    ${overDays(ctx) ? wentSection(ctx, whereItWent(ctx.state, ctx.now, days, opts), days, plan) : monthSection(ctx, days)}
     ${periodBand(ctx, days, io.window)}
     <div class="cols fl-cols">
       <div class="col col-7">${inOutSection(ctx, io, days)}${queueSection(ctx, q, dq)}</div>
@@ -589,6 +589,7 @@ function lineIn(state, item) {
 }
 
 export const actions = {
+  ...expenseActions,
   /** Add, Not one, Take off or Restore a subscription: written to the `flows` section in one undoable update. */
   'flows.sub': ({ data }) => {
     const ctx = context();

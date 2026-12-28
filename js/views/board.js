@@ -37,6 +37,7 @@ import { firstTransactionDay } from '../model/cards.js';
 import { nextOccurrence, runsByHand } from '../model/book.js';
 import { emptiedStreams } from '../model/ledger.js';
 import { editByHand, skipRow, tickByHand } from '../model/byhand.js';
+import { keepPaid, paidSaid, setPaid } from '../model/spending.js';
 import { refresh } from '../model/detect.js';
 import { answerItems, answerPayer, cashAccountOf, incomeQuestions, isIdleCash } from '../model/income.js';
 import { evalGlyph, timeTroubleGlyph, moveGlyph, resultMark } from '../ui/glyphs.js';
@@ -1383,7 +1384,11 @@ export const actions = {
     const when = fmtDate(row.day, 'dowshort');
     const undoLabel = paid ? 'Payment ticked' : 'Payment unticked';
     let done = false;
-    store.update((s) => { done = tickByHand(s, data.id, data.day, paid, ctx.now); }, { undo: undoLabel });
+    store.update((s) => {
+      done = tickByHand(s, data.id, data.day, paid, ctx.now);
+      // what was paid stays what it was when the payment's amount changes later (Expenses counts it)
+      if (done && paid) setPaid(s, data.id, data.day, paidSaid(s, data.id, data.day).how, row.entry.amount, ctx.now);
+    }, { undo: undoLabel });
     if (!done) return;
     const amount = ctx.state.settings.cover ? '' : ', ' + fmt(row.amount);
     offerUndo(paid ? 'Ticked: ' + name + amount + ', ' + when + '.' : 'Unticked: ' + name + ', ' + when + '.',
@@ -1417,7 +1422,9 @@ export const actions = {
     const undoLabel = 'Amount of the payment changed';
     let done = false;
     store.update((s) => {
+      const before = { ...row.entry };
       done = editByHand(s, data.id, { amount }, ctx.today, ctx.now);
+      if (done) keepPaid(s, before, ctx.now);
       if (done) refresh(s, ctx.now);
     }, { undo: undoLabel });
     if (!done) return;

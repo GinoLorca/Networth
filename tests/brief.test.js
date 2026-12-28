@@ -330,7 +330,8 @@ test('expenses are the screen\'s own: every month, day, category and bill to com
     assert.equal(x.full, x.months[0].cents + x.dueCents);
     assert.equal(x.due.reduce((n, d) => n + d.cents, 0), x.dueCents);
     const text = briefText(file);
-    assert.match(text, /\| \*\*Necessities and bills\*\* \|/);
+    assert.match(text, /\| \*\*Fixed\*\* \|/);
+    assert.match(text, /\| \*\*Flexible\*\* \|/);
     assert.match(text, /\*\*Day by day\*\*, this month and last/);
   }
 });
@@ -392,6 +393,6 @@ test('the longest record fits what the job takes', () => {
 
 test('the text warns where a month cannot be compared, and where a rent paid by hand is missing', () => {
   assert.match(briefText(brief()), /Do not take a difference between two months for a change of habits/);
-  assert.match(briefText(brief()), /Rent is not under necessities this month/);
-  assert.ok(!/Rent is not under/.test(briefText(exportBrief(sample(), NOW, DEVICE))), 'the sample has its rent at the bank');
+  assert.match(briefText(brief()), /Rent is not in this month yet|was not followed by the app yet|is not marked as paid/);
+  assert.ok(!/Rent is not in|not marked as paid/.test(briefText(exportBrief(sample(), NOW, DEVICE))), 'the sample has its rent at the bank');
 });

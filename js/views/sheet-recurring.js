@@ -32,11 +32,13 @@ import { closeSheet } from '../router.js';
 import { context, toast } from '../runtime.js';
 import { fmt, toCents } from '../model/money.js';
 import { addDays, addMonthsYm, fmtDate, fmtMonth, isYmd, monthOf, relDay } from '../model/dates.js';
-import { ACCOUNT_TYPES, CADENCES, CATEGORIES, KLASSES, PURPOSES, accountLabel, isGone, klassLabel, makeRecurring } from '../model/schema.js';
+import { ACCOUNT_TYPES, CADENCES, CATEGORIES, KLASSES, PURPOSES, accountLabel, categoryLabel, isGone, klassLabel, makeRecurring } from '../model/schema.js';
 import { annualCost, dailyCost, idleLines, nextOccurrence } from '../model/book.js';
 import { merchantOf } from '../model/classify.js';
 import { refresh } from '../model/detect.js';
 import { addByHand, byHandMonth, editByHand, removeByHand } from '../model/byhand.js';
+import { billCategory } from '../model/handpaid.js';
+import { billSaid, keepPaid, setBill } from '../model/spending.js';
 import { ADDED_LIVE_MAX, addedCount, decideLine, entryOf, noteAdded } from '../model/flowsection.js';
 import { recentMerchants } from '../model/flows.js';
 import { nowMs } from '../model/dates.js';
@@ -236,6 +238,13 @@ function renderPay(ctx, rec) {
         ${errors.dueDay ? html`<span class="field-error">${errors.dueDay}</span>` : ''}
       </label>
     </div>
+    <label class="field">
+      <span class="field-label lab">${sayHtml('recurring.pay.category', ctx.words)}</span>
+      <span class="select"><select name="category">
+        <option value="" ${attrs({ selected: !(rec && billSaid(ctx.state, id)) })}>${isNew ? say('recurring.pay.category.name', ctx.words) : say('recurring.pay.category.auto', ctx.words, { category: categoryLabel(billCategory({}, rec)) })}</option>
+        ${Object.keys(CATEGORIES).filter((key) => key !== 'other' && key !== 'cash_withdrawal').map((key) => html`<option value="${key}" ${attrs({ selected: !!rec && billSaid(ctx.state, id) === key })}>${categoryLabel(key)}</option>`)}
+      </select></span>
+    </label>
     <p class="cap">${isNew
       ? html`The bank ticks it by the exact amount, so enter what you send to the cent. The 30th falls on the last day of a month that has no 30th.`
       : html`A change of the amount or the day applies from ${fmtMonth(appliesFrom(ctx, rec))}. The bank ticks it by the exact amount.`}</p>
@@ -480,6 +489,7 @@ export const actions = {
       return;
     }
     const fields = read.fields;
+    const category = Object.hasOwn(CATEGORIES, (values && values.category) || '') ? values.category : '';
     if (store.ui.payForm) store.setUi({ payForm: null });
 
     if (!rec) {
@@ -487,6 +497,7 @@ export const actions = {
       let added = null;
       store.update((s) => {
         added = addByHand(s, fields, ctx.today, ctx.now);
+        if (added && category) setBill(s, added.id, category, ctx.now);
         if (added) refresh(s, ctx.now);
       }, { undo: undoLabel });
       if (!added) { if (store.undoLabel === undoLabel) store.undo(); return; }
@@ -503,14 +514,19 @@ export const actions = {
       return;
     }
 
+    const filed = (billSaid(ctx.state, id) || '') !== category;
     const changed = Object.keys(fields).filter((key) => (key === 'active' ? !!rec.active : rec[key]) !== fields[key]);
+    if (filed) changed.push('category');
     if (!changed.length) { closeSheet(); return; }
     const terms = changed.includes('amount') || changed.includes('dueDay');
     const from = terms ? fmtMonth(appliesFrom(ctx, rec)) : '';
     const undoLabel = 'Payment changed';
     let done = false;
     store.update((s) => {
+      const before = { ...rec };
       done = editByHand(s, id, fields, ctx.today, ctx.now);
+      if (done) keepPaid(s, before, ctx.now);
+      if (filed && setBill(s, id, category || null, ctx.now)) done = true;
       if (done) refresh(s, ctx.now);
     }, { undo: undoLabel });
     closeSheet();

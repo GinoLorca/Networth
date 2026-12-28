@@ -41,7 +41,9 @@ export function expensesOf(state, nowMs, ledger, codeOf) {
   let m = monthExpenses(state, nowMs, { ledger });
   const now = m;
   const days = [];
+  const gaps = [];
   for (;;) {
+    if (months.length < 2) gaps.push(...m.gaps.filter((one) => !(m.current && one.kind === 'none')).map((one) => ({ ...one, ym: m.ym })));
     if (months.length < 2) days.push(...m.days.map((one) => ({ day: one.day, cents: whole(one.cents), bills: whole(one.bills), est: !!one.est, status: one.status })));
     months.push({
       ym: m.ym, from: m.from, to: m.to, current: m.current, partial: m.partial, days: m.daysIn,
@@ -62,6 +64,14 @@ export function expensesOf(state, nowMs, ledger, codeOf) {
     late: now.late, unposted: whole(now.unposted.cents),
     due: now.due.slice(0, 200).map((one) => ({ day: one.day, what: codeOf(one.id), cents: Math.max(0, whole(one.amount)), overdue: !!one.overdue })),
     dueCents: whole(now.dueCents), full: whole(now.full),
+    // the payments the owner ticks: how much of the month only the tick shows, how many of them the bank may show too, and
+    // what the newest two months may lack
+    ticked: { count: now.hand.count, cents: whole(now.hand.cents), asks: now.asks.length },
+    gaps: gaps.map((one) => ({ ym: one.ym, what: codeOf(one.id), kind: one.kind, cents: Math.max(0, whole(one.cents)), day: one.day })).slice(0, 60),
+    plans: now.groups.flatMap((group) => group.rows).filter((row) => row.plan && row.plan.from !== 'bills').map((row) => ({
+      key: row.key, from: row.plan.from, cents: whole(row.plan.cents), spent: whole(row.plan.spent), left: whole(row.plan.left),
+      parts: row.plan.parts.map((part) => ({ category: part.category, cents: whole(part.cents), amount: whole(part.amount), every: part.every, times: part.times })),
+    })),
   };
 }
 

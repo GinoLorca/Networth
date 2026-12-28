@@ -23,6 +23,7 @@ import { dailyInterest, loanValueOn } from './loans.js';
 import { floorOf, isNotPay, notPayKeys } from './flowsection.js';
 import { streamPaydays } from './payrule.js';
 import { isMarked, stocksOf, transfersBefore } from './stocks.js';
+import { billCategory, paidByHand } from './handpaid.js';
 
 const EPOCH = '1970-01-01';
 const HOUR_MS = 3600000;
@@ -280,8 +281,10 @@ export function makeLedger(state, nowMs) {
     spendingByCategory: (fromDay, toDay) => spendingBetween(core, fromDay, toDay),
     /** Spending by merchant and category, counted exactly as spendingByCategory counts (spendingByMerchant below). */
     spendingByMerchant: (fromDay, toDay) => merchantsBetween(core, fromDay, toDay),
-    /** The spends and refunds spendingByCategory counts, in day order (the document's own rows: read-only). */
-    spendRows: (fromDay, toDay) => countedRows(core, fromDay, toDay, isSpendOrRefund),
+    /** The spends and refunds spendingByCategory counts, in day order (the document's own rows, or copies of them: read-only). */
+    spendRows: (fromDay, toDay) => spendsBetween(core, fromDay, toDay),
+    /** The payments the owner sends, as spending: what each tick counts as, and what is to be asked about (handpaid.js). */
+    paidByHand: () => core.paid(),
     /** The money in every figure counts (moneyInBetween below): bank deposits, cash and pencil, a matched payment once. */
     moneyIn: (fromDay, toDay) => moneyInBetween(core, fromDay, toDay),
     /** How completely the bank has reported a day (4.6, `dataStatusOf`): 'awaiting' | 'provisional' | 'final'; null for no day. */
@@ -455,6 +458,7 @@ function makeCore(state, nowMs) {
   core.accruals = once(() => buildAccruals(core));
   core.position = once(() => buildPosition(core));
   core.emptied = once(() => emptiedStreams(doc));
+  core.paid = once(() => paidByHand(doc, today, rollover));
   return core;
 }
 
@@ -2158,7 +2162,7 @@ function billsDue(core, toDay) {
   if (!isYmd(toDay) || toDay < core.today) return out;
   const entries = new Map(listOf(core.doc.recurring).filter(isObject).map((entry) => [entry.id, entry]));
   const add = (entry, day, amount, overdue) => out.push({
-    id: entry.id, name: nameOf(entry), day, amount: Math.round(amount), category: entry.category || 'other', overdue, byHand: isByHand(entry),
+    id: entry.id, name: nameOf(entry), day, amount: Math.round(amount), category: isByHand(entry) ? billCategory(core.doc, entry) : entry.category || 'other', overdue, byHand: isByHand(entry),
   });
   for (const row of upcoming(core.doc, core.today, diffDays(core.today, toDay) + 1)) {
     const entry = entries.get(row.id);
@@ -2313,17 +2317,32 @@ function retentionOf(core, day) {
 }
 
 function spendingBetween(core, fromDay, toDay) {
-  const from = core.cal.num(fromDay);
-  const to = core.cal.num(toDay);
-  if (from === null || to === null) return [];
-  const index = core.index();
   const byCategory = new Map();
-  for (let i = lastAtOrBelow(index.order, from - 1) + 1; i < index.order.length && index.order[i] <= to; i++) {
-    for (const tx of index.buckets.get(index.order[i]).moves) addSpending(byCategory, tx);
-  }
+  for (const tx of spendsBetween(core, fromDay, toDay)) addSpending(byCategory, tx);
   return [...byCategory.values()]
     .filter((row) => row.amount > 0)
     .sort((a, b) => b.amount - a.amount || (a.category < b.category ? -1 : 1));
+}
+
+/**
+ * What was spent and refunded, in day order: the one list every sum of spending is read from. A payment the owner sends is in
+ * it once (handpaid.js): as the bank's row that paid it, in the payment's category; else as its tick; and cash that paid one
+ * counts as that payment, not as cash as well.
+ */
+function spendsBetween(core, fromDay, toDay) {
+  const paid = core.paid();
+  const rows = countedRows(core, fromDay, toDay, (tx) => isSpendOrRefund(tx) || paid.as.has(tx.id));
+  if (!paid.as.size && !paid.cut.size && !paid.rows.length) return rows;
+  const out = [];
+  for (const tx of rows) {
+    const as = paid.as.get(tx.id);
+    const cut = paid.cut.get(tx.id) || 0;
+    if (as) out.push({ ...tx, kind: 'spend', category: as.category, klass: 'book', recurringId: as.entry.id, review: false });
+    else if (!cut) out.push(tx);
+    else if (Math.round(tx.amount) > cut) out.push({ ...tx, amount: Math.round(tx.amount) - cut, cut });
+  }
+  const ticked = paid.rows.filter((tx) => tx.day >= fromDay && tx.day <= toDay);
+  return ticked.length ? out.concat(ticked).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)) : out;
 }
 
 function isSpendOrRefund(tx) {
@@ -2345,7 +2364,7 @@ function countedRows(core, fromDay, toDay, keep) {
 
 function merchantsBetween(core, fromDay, toDay) {
   const byKey = new Map();
-  for (const tx of countedRows(core, fromDay, toDay, isSpendOrRefund)) {
+  for (const tx of spendsBetween(core, fromDay, toDay)) {
     const category = typeof tx.category === 'string' && tx.category ? tx.category : 'other';
     const mkey = typeof tx.mkey === 'string' ? tx.mkey : '';
     const key = category + '\n' + mkey;

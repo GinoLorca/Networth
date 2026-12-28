@@ -26,6 +26,10 @@ import { ACCOUNT_TYPES, CATEGORIES, defaultState, isGone } from './schema.js';
 import { addDays, addMonths, addMonthsYm, diffDays, gameDayStartMs, isYmd, maxYmd, monthOf, startOfMonth } from './dates.js';
 import { byHandStandingOf, earlyDays, runsByHand, upcoming } from './book.js';
 import { payeeKey } from './byhand.js';
+import { kindOfName } from './handpaid.js';
+import { billSaid } from './spending.js';
+
+export { kindOfName };
 import { firstTransactionDay } from './cards.js';
 import { inAndOut, leaks, repertoire, whereItWent } from './flows.js';
 import { incomeLadder } from './forecast.js';
@@ -40,14 +44,6 @@ const BURN_MIN_DAYS = 14;
 const WINDOWS = [30, 90];
 const PAYCHECKS = 3;
 const DAY_MS = 86400000;
-/** What the words of a bill's own name say it is; the first that fits. The name itself is never written. */
-const NAMED = [
-  [/\binsurance\b/i, 'insurance'],
-  [/\bstudio\b/i, 'studio'],
-  [/\b(rent|house|home|apartment|room|mortgage)\b/i, 'home'],
-  [/\b(phone|mobile|internet|wi-?fi)\b/i, 'phone'],
-  [/\bloan\b/i, 'loan'],
-];
 
 const isObject = (x) => x !== null && typeof x === 'object';
 const listOf = (x) => (Array.isArray(x) ? x.filter(isObject) : []);
@@ -78,12 +74,6 @@ export function accountLetters(accounts) {
     letters.set(account.id, String.fromCharCode(65 + n));
   }
   return letters;
-}
-
-/** What a bill the owner keeps by hand is, from the words of its name. */
-export function kindOfName(name) {
-  const found = NAMED.find(([words]) => words.test(typeof name === 'string' ? name : ''));
-  return found ? found[1] : 'by_hand';
 }
 
 /**
@@ -228,7 +218,7 @@ function dueOf(state, ledger, clock, kept, place) {
   const add = (rec, row, overdue) => {
     const pays = rec && rec.toAccountId != null ? byId.get(rec.toAccountId) : null;
     if (rec && rec.toAccountId != null) inBook.add(rec.toAccountId);
-    dated.push({ day: row.day, what: codeOf(rec, pays), cents: Math.max(0, whole(row.amount)), from: place(rec ? rec.accountId : null), to: place(rec ? rec.toAccountId : null), overdue, varies: !!(rec && rec.variable) });
+    dated.push({ day: row.day, what: codeOf(rec, pays, state), cents: Math.max(0, whole(row.amount)), from: place(rec ? rec.accountId : null), to: place(rec ? rec.toAccountId : null), overdue, varies: !!(rec && rec.variable) });
   };
   for (const item of clock.due) if (item.overdue && entries.has(item.id)) add(entries.get(item.id), item, true);
   for (const row of upcoming(state, today, BRIEF_AHEAD_DAYS + 1)) {
@@ -258,8 +248,11 @@ function dueOf(state, ledger, clock, kept, place) {
 }
 
 /** What a line of the Book is, as a code: from the name for one kept by hand, else what it pays, else its category. */
-function codeOf(rec, pays) {
-  if (rec && rec.byHand === true) return kindOfName(rec.name);
+function codeOf(rec, pays, state) {
+  if (rec && rec.byHand === true) {
+    const kind = kindOfName(rec.name);
+    return kind === 'by_hand' ? billSaid(state, rec.id) || kind : kind;
+  }
   if (groupOf(pays) === 'card') return 'card_payment';
   if (groupOf(pays) === 'debt') return 'loan_payment';
   return rec && DUE_CODES.has(rec.category) ? rec.category : 'other';
@@ -269,7 +262,7 @@ function codeOf(rec, pays) {
 function billCodes(state) {
   const lines = new Map(listOf(state.recurring).map((rec) => [rec.id, rec]));
   const accounts = new Map(listOf(state.accounts).map((a) => [a.id, a]));
-  return (id) => { const rec = lines.get(id); return codeOf(rec, rec && rec.toAccountId != null ? accounts.get(rec.toAccountId) : null); };
+  return (id) => { const rec = lines.get(id); return codeOf(rec, rec && rec.toAccountId != null ? accounts.get(rec.toAccountId) : null, state); };
 }
 
 /** The day of the latest money out linked to each Book entry. */
@@ -363,9 +356,11 @@ function flowOf(state, nowMs, days, ledger, kept) {
   const settings = isObject(state.settings) ? state.settings : {};
   const ids = new Set(listOf(state.txs).map((tx) => tx.id));
   const total = { paid: 0, sent: 0, moved: 0 };
+  const bills = ledger.paidByHand().as; // a payment the owner sends is spending, whatever way it left
   for (const tx of listOf(state.txs)) {
     if (tx.source === 'manual' || tx.flow !== 'out' || !inCash.has(tx.accountId) || !isYmd(tx.day) || tx.day < w.from || tx.day > w.to) continue;
     if (tx.pending && settings.countPending === false) continue;
+    if (bills.has(tx.id)) continue;
     if (tx.kind === 'payment') total.paid += Math.round(tx.amount);
     else if (tx.kind === 'transfer') total[tx.pairId != null && ids.has(tx.pairId) ? 'moved' : 'sent'] += Math.round(tx.amount);
   }

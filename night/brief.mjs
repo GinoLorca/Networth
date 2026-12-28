@@ -154,7 +154,7 @@ export function briefText(b, { guide = false } = {}) {
     : 'none in this period.') + (b.pay.awaited === null ? '' : ' Pay due on ' + date(b.pay.awaited) + ' had not arrived.'), '');
   say('**Usual cash going out:** ' + (b.cash.everyday === null
     ? 'unknown, with under two weeks of history. The cash below falls only by dated bills, so it looks better than it is.'
-    : 'about ' + money(b.cash.everyday) + ' a day, what left the cash accounts over the last ' + b.cash.over + ' days without the dated bills above. It is wider than "everyday spending" under Expenses: it holds payments to cards with no dated payment, and money sent to others.'), '');
+    : 'about ' + money(b.cash.everyday) + ' a day, what left the cash accounts over the last ' + b.cash.over + ' days without the dated bills above. It is wider than "flexible" under Expenses: it holds payments to cards with no dated payment, and money sent to others.'), '');
 
   say('### Cash day by day', '',
     (b.ahead.wait ? 'The overdue ' + money(lateSum) + ' is paid here on the next payday, once the pay is in. If it is paid today instead, the lowest point is ' + money(lowest(b.ahead.now, 0, b.ahead.now.length - 1).cents) + ' on ' + on(lowest(b.ahead.now, 0, b.ahead.now.length - 1).i) + '. '
@@ -252,7 +252,7 @@ export function briefText(b, { guide = false } = {}) {
       '- **Full picture: ' + money(b.worth.cents) + '.** Everything owned and owed, as in the table.',
       '- **Right now: ' + money(b.now) + '.** Cash and investments less cards. It leaves out equipment and other things, loans and other debts, and pay and bills counted day by day, ' + money(left) + ' together.', '');
   }
-  if (b.worth.live && b.worth.perDay !== 0) say('It ' + (b.worth.perDay > 0 ? 'rises' : 'falls') + ' by ' + money(Math.abs(b.worth.perDay)) + ' a day as pay is earned and bills build up. That is not money saved: everyday spending comes off separately.', '');
+  if (b.worth.live && b.worth.perDay !== 0) say('It ' + (b.worth.perDay > 0 ? 'rises' : 'falls') + ' by ' + money(Math.abs(b.worth.perDay)) + ' a day as pay is earned and bills build up. That is not money saved: other spending comes off separately.', '');
   if (b.things.count) say('Equipment and other things would bring about ' + money(b.things.quick) + ' in a quick sale' + (b.things.unrated ? ', with ' + plural(b.things.unrated, 'entry', 'entries') + ' not rated' : '')
     + '. These are the owner\'s estimates. Some may be tied to a loan or needed for work, so do not treat this as cash.', '');
   if (b.changes.length) {
@@ -324,18 +324,31 @@ function expensesText(b) {
   const [now, last] = x.months;
   const shown = x.months.slice(0, TABLE_MONTHS);
   const lines = ['## Expenses', '', 'By calendar month, as the Expenses screen counts them: purchases and bills, less refunds. Card payments and transfers are not expenses, so nothing counts twice.', ''];
-  lines.push('- **' + monthName(now.ym) + ' so far:** ' + money(now.cents) + ', of which necessities and bills ' + money(centsIn(now, 'bills')) + ' and everyday spending ' + money(centsIn(now, 'everyday'))
-    + (now.perDay === null ? '' : ', about ' + money(now.perDay) + ' of everyday spending a day') + '.',
+  lines.push('- **' + monthName(now.ym) + ' so far:** ' + money(now.cents) + ', of which fixed ' + money(centsIn(now, 'bills')) + ' and flexible ' + money(centsIn(now, 'everyday'))
+    + (now.perDay === null ? '' : ', about ' + money(now.perDay) + ' of flexible spending a day') + '.',
     '- **Today:** ' + money(x.today.cents) + ' (' + statusOf(x.today) + '). **Yesterday:** ' + money(x.yesterday.cents) + ' (' + statusOf(x.yesterday) + ').',
     '- **Bills still to come this month:** ' + (x.due.length ? money(x.dueCents) + ': ' + x.due.map((d) => whatOf(d.what).toLowerCase() + ' ' + money(d.cents) + ', ' + (d.overdue ? 'expected ' + date(d.day) + ' and not seen at the bank' : 'due ' + date(d.day))).join('; ') + '. That makes the month ' + money(x.full) + ' in all.' : 'none on record.'));
   if (x.late !== null) lines.push('- The bank can still add to ' + date(x.late) + ' and later, so the newest days may be low.');
   if (x.unposted !== 0) lines.push('- ' + money(x.unposted) + ' of the month is not posted yet and can still change.');
   if (now.cash > 0) lines.push('- ' + money(now.cash) + ' of the month is cash taken out. The bank cannot see what it bought.');
+  if (x.ticked && x.ticked.count) lines.push('- ' + money(x.ticked.cents) + ' of the month is ' + plural(x.ticked.count, 'bill') + ' the owner ticked as paid and the bank does not show: counted at the amount typed, on the day of the tick.'
+    + (x.ticked.asks ? ' For ' + x.ticked.asks + ' of them the bank may show the same money too, so it may be in the month twice until the owner says which it is, on the Expenses screen.' : ''));
+  for (const gap of x.gaps || []) {
+    const what = whatOf(gap.what).toLowerCase();
+    lines.push('- **' + monthName(gap.ym) + ':** ' + (gap.kind === 'none' ? what + ' of ' + money(gap.cents) + ', due ' + date(gap.day) + ', is not marked as paid, so the month may read too low.'
+      : gap.kind === 'moved' ? what + ' of ' + money(gap.cents) + ', due ' + date(gap.day) + ', was marked as paid in another month and counts there.'
+        : what + ' was not followed by the app yet and is not in the month, unless the bank shows it.'));
+  }
   if (now.back > 0) lines.push('- ' + money(now.back) + ' came back in refunds for earlier purchases and is not taken off these totals.');
   if (last) lines.push('- Spending from an account that is not linked now is not here, so an earlier month can read lower than it was. Do not take a difference between two months for a change of habits without asking the owner.');
-  // the bills paid by hand are found in the due list; their bank entries, when the app matched them, stand under these two
-  if (b.due.some((d) => HOUSING.has(d.what)) && !now.groups.some((g) => g.rows.some((row) => row.key === 'housing'))) {
-    lines.push('- **Rent is not under necessities this month:** a bill the owner pays by hand and ticks off counts there only once the app finds the bank\'s own entry for it. It may be under cash taken out or no category yet, or have been paid from elsewhere. Ask before adding it on.');
+  if (b.due.some((d) => HOUSING.has(d.what)) && !(x.gaps || []).length && !now.groups.some((g) => g.rows.some((row) => row.key === 'housing'))) {
+    lines.push('- **Rent is not in this month yet:** a bill the owner pays by hand counts once they tick it, or once the bank shows it.');
+  }
+  if (x.plans && x.plans.length) {
+    lines.push('', '**Flexible plans this month** (what the owner means to spend; never counted as spending, as a bill or in the cash ahead)', '',
+      ...table(['What', 'Planned', 'Spent', 'Left', 'How'], x.plans.map((one) => [rowOf(one.key), money(one.cents), money(one.spent), one.left < 0 ? money(-one.left) + ' over' : money(one.left),
+        one.from === 'daily' ? 'the daily budget' : one.parts.map((part) => (one.parts.length > 1 || part.category !== one.key ? CATEGORIES[part.category].label + ': ' : '') + money(part.amount) + ' ' + phrase('exp.every.' + part.every, 'finance')
+          + (part.every === 'monthly' ? '' : ', ' + plural(part.times, 'time') + ' this month')).join('; ')])));
   }
   lines.push('', '**By category**', '');
   const keys = (group) => [...new Set(shown.flatMap((m) => m.groups.find((g) => g.key === group).rows.map((row) => row.key)))];
@@ -357,7 +370,7 @@ function expensesText(b) {
   }
   rows.push(['**All expenses**', ...shown.map((m) => '**' + money(m.cents) + '**')]);
   lines.push(...table(['Category', ...shown.map(heading)], rows));
-  lines.push('**Month by month**', '', ...table(['Month', 'All', 'Necessities and bills', 'Everyday', 'One-off', 'No category yet', 'Everyday, a day'], x.months.map((m) => [
+  lines.push('**Month by month**', '', ...table(['Month', 'All', 'Fixed', 'Flexible', 'One-off', 'No category yet', 'Flexible, a day'], x.months.map((m) => [
     heading(m), money(m.cents), money(centsIn(m, 'bills')), money(centsIn(m, 'everyday')), money(centsIn(m, 'oneoff')), money(centsIn(m, 'unfiled')), some(m.perDay, money)])));
   lines.push('**Day by day**, this month' + (last ? ' and last' : ''), '', ...table(['Day', 'Spent', 'Of it bills', 'Standing'], x.days.map((one) => [date(one.day), money(one.cents), one.bills === 0 ? '-' : money(one.bills), statusOf(one)])));
   return lines;

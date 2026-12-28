@@ -4,12 +4,13 @@
  * nothing else: no text anyone typed and none a bank or another app sent, so nothing such a text says can reach the reader
  * of the brief. The one exception is a stock's symbol, kept only when it has the shape of one (SYMBOL).
  *
- * Pure. Imports: the codes (schema, expenses, assess, inlets) and dates only.
+ * Pure. Imports: the codes (schema, expenses, spending, assess, inlets) and dates only.
  */
 
 import { ACCOUNT_TYPES, CATEGORIES } from './schema.js';
 import { isYmd } from './dates.js';
 import { BUNDLES, GROUPS } from './expenses.js';
+import { EVERY } from './spending.js';
 import { SYMBOLS } from './assess.js';
 import { INLET_KINDS } from './inlets.js';
 
@@ -107,20 +108,33 @@ const step = oneOf(new Set(SYMBOLS));
 const DAY = { day: isYmd, cents, est: flag, status };
 const MARK = shape({ count, cents: owed, kinds: list(shape({ kind: kindOfAccount, count, cents: owed }), 20) });
 
+const rowKey = (v) => category(v) || (typeof v === 'string' && Object.hasOwn(BUNDLES, v));
+const SPENT = {
+  months: list(shape({
+    ym: month, from: isYmd, to: isYmd, current: flag, partial: flag, days: count, cents, est: flag, perDay: or(cents), back: owed, cash: cents,
+    groups: list(shape({
+      key: oneOf(new Set(GROUPS)), cents,
+      rows: list(shape({ key: rowKey, cents, parts: list(shape({ category, cents }), 12) }), 60),
+    }), GROUPS.length),
+  }), 24),
+  days: list(shape({ ...DAY, bills: cents }), 62), today: shape(DAY), yesterday: shape(DAY), late: or(isYmd), unposted: cents,
+  due: list(shape({ day: isYmd, what: oneOf(DUE_CODES), cents: owed, overdue: flag }), 200), dueCents: owed, full: cents,
+};
+/** Expenses as the first builds of the screen wrote it, and with the ticked payments and the flexible plans beside it. */
+const EXPENSES = [shape(SPENT), shape({
+  ...SPENT,
+  ticked: shape({ count, cents, asks: count }),
+  gaps: list(shape({ ym: month, what: oneOf(DUE_CODES), kind: oneOf(new Set(['none', 'moved', 'before'])), cents: owed, day: or(isYmd) }), 60),
+  plans: list(shape({
+    key: rowKey, from: oneOf(new Set(['set', 'daily'])), cents: owed, spent: cents, left: cents,
+    parts: list(shape({ category, cents: owed, amount: owed, every: oneOf(new Set(EVERY)), times: count }), 12),
+  }), 60),
+})];
+
 /** What brief/2 adds (model/briefparts.js). */
 const MORE = {
   format: (v) => v === BRIEF_FORMAT,
-  expenses: shape({
-    months: list(shape({
-      ym: month, from: isYmd, to: isYmd, current: flag, partial: flag, days: count, cents, est: flag, perDay: or(cents), back: owed, cash: cents,
-      groups: list(shape({
-        key: oneOf(new Set(GROUPS)), cents,
-        rows: list(shape({ key: (v) => category(v) || (typeof v === 'string' && Object.hasOwn(BUNDLES, v)), cents, parts: list(shape({ category, cents }), 12) }), 60),
-      }), GROUPS.length),
-    }), 24),
-    days: list(shape({ ...DAY, bills: cents }), 62), today: shape(DAY), yesterday: shape(DAY), late: or(isYmd), unposted: cents,
-    due: list(shape({ day: isYmd, what: oneOf(DUE_CODES), cents: owed, overdue: flag }), 200), dueCents: owed, full: cents,
-  }),
+  expenses: (v) => EXPENSES.some((check) => check(v)),
   earns: shape({ cents: owed, yes: MARK, no: MARK, none: MARK }),
   now: cents,
   health: shape({ overall: step, networth: step, liquidity: step, debt: step, savings: step }),
