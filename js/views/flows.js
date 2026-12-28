@@ -164,7 +164,7 @@ function inOutSection(ctx, io, days) {
   if (p.before != null && p.now > 0 && !p.streams.some((one) => one.extra !== 0)) inNotes.push(say('flows.paydays.same', ctx.words, { paydays: paydayCount(p.now, ctx.words) }));
   const paydayNotes = paydayCaptions(p, days, ctx.words, ctx.state.accounts);
   const join = (parts) => parts.map((part, i) => html`${i ? ' · ' : ''}${part}`);
-  return html`<section class="band fl-io" aria-labelledby="fl-io-h">
+  return html`<section class="band fl-io" data-area="read" aria-labelledby="fl-io-h">
     <div class="sec-head">
       <h2 class="lab" id="fl-io-h"><b>${sayHtml('flows.io', ctx.words)}</b><i class="sep"></i>${sayHtml('flows.io.last', ctx.words, { days })}</h2>
     </div>
@@ -230,7 +230,7 @@ function queueSection(ctx, q, dq) {
   const items = nOut === 1 ? phrase('flows.queue.items.one', ctx.words) : say('flows.queue.items.many', ctx.words, { n: nOut });
   // money in first, under its own label, because deposits are few and each one is large; three a side from 720px
   const more = nIn > QUEUE_FIRST || nOut > QUEUE_FIRST;
-  return html`<section class="${cx('band fl-q', open && 'is-open', all && 'is-all', !n && 'is-empty')}" id="fl-q" aria-labelledby="fl-q-h">
+  return html`<section data-area="spend" class="${cx('band fl-q', open && 'is-open', all && 'is-all', !n && 'is-empty')}" id="fl-q" aria-labelledby="fl-q-h">
     <div class="sec-head fl-q-head">
       <h2 class="lab" id="fl-q-h" tabindex="-1"><b>${sayHtml('flows.queue', ctx.words)}</b><i class="sep"></i>${keep(say('flows.queue.count', ctx.words, { in: nIn, out: nOut }))}</h2>
       ${n ? html`<button class="btn-link fl-q-toggle" type="button" data-action="flows.queue" aria-expanded="${open ? 'true' : 'false'}" aria-controls="fl-q-body">${open ? sayHtml('flows.queue.close', ctx.words) : html`${sayHtml('flows.queue.open', ctx.words)} ›`}</button>` : ''}
@@ -279,9 +279,9 @@ function wentSection(ctx, went, days, plan) {
       <span class="lab">${say('flows.io.last', ctx.words, { days })}</span>
     </div>`;
   if (!went.groups.length) {
-    return html`<section class="band fl-went" aria-labelledby="fl-went-h">${head}<p class="cap">${sayHtml('flows.went.none', ctx.words, { days })}</p></section>`;
+    return html`<section class="band fl-went" data-area="spend" aria-labelledby="fl-went-h">${head}<p class="cap">${sayHtml('flows.went.none', ctx.words, { days })}</p></section>`;
   }
-  return html`<section class="band fl-went" aria-labelledby="fl-went-h">${head}
+  return html`<section class="band fl-went" data-area="spend" aria-labelledby="fl-went-h">${head}
     <div class="fl-groups">
       ${went.groups.map((group) => html`<div class="fl-grp" data-key="${group.klass}">
         <p class="fl-grp-head">
@@ -353,7 +353,7 @@ function leaksSection(ctx, l, days) {
     const detail = sayHtml('flows.leak.still.detail', ctx.words, { amount: amt(c.cents, { est: c.est }), date: nearDate(ctx.today, c.day), cut: nearDate(ctx.today, c.cut) });
     rows.push(leakRow('still:' + c.id, html`${sayHtml('flows.leak.still', ctx.words)} · ${c.name}`, detail, leakFig(c.cents, c.est), yearFig(c.year)));
   }
-  return html`<section class="band fl-leaks" aria-labelledby="fl-leaks-h">
+  return html`<section class="band fl-leaks" data-area="spend" aria-labelledby="fl-leaks-h">
     <div class="sec-head">
       <h2 class="lab" id="fl-leaks-h"><b>${sayHtml('flows.leaks', ctx.words)}</b><i class="sep"></i>${sayHtml('flows.leaks.note', ctx.words)}</h2>
       <span class="lab fl-leak-cols"><span>${say('flows.io.last', ctx.words, { days })}</span><span>${say('flows.leaks.year', ctx.words)}</span></span>

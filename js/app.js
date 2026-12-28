@@ -122,6 +122,14 @@ const SHEETS = {
   words: { render: wordsSheet, label: wordsLabel },
 };
 
+/**
+ * The subject each screen and each sheet belongs to, for the colour of its section bars (css/blocks.css): what you have
+ * (worth), what you spend (spend), bills, pay and income (plan), how it is going (read), the app itself (ref). A section
+ * about another subject than its screen's carries a data-area of its own.
+ */
+const VIEW_AREAS = { board: 'worth', scoresheet: 'spend', material: 'worth', investments: 'worth', book: 'plan', flows: 'plan', analysis: 'read', settings: 'ref', connect: 'ref' };
+const SHEET_AREAS = { move: 'spend', plan: 'spend', sweep: 'spend', tx: 'spend', day: 'spend', habit: 'spend', account: 'worth', stock: 'worth', worth: 'worth', recurring: 'plan', stream: 'plan', inlet: 'plan', words: 'ref' };
+
 const NOTE_MEMORY_DAYS = 14;
 const WIDE = '(min-width: 900px)';
 /** How often an open, visible page runs a sharing round by itself. */
@@ -485,6 +493,7 @@ function render() {
 
 function draw(ctx, { ready, viewId, view, framed }) {
   els.page.setAttribute('data-view', viewId);
+  els.page.setAttribute('data-area', VIEW_AREAS[viewId] || 'ref');
   for (const el of [els.page, els.sheetHost]) {
     if (ctx.state.settings.cover) el.setAttribute('data-cover', '');
     else el.removeAttribute('data-cover');
@@ -499,6 +508,7 @@ function draw(ctx, { ready, viewId, view, framed }) {
 
   const sheet = ctx.route.sheet && SHEETS[ctx.route.sheet.name];
   if (sheet) {
+    els.sheetHost.setAttribute('data-area', SHEET_AREAS[ctx.route.sheet.name] || 'ref');
     const label = typeof sheet.label === 'function' ? sheet.label(ctx, ctx.route.sheet.params) : sheet.label;
     showSheet(guarded(() => sheet.render(ctx, ctx.route.sheet.params), label), { label });
   } else {

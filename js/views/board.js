@@ -868,6 +868,14 @@ function crosstableBlock(ctx, v) {
 
 /* ------------------------------------------------------- E. the position */
 
+const GOOD_SYMBOLS = new Set(['winning', 'clear_plus', 'slight_plus']);
+const POOR_SYMBOLS = new Set(['slight_minus', 'clear_minus', 'losing']);
+
+/** Which way a reading leans, for the colour of its tag: green, red, or no colour (even, or not read yet). */
+function readingOf(symbol) {
+  return GOOD_SYMBOLS.has(symbol) ? 'good' : POOR_SYMBOLS.has(symbol) ? 'poor' : 'even';
+}
+
 function positionBlock(ctx) {
   const a = ctx.d.assessment;
   const factors = [a.material, a.time, a.structure, a.initiative];
@@ -875,7 +883,7 @@ function positionBlock(ctx) {
     <div class="sec-head"><h2 class="lab" id="b-pos"><b>${sayHtml('board.position', ctx.words)}</b><i class="sep"></i>assessment</h2></div>
     <div class="verdict">${evalGlyph(a.symbol, { words: ctx.words })}<p>${figText(a.sentence)}</p></div>
     <dl class="factors">
-      ${factors.map((f) => html`<div class="factor" data-key="${f.key}">
+      ${factors.map((f) => html`<div class="factor" data-key="${f.key}" data-read="${readingOf(f.symbol)}">
         <span class="factor-sym">${evalGlyph(f.symbol, { decorative: true, words: ctx.words })}${f.timeTrouble ? html`<span class="spot">${timeTroubleGlyph({ decorative: true, words: ctx.words })}</span>` : ''}</span>
         <dt class="factor-title lab"><b>${f.title}</b> <i>${String(f.label).toLowerCase()}${f.timeTrouble ? say('board.factor.tt', ctx.words) : ''}</i></dt>
         <dd>${figText(f.sentence)}</dd>
@@ -943,7 +951,7 @@ function incomeRows(ctx) {
 function askBand(ctx) {
   const asked = incomeRows(ctx);
   if (!asked.length) return '';
-  return html`<section class="band board-ask" aria-labelledby="b-ask">
+  return html`<section class="band board-ask" data-area="plan" aria-labelledby="b-ask">
     <div class="sec-head"><h2 class="lab" id="b-ask"><b>To answer</b><i class="sep"></i>reported income</h2><span class="lab">${plural(asked.length, 'question', 'questions')}</span></div>
     <ol class="notes">${asked.map((q, i) => html`<li class="note" data-key="${q.key}">
       <b class="note-n">${i + 1}</b><span class="note-text" id="b-ask-${i + 1}">${q.text}</span>
@@ -1212,31 +1220,31 @@ function wideBoard(ctx, v) {
   return html`<div class="board">
     <h1 class="vh">${sayHtml('board.title', ctx.words, { date: fmtDate(ctx.today, 'long') })}</h1>
     <div class="cols">
-      <section class="col col-8 hero" aria-labelledby="b-nw">${heroMain(ctx, v)}${accountBand(ctx, 'board-acct')}${heroMore(ctx, v)}</section>
-      <section class="col col-4 clock" aria-labelledby="b-clock">${clockMain(ctx, v)}<div class="clock-reserve">${reserveBlock(ctx)}</div>${v.pay ? html`<section class="board-pay-col" aria-labelledby="b-pay">${payBlock(ctx, v)}</section>` : ''}</section>
+      <section class="col col-8 hero" data-area="worth" aria-labelledby="b-nw">${heroMain(ctx, v)}${accountBand(ctx, 'board-acct')}${heroMore(ctx, v)}</section>
+      <section class="col col-4 clock" data-area="worth" aria-labelledby="b-clock">${clockMain(ctx, v)}<div class="clock-reserve">${reserveBlock(ctx)}</div>${v.pay ? html`<section class="board-pay-col" data-area="plan" aria-labelledby="b-pay">${payBlock(ctx, v)}</section>` : ''}</section>
     </div>
     <div class="cols">
       <div class="col col-5">
-        <section class="band" aria-labelledby="b-today">${v.matchOn ? todayBlock(ctx, v) : prematchBlock(ctx, v)}</section>
-        ${last ? html`<section class="band" aria-labelledby="b-last">${last}</section>` : ''}
+        <section class="band" data-area="spend" aria-labelledby="b-today">${v.matchOn ? todayBlock(ctx, v) : prematchBlock(ctx, v)}</section>
+        ${last ? html`<section class="band" data-area="spend" aria-labelledby="b-last">${last}</section>` : ''}
       </div>
-      <section class="col col-4" aria-labelledby="b-pos">${positionBlock(ctx)}</section>
+      <section class="col col-4" data-area="read" aria-labelledby="b-pos">${positionBlock(ctx)}</section>
       <div class="col col-3">
-        <section class="band" aria-labelledby="b-notes">${notesBlock(ctx)}</section>
-        <section class="band" aria-labelledby="b-princ">${principlesBlock(ctx)}</section>
+        <section class="band" data-area="read" aria-labelledby="b-notes">${notesBlock(ctx)}</section>
+        <section class="band" data-area="spend" aria-labelledby="b-princ">${principlesBlock(ctx)}</section>
       </div>
     </div>
     ${askBand(ctx)}
-    <section class="band" aria-labelledby="b-recent">${recentBlock(ctx, v)}${fileLine(ctx)}</section>
-    <div class="band">${crosstableBlock(ctx, v)}</div>
+    <section class="band" data-area="spend" aria-labelledby="b-recent">${recentBlock(ctx, v)}${fileLine(ctx)}</section>
+    <div class="band" data-area="spend">${crosstableBlock(ctx, v)}</div>
     <div class="cols">
-      <section class="col col-8" aria-labelledby="b-figs">${figuresBlock(ctx, v)}</section>
+      <section class="col col-8" data-area="read" aria-labelledby="b-figs">${figuresBlock(ctx, v)}</section>
       <div class="col col-4">
-        ${card ? html`<section class="band" aria-labelledby="b-card">${card}</section>` : ''}
-        <section class="band" aria-labelledby="b-ladder">${ladderBlock(ctx)}</section>
+        ${card ? html`<section class="band" data-area="worth" aria-labelledby="b-card">${card}</section>` : ''}
+        <section class="band" data-area="plan" aria-labelledby="b-ladder">${ladderBlock(ctx)}</section>
       </div>
     </div>
-    <section class="band pb-0" aria-label="Key to symbols">${keyBlock(ctx.words)}</section>
+    <section class="band pb-0" data-area="ref" aria-label="Key to symbols">${keyBlock(ctx.words)}</section>
   </div>`;
 }
 
@@ -1245,30 +1253,30 @@ function narrowBoard(ctx, v) {
   const card = cardBlock(ctx, v);
   return html`<div class="board board-narrow">
     <h1 class="vh">${sayHtml('board.title', ctx.words, { date: fmtDate(ctx.today, 'long') })}</h1>
-    <section class="band hero board-top" aria-labelledby="b-nw">${heroMain(ctx, v)}</section>
+    <section class="band hero board-top" data-area="worth" aria-labelledby="b-nw">${heroMain(ctx, v)}</section>
     ${accountBand(ctx, 'band board-acct')}
-    <section class="band clock board-top" aria-labelledby="b-clock">${clockMain(ctx, v)}</section>
-    ${v.pay ? html`<section class="band board-pay-band" aria-labelledby="b-pay">${payBlock(ctx, v)}</section>` : ''}
-    <section class="band" aria-labelledby="b-today">${v.matchOn ? todayBlock(ctx, v) : prematchBlock(ctx, v)}</section>
+    <section class="band clock board-top" data-area="worth" aria-labelledby="b-clock">${clockMain(ctx, v)}</section>
+    ${v.pay ? html`<section class="band board-pay-band" data-area="plan" aria-labelledby="b-pay">${payBlock(ctx, v)}</section>` : ''}
+    <section class="band" data-area="spend" aria-labelledby="b-today">${v.matchOn ? todayBlock(ctx, v) : prematchBlock(ctx, v)}</section>
     ${askBand(ctx)}
-    <section class="band" aria-labelledby="b-recent">${recentBlock(ctx, v)}${fileLine(ctx)}</section>
-    ${last ? html`<section class="band" aria-labelledby="b-last">${last}</section>` : ''}
-    <section class="band" aria-labelledby="b-material">
+    <section class="band" data-area="spend" aria-labelledby="b-recent">${recentBlock(ctx, v)}${fileLine(ctx)}</section>
+    ${last ? html`<section class="band" data-area="spend" aria-labelledby="b-last">${last}</section>` : ''}
+    <section class="band" data-area="worth" aria-labelledby="b-material">
       <div class="sec-head"><h2 class="lab" id="b-material"><b>Net worth</b><i class="sep"></i>what it is made of</h2></div>
       ${heroMore(ctx, v)}
     </section>
-    <section class="band clock" aria-labelledby="b-reserve">
+    <section class="band clock" data-area="worth" aria-labelledby="b-reserve">
       <div class="sec-head"><h2 class="lab" id="b-reserve"><b>Cash on hand</b><i class="sep"></i>${sayHtml('board.reserve.head', ctx.words)}</h2><span class="lab">${sayHtml('board.reserve.note', ctx.words)}</span></div>
       <div class="board-reserve">${reserveBlock(ctx)}</div>
     </section>
-    <section class="band" aria-labelledby="b-pos">${positionBlock(ctx)}</section>
-    <section class="band" aria-labelledby="b-notes">${notesBlock(ctx)}</section>
-    <section class="band" aria-labelledby="b-princ">${principlesBlock(ctx)}</section>
-    <div class="band">${crosstableBlock(ctx, v)}</div>
-    <section class="band" aria-labelledby="b-figs">${figuresBlock(ctx, v)}</section>
-    ${card ? html`<section class="band" aria-labelledby="b-card">${card}</section>` : ''}
-    <section class="band" aria-labelledby="b-ladder">${ladderBlock(ctx)}</section>
-    <section class="band pb-0" aria-label="Key to symbols">${keyBlock(ctx.words)}</section>
+    <section class="band" data-area="read" aria-labelledby="b-pos">${positionBlock(ctx)}</section>
+    <section class="band" data-area="read" aria-labelledby="b-notes">${notesBlock(ctx)}</section>
+    <section class="band" data-area="spend" aria-labelledby="b-princ">${principlesBlock(ctx)}</section>
+    <div class="band" data-area="spend">${crosstableBlock(ctx, v)}</div>
+    <section class="band" data-area="read" aria-labelledby="b-figs">${figuresBlock(ctx, v)}</section>
+    ${card ? html`<section class="band" data-area="worth" aria-labelledby="b-card">${card}</section>` : ''}
+    <section class="band" data-area="plan" aria-labelledby="b-ladder">${ladderBlock(ctx)}</section>
+    <section class="band pb-0" data-area="ref" aria-label="Key to symbols">${keyBlock(ctx.words)}</section>
   </div>`;
 }
 

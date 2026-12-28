@@ -32,6 +32,22 @@
   --bar-edge: #1B1814;
   --scrim: rgba(27, 24, 20, .42);
 
+  /* blocks (css/blocks.css): every section is a block on the page, opened by a solid bar in the colour of its subject */
+  --panel: #FFFCF5;        /* the block */
+  --panel-2: #F2EADA;      /* a strip inside a block: key figures, sub-headings, table heads */
+  --panel-edge: #BFB299;   /* the block's outline */
+  --panel-rule: #CFC4AE;   /* the rule between two rows of a block */
+  --plate: #1B1814;        /* the headline box: the opposite of the block, so the one sentence that matters stands out */
+  --plate-ink: #FFFDF7;
+  --plate-ink-2: #D8CFBD; --plate-spot: #F0826A; --plate-gain: #9CC7A9;
+  /* the subjects: a bar colour that holds white type, and (--area-*-t) the same hue for type on a block */
+  --area-worth: #24598A; --area-worth-t: #24598A;   /* blue: what you have and owe */
+  --area-spend: #8C5410; --area-spend-t: #85500F;   /* amber: what you spend */
+  --area-plan: #6B4284;  --area-plan-t: #6B4284;    /* violet: bills, pay and income */
+  --area-read: #1C6A66;  --area-read-t: #1C6662;    /* teal: how it is going */
+  --area-ref: #55504A;   --area-ref-t: #55504A;     /* grey: the app itself */
+  --bar-ink: #FFFDF7; --bar-ink-2: #FAF4E8;
+
   /* type families (Apple system fonts first; graceful elsewhere) */
   --f-display: "Didot", "Bodoni 72", "Big Caslon", "Baskerville", Georgia, "Times New Roman", serif;       /* wordmark, hero figure, big titles */
   --f-figure: "Bodoni 72", "Didot", "Big Caslon", "Baskerville", Georgia, "Times New Roman", serif;        /* all other figures */
@@ -89,6 +105,10 @@
     --tone-grn-hi: #C3F1CE; --tone-grn-lo: #6DC38B;
     --bar-white: #ECE4D3; --bar-black: #070605; --bar-edge: #9C9381;
     --scrim: rgba(0, 0, 0, .6);
+    --panel: #221F18; --panel-2: #2D281F; --panel-edge: #5C5546; --panel-rule: #4F493C;
+    --plate: #F6F0E2; --plate-ink: #1B1814; --plate-ink-2: #4A433A; --plate-spot: #B3311D; --plate-gain: #2C5B41;
+    --area-worth: #2E6CA3; --area-spend: #985D15; --area-plan: #7C529E; --area-read: #1F7771; --area-ref: #655F57;
+    --area-worth-t: #93C3EC; --area-spend-t: #F0BE6A; --area-plan-t: #D3ADE8; --area-read-t: #86D2CA; --area-ref-t: #CFC7B7;
     color-scheme: dark;
   }
 }
@@ -101,5 +121,9 @@
   --tone-grn-hi: #C3F1CE; --tone-grn-lo: #6DC38B;
   --bar-white: #ECE4D3; --bar-black: #070605; --bar-edge: #9C9381;
   --scrim: rgba(0, 0, 0, .6);
+  --panel: #221F18; --panel-2: #2D281F; --panel-edge: #5C5546; --panel-rule: #4F493C;
+  --plate: #F6F0E2; --plate-ink: #1B1814; --plate-ink-2: #4A433A; --plate-spot: #B3311D; --plate-gain: #2C5B41;
+  --area-worth: #2E6CA3; --area-spend: #985D15; --area-plan: #7C529E; --area-read: #1F7771; --area-ref: #655F57;
+  --area-worth-t: #93C3EC; --area-spend-t: #F0BE6A; --area-plan-t: #D3ADE8; --area-read-t: #86D2CA; --area-ref-t: #CFC7B7;
   color-scheme: dark;
 }
