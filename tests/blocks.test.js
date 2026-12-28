@@ -69,7 +69,7 @@ test('every screen and every sheet has a subject the stylesheet knows', () => {
 });
 
 test('a section that names its own subject names one the stylesheet knows', () => {
-  for (const file of ['board', 'flows', 'inflows', 'flowplan', 'analysis', 'material', 'book', 'scoresheet', 'investments', 'settings']) {
+  for (const file of ['board', 'expenses', 'flows', 'inflows', 'flowplan', 'analysis', 'material', 'book', 'scoresheet', 'investments', 'settings']) {
     for (const m of read('js/views/' + file + '.js').matchAll(/data-area="([^"]*)"/g)) assert.ok(AREAS.includes(m[1]), file + ': ' + m[1]);
   }
 });

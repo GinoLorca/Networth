@@ -62,19 +62,19 @@
 @media (min-width: 1100px) { .sec-head > .lab:first-child b, .sec-head > .inv-title { font-size: 1.125rem; } }
 
 /* A second heading inside a block is a quiet strip with an edge in the subject's colour, never a second bar. */
-:is(.sec-head ~ .sec-head, .ss-head .xt .sec-head, .board-pay-col .sec-head, .hero > .board-acct .sec-head, figcaption.sec-head) {
+:is(.sec-head ~ .sec-head, .sec-head:has(> h3), .ss-head .xt .sec-head, .board-pay-col .sec-head, .hero > .board-acct .sec-head, figcaption.sec-head) {
   --ink: inherit; --ink-2: inherit; --ink-3: inherit; --spot: inherit; --hair: inherit;
   margin: 18px 0 10px; background: none; color: var(--ink);
 }
-:is(.sec-head ~ .sec-head, .ss-head .xt .sec-head, .board-pay-col .sec-head, .hero > .board-acct .sec-head, figcaption.sec-head),
-:is(#view, .sheet-body) :is(.rows-title, .fl-grp-head, .an-sub, .hb-sub, .wd-head) {
+:is(.sec-head ~ .sec-head, .sec-head:has(> h3), .ss-head .xt .sec-head, .board-pay-col .sec-head, .hero > .board-acct .sec-head, figcaption.sec-head),
+:is(#view, .sheet-body) :is(.rows-title, .fl-grp-head, .exp-head, .an-sub, .hb-sub, .wd-head) {
   min-height: 34px; padding: 7px 10px 6px 10px; border-top: 0; border-left: 4px solid var(--area-t);
   background-color: var(--panel-2);
 }
-:is(.sec-head ~ .sec-head, .ss-head .xt .sec-head, .board-pay-col .sec-head, .hero > .board-acct .sec-head, figcaption.sec-head) > .lab:first-child b,
-:is(#view, .sheet-body) :is(.rows-title, .fl-grp-head, .an-sub, .hb-sub, .wd-head):is(.lab, :has(.lab)) { color: var(--area-t); }
-:is(#view, .sheet-body) :is(.rows-title, .fl-grp-head, .an-sub, .hb-sub, .wd-head) :is(b, .lab b) { color: var(--area-t); font-size: .875rem; font-weight: 700; letter-spacing: .1em; }
-:is(.sec-head ~ .sec-head, .ss-head .xt .sec-head, .board-pay-col .sec-head, .hero > .board-acct .sec-head, figcaption.sec-head) > .lab:first-child b { font-size: .9375rem; }
+:is(.sec-head ~ .sec-head, .sec-head:has(> h3), .ss-head .xt .sec-head, .board-pay-col .sec-head, .hero > .board-acct .sec-head, figcaption.sec-head) > .lab:first-child b,
+:is(#view, .sheet-body) :is(.rows-title, .fl-grp-head, .exp-head, .an-sub, .hb-sub, .wd-head):is(.lab, :has(.lab)) { color: var(--area-t); }
+:is(#view, .sheet-body) :is(.rows-title, .fl-grp-head, .exp-head, .an-sub, .hb-sub, .wd-head) :is(b, .lab b) { color: var(--area-t); font-size: .875rem; font-weight: 700; letter-spacing: .1em; }
+:is(.sec-head ~ .sec-head, .sec-head:has(> h3), .ss-head .xt .sec-head, .board-pay-col .sec-head, .hero > .board-acct .sec-head, figcaption.sec-head) > .lab:first-child b { font-size: .9375rem; }
 
 /* ------------------------------------------------------------------- plate */
 
@@ -185,3 +185,9 @@ dialog.sheet .sheet-x, dialog.sheet .sheet-x:hover { background: none; color: va
 #view .earn-part + .earn-part, #view .earn-none + .earn-part { margin-top: 14px; }
 #view .earn-part > summary { padding-inline: 24px 10px; background-color: var(--panel-2); border-left: 4px solid var(--area-t); }
 #view .earn-part > summary::before { left: 8px; }
+
+/* -------------------------------------------------------------- expenses */
+
+#view .exp-head { margin-top: 14px; }
+#view .exp-total { margin-inline: calc(-1 * var(--pad)); padding-inline: var(--pad); border-top: 2px solid var(--area-line); background-color: var(--panel-2); }
+.exp-total .lab, .exp-total b { color: var(--ink); }

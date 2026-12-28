@@ -192,7 +192,7 @@ export function expensesHead(ctx, days) {
 export function monthSection(ctx, days, plan) {
   const m = monthExpenses(ctx.state, ctx.now, { ledger: ctx.d.ledger, day: ctx.route.params && ctx.route.params.day });
   const targets = new Map(plan.targets.map((one) => [one.category, one]));
-  return html`<section class="band fl-went exp" aria-labelledby="fl-went-h">${expensesHead(ctx, days)}
+  return html`<section class="band fl-went exp" aria-labelledby="fl-went-h" data-area="spend">${expensesHead(ctx, days)}
     ${summary(ctx, m)}
     <div class="exp-parts">
       ${table(ctx, m, targets)}
