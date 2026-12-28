@@ -3,8 +3,8 @@
  *
  *   1  Every section is a BLOCK: its own ground, an outline, and open space before the next one.
  *   2  A block opens with a solid BAR holding its name (.sec-head). The bar's colour is its subject, the same on
- *      every screen: blue what you have and owe · amber what you spend · violet bills, pay and income · teal how it
- *      is going · grey the app itself. (tokens.css --area-*; js/app.js VIEW_AREAS; data-area on a section of another
+ *      every screen: what you have and owe · what you spend · bills, pay and income · how it is going · the app itself.
+ *      The bar is a soft gradient between two ends of that one colour. (tokens.css --area-*; js/app.js VIEW_AREAS; data-area on a section of another
  *      subject than its screen's.)
  *   3  The one line that matters most is a PLATE: a box in the opposite of the block, white at night, black on paper
  *      (.title and .verdict directly in a block).
@@ -16,11 +16,11 @@
  * Inside a block --paper and --paper-2 are the block's own grounds, so whatever is painted with them still blends in.
  */
 
-[data-area="worth"] { --area: var(--area-worth); --area-t: var(--area-worth-t); }
-[data-area="spend"] { --area: var(--area-spend); --area-t: var(--area-spend-t); }
-[data-area="plan"] { --area: var(--area-plan); --area-t: var(--area-plan-t); }
-[data-area="read"] { --area: var(--area-read); --area-t: var(--area-read-t); }
-[data-area="ref"] { --area: var(--area-ref); --area-t: var(--area-ref-t); }
+[data-area="worth"] { --area: var(--area-worth); --area-2: var(--area-worth-2); --area-line: var(--area-worth-line); --area-t: var(--area-worth-t); --glow: var(--area-worth-glow); }
+[data-area="spend"] { --area: var(--area-spend); --area-2: var(--area-spend-2); --area-line: var(--area-spend-line); --area-t: var(--area-spend-t); --glow: var(--area-spend-glow); }
+[data-area="plan"] { --area: var(--area-plan); --area-2: var(--area-plan-2); --area-line: var(--area-plan-line); --area-t: var(--area-plan-t); --glow: var(--area-plan-glow); }
+[data-area="read"] { --area: var(--area-read); --area-2: var(--area-read-2); --area-line: var(--area-read-line); --area-t: var(--area-read-t); --glow: var(--area-read-glow); }
+[data-area="ref"] { --area: var(--area-ref); --area-2: var(--area-ref-2); --area-line: var(--area-ref-line); --area-t: var(--area-ref-t); --glow: var(--area-ref-glow); }
 
 :root { --gut: 10px; --pad: 14px; --gap: 18px; }
 @media (min-width: 720px) { :root { --gut: 24px; --pad: 20px; --gap: 22px; } }
@@ -38,7 +38,8 @@
 
 #view :is(.band, .col:not(:has(> .band)), .ss-side, .ss-main) {
   --paper: var(--panel); --paper-2: var(--panel-2); --hair: var(--panel-rule); --chart-bg: var(--panel);
-  min-width: 0; padding: 0 var(--pad) 18px; border: 1px solid var(--panel-edge); background-color: var(--panel);
+  min-width: 0; padding: 0 var(--pad) 18px; border: 1px solid var(--panel-edge); background: var(--panel) linear-gradient(180deg, var(--glow), var(--panel)) no-repeat 0 0 / 100% 190px;
+  box-shadow: var(--panel-lift);
 }
 /* columns inside a block are parts of it, not blocks */
 #view .band .cols { gap: 0; }
@@ -49,11 +50,13 @@
 .sec-head {
   --ink: var(--bar-ink); --ink-2: var(--bar-ink-2); --ink-3: var(--bar-ink-2); --spot: var(--bar-ink); --hair: var(--bar-ink-2);
   align-items: center; margin: 0 calc(-1 * var(--pad)) 14px; padding: 9px var(--pad); min-height: 44px;
-  background-color: var(--area); color: var(--ink);
+  background: var(--bar-fill); color: var(--ink);
 }
+[data-area] { --bar-fill: linear-gradient(90deg, var(--area-line), transparent 82%) no-repeat 0 0 / 100% 2px, linear-gradient(180deg, var(--area), var(--area-2)); }
 .sec-head > .lab:first-child { font-size: .8125rem; letter-spacing: .09em; line-height: 1.25; }
 .sec-head > .lab:first-child b { font-size: 1.0625rem; font-weight: 700; letter-spacing: .07em; }
 .sec-head > .inv-title { font-family: var(--f-label); font-size: 1.0625rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+.sec-head > .lab:first-child b, .sec-head > .inv-title { color: var(--area-t); }
 .sec-head > .cap { color: var(--ink-2); }
 .sec-head :is(.btn-link, .linkbtn) { margin-block: 0; }
 @media (min-width: 1100px) { .sec-head > .lab:first-child b, .sec-head > .inv-title { font-size: 1.125rem; } }
@@ -61,7 +64,7 @@
 /* A second heading inside a block is a quiet strip with an edge in the subject's colour, never a second bar. */
 :is(.sec-head ~ .sec-head, .ss-head .xt .sec-head, .board-pay-col .sec-head, .hero > .board-acct .sec-head, figcaption.sec-head) {
   --ink: inherit; --ink-2: inherit; --ink-3: inherit; --spot: inherit; --hair: inherit;
-  margin: 18px 0 10px; color: var(--ink);
+  margin: 18px 0 10px; background: none; color: var(--ink);
 }
 :is(.sec-head ~ .sec-head, .ss-head .xt .sec-head, .board-pay-col .sec-head, .hero > .board-acct .sec-head, figcaption.sec-head),
 :is(#view, .sheet-body) :is(.rows-title, .fl-grp-head, .an-sub, .hb-sub, .wd-head) {
@@ -77,7 +80,7 @@
 
 :is(.band, .col) > :is(.title, .verdict) {
   --ink: var(--plate-ink); --ink-2: var(--plate-ink-2); --ink-3: var(--plate-ink-2); --spot: var(--plate-spot); --loss: var(--plate-spot); --gain: var(--plate-gain);
-  margin: 0 calc(-1 * var(--pad)) 14px; padding: 14px var(--pad) 15px; background-color: var(--plate); color: var(--ink);
+  margin: 0 calc(-1 * var(--pad)) 14px; padding: 14px var(--pad) 15px; background: linear-gradient(115deg, var(--plate), var(--plate-2)); color: var(--ink);
 }
 :is(.band, .col) > .sec-head + :is(.title, .verdict) { margin-top: -14px; }   /* it stands on the bar: one heading, the name and what it says */
 .verdict { align-items: center; }
@@ -155,9 +158,9 @@ dialog.sheet {
   --paper: var(--panel); --paper-2: var(--panel-2); --hair: var(--panel-rule); --chart-bg: var(--panel); --pad: var(--sheet-pad);
   border-color: var(--panel-edge); border-top: 0;
 }
-dialog.sheet > .sheet-frame::before { border-bottom: 0; background: var(--area); }
+dialog.sheet > .sheet-frame::before { border-bottom: 0; background: var(--bar-fill); }
 dialog.sheet .sheet-grab::before { background: var(--bar-ink); }
-dialog.sheet .sheet-x, dialog.sheet .sheet-x:hover { background: var(--area); color: var(--bar-ink); }
+dialog.sheet .sheet-x, dialog.sheet .sheet-x:hover { background: none; color: var(--bar-ink); }
 .sheet-body > .sheet-head, .sheet-body > .sheet-title {
   --ink: var(--plate-ink); --ink-2: var(--plate-ink-2); --spot: var(--plate-spot); --loss: var(--plate-spot); --gain: var(--plate-gain);
   margin: 0 calc(-1 * var(--pad)); padding: 14px var(--pad) 0; background-color: var(--plate); color: var(--ink-2);
@@ -175,7 +178,7 @@ dialog.sheet .sheet-x, dialog.sheet .sheet-x:hover { background: var(--area); co
 .earn-tag[data-earns="no"] { border-color: var(--panel-edge); color: var(--ink-2); }
 .earn-said {
   --ink: var(--plate-ink); --spot: var(--plate-spot);
-  margin-bottom: var(--s-3); padding: 12px 14px 13px; background-color: var(--plate); color: var(--ink);
+  margin-bottom: var(--s-3); padding: 12px 14px 13px; background: linear-gradient(115deg, var(--plate), var(--plate-2)); color: var(--ink);
 }
 .earn-bar > .is-yes { background: var(--area-t); }
 #view .earn-part { border-bottom: 0; }

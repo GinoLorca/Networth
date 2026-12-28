@@ -1224,15 +1224,13 @@ function wideBoard(ctx, v) {
       <section class="col col-4 clock" aria-labelledby="b-clock">${clockMain(ctx, v)}<div class="clock-reserve">${reserveBlock(ctx)}</div>${v.pay ? html`<section class="board-pay-col" data-area="plan" aria-labelledby="b-pay">${payBlock(ctx, v)}</section>` : ''}</section>
     </div>
     <div class="cols">
-      <div class="col col-5">
-        <section class="band" aria-labelledby="b-today" data-area="spend">${v.matchOn ? todayBlock(ctx, v) : prematchBlock(ctx, v)}</section>
-        ${last ? html`<section class="band" aria-labelledby="b-last" data-area="spend">${last}</section>` : ''}
-      </div>
-      <section class="col col-4" aria-labelledby="b-pos" data-area="read">${positionBlock(ctx)}</section>
-      <div class="col col-3">
-        <section class="band" aria-labelledby="b-notes" data-area="read">${notesBlock(ctx)}</section>
-        <section class="band" aria-labelledby="b-princ" data-area="spend">${principlesBlock(ctx)}</section>
-      </div>
+      <section class="col col-6" aria-labelledby="b-today" data-area="spend">${v.matchOn ? todayBlock(ctx, v) : prematchBlock(ctx, v)}</section>
+      <section class="col col-6" aria-labelledby="b-pos" data-area="read">${positionBlock(ctx)}</section>
+    </div>
+    <div class="cols">
+      ${last ? html`<section class="col col-5" aria-labelledby="b-last" data-area="spend">${last}</section>` : ''}
+      <section class="${cx('col', last ? 'col-4' : 'col-8')}" aria-labelledby="b-notes" data-area="read">${notesBlock(ctx)}</section>
+      <section class="${cx('col', last ? 'col-3' : 'col-4')}" aria-labelledby="b-princ" data-area="spend">${principlesBlock(ctx)}</section>
     </div>
     ${askBand(ctx)}
     <section class="band" aria-labelledby="b-recent" data-area="spend">${recentBlock(ctx, v)}${fileLine(ctx)}</section>

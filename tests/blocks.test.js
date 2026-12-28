@@ -11,6 +11,8 @@ const tokens = read('css/tokens.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const blocks = read('css/blocks.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const app = read('js/app.js');
 
+/** The name on a bar is set in the subject's own hue (else in the bar's ink). */
+const named = /\.sec-head > \.inv-title \{ color: var\(--area-t\); \}/.test(blocks);
 const AREAS = ['worth', 'spend', 'plan', 'read', 'ref'];
 
 function declared(head) {
@@ -41,11 +43,12 @@ test('type is readable on every ground of a block, in both themes', () => {
   for (const [name, t] of Object.entries(themes)) {
     const pairs = [];
     for (const area of AREAS) {
-      for (const ink of ['--bar-ink', '--bar-ink-2']) pairs.push([ink, '--area-' + area]);
-      for (const ground of ['--panel', '--panel-2']) pairs.push(['--area-' + area + '-t', ground]);
+      // a bar is a gradient between two ends: type is read against each of them
+      for (const ink of ['--bar-ink', '--bar-ink-2', '--area-' + area + '-t']) for (const end of ['', '-2']) if (!ink.endsWith('-t') || named) pairs.push([ink, '--area-' + area + end]);
+      for (const ground of ['--panel', '--panel-2', '--area-' + area + '-glow']) pairs.push(['--area-' + area + '-t', ground]);
     }
     for (const ink of ['--ink', '--ink-2', '--ink-3', '--spot', '--gain', '--loss']) for (const ground of ['--panel', '--panel-2']) pairs.push([ink, ground]);
-    for (const ink of ['--plate-ink', '--plate-ink-2', '--plate-spot', '--plate-gain']) pairs.push([ink, '--plate']);
+    for (const ink of ['--plate-ink', '--plate-ink-2', '--plate-spot', '--plate-gain']) for (const end of ['--plate', '--plate-2']) pairs.push([ink, end]);
     for (const [ink, ground] of pairs) {
       const ratio = contrast(t[ink], t[ground]);
       assert.ok(ratio >= 4.5, name + ': ' + ink + ' on ' + ground + ' is ' + ratio.toFixed(2) + ':1');
@@ -62,7 +65,7 @@ test('every screen and every sheet has a subject the stylesheet knows', () => {
     assert.deepEqual(Object.keys(known).sort(), keys(things).sort());
     for (const area of Object.values(known)) assert.ok(AREAS.includes(area), area);
   }
-  for (const area of AREAS) assert.match(blocks, new RegExp('\\[data-area="' + area + '"\\] \\{ --area: var\\(--area-' + area + '\\); --area-t: var\\(--area-' + area + '-t\\); \\}'));
+  for (const area of AREAS) assert.match(blocks, new RegExp('\\[data-area="' + area + '"\\] \\{ --area: var\\(--area-' + area + '\\); .*--area-t: var\\(--area-' + area + '-t\\);'));
 });
 
 test('a section that names its own subject names one the stylesheet knows', () => {

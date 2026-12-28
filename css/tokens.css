@@ -32,21 +32,18 @@
   --bar-edge: #1B1814;
   --scrim: rgba(27, 24, 20, .42);
 
-  /* blocks (css/blocks.css): every section is a block on the page, opened by a solid bar in the colour of its subject */
-  --panel: #FFFCF5;        /* the block */
-  --panel-2: #F2EADA;      /* a strip inside a block: key figures, sub-headings, table heads */
-  --panel-edge: #BFB299;   /* the block's outline */
-  --panel-rule: #CFC4AE;   /* the rule between two rows of a block */
-  --plate: #1B1814;        /* the headline box: the opposite of the block, so the one sentence that matters stands out */
-  --plate-ink: #FFFDF7;
-  --plate-ink-2: #D8CFBD; --plate-spot: #F0826A; --plate-gain: #9CC7A9;
-  /* the subjects: a bar colour that holds white type, and (--area-*-t) the same hue for type on a block */
-  --area-worth: #24598A; --area-worth-t: #24598A;   /* blue: what you have and owe */
-  --area-spend: #8C5410; --area-spend-t: #85500F;   /* amber: what you spend */
-  --area-plan: #6B4284;  --area-plan-t: #6B4284;    /* violet: bills, pay and income */
-  --area-read: #1C6A66;  --area-read-t: #1C6662;    /* teal: how it is going */
-  --area-ref: #55504A;   --area-ref-t: #55504A;     /* grey: the app itself */
-  --bar-ink: #FFFDF7; --bar-ink-2: #FAF4E8;
+  /* blocks (css/blocks.css): --panel the block, --panel-2 a strip inside it, --plate … --plate-2 the headline box (the opposite
+     of the block), --bar-ink the type on a bar. A subject has the two ends of its bar, the line on top of it, the same hue for
+     type on a block, and the tint that falls from the bar into the block. */
+  --panel: #FFFCF5; --panel-2: #F3ECDD; --panel-edge: #D5CAB4; --panel-rule: #D8CDB8;
+  --panel-lift: 0 10px 26px -20px rgba(60, 45, 20, .55);
+  --plate: #2B251D; --plate-2: #15120D; --plate-ink: #FFFDF7; --plate-ink-2: #D8CFBD; --plate-spot: #F0826A; --plate-gain: #9CC7A9;
+  --bar-ink: #1B1814; --bar-ink-2: #4A433A;
+  --area-worth: #e0cfaf; --area-worth-2: #f6f1e8; --area-worth-line: #8a6d2d; --area-worth-t: #604918; --area-worth-glow: #FFFCF5;   /* what you have and owe */
+  --area-spend: #e5ccb1; --area-spend-2: #f8f0e8; --area-spend-line: #98643a; --area-spend-t: #6a4222; --area-spend-glow: #FFFCF5;   /* what you spend */
+  --area-plan: #d3d2bc; --area-plan-2: #f2f2ec; --area-plan-line: #76744c; --area-plan-t: #514f30; --area-plan-glow: #FFFCF5;   /* bills, pay and income */
+  --area-read: #d2d1cc; --area-read-2: #f2f2f0; --area-read-line: #747169; --area-read-t: #4f4d47; --area-read-glow: #FFFCF5;   /* how it is going */
+  --area-ref: #d3d1cd; --area-ref-2: #f2f2f0; --area-ref-line: #75716b; --area-ref-t: #4f4d48; --area-ref-glow: #FFFCF5;   /* the app itself */
 
   /* type families (Apple system fonts first; graceful elsewhere) */
   --f-display: "Didot", "Bodoni 72", "Big Caslon", "Baskerville", Georgia, "Times New Roman", serif;       /* wordmark, hero figure, big titles */
@@ -105,10 +102,15 @@
     --tone-grn-hi: #C3F1CE; --tone-grn-lo: #6DC38B;
     --bar-white: #ECE4D3; --bar-black: #070605; --bar-edge: #9C9381;
     --scrim: rgba(0, 0, 0, .6);
-    --panel: #221F18; --panel-2: #2D281F; --panel-edge: #5C5546; --panel-rule: #4F493C;
-    --plate: #F6F0E2; --plate-ink: #1B1814; --plate-ink-2: #4A433A; --plate-spot: #B3311D; --plate-gain: #2C5B41;
-    --area-worth: #2E6CA3; --area-spend: #985D15; --area-plan: #7C529E; --area-read: #1F7771; --area-ref: #655F57;
-    --area-worth-t: #93C3EC; --area-spend-t: #F0BE6A; --area-plan-t: #D3ADE8; --area-read-t: #86D2CA; --area-ref-t: #CFC7B7;
+    --panel: #1E1B17; --panel-2: #2A261F; --panel-edge: #3D372C; --panel-rule: #3F392E;
+    --panel-lift: inset 0 1px 0 rgba(255, 246, 224, .05), 0 10px 30px -18px rgba(0, 0, 0, .9);
+    --plate: #F6F0E2; --plate-2: #E3D8C1; --plate-ink: #1B1814; --plate-ink-2: #4A433A; --plate-spot: #A82C19; --plate-gain: #2C5B41;
+    --bar-ink: #FBF5E8; --bar-ink-2: #DDD3C0;
+    --area-worth: #50442d; --area-worth-2: #211e18; --area-worth-line: #d8ba7e; --area-worth-t: #dcc18b; --area-worth-glow: #1E1B17;
+    --area-spend: #564031; --area-spend-2: #231d19; --area-spend-line: #cd976f; --area-spend-t: #ddac87; --area-spend-glow: #1E1B17;
+    --area-plan: #474637; --area-plan-2: #1e1e1a; --area-plan-line: #a3a179; --area-plan-t: #bcba95; --area-plan-glow: #1E1B17;
+    --area-read: #474542; --area-read-2: #1e1e1d; --area-read-line: #c1bdb5; --area-read-t: #c7c4bc; --area-read-glow: #1E1B17;
+    --area-ref: #474543; --area-ref-2: #1e1e1d; --area-ref-line: #898680; --area-ref-t: #bab7b1; --area-ref-glow: #1E1B17;
     color-scheme: dark;
   }
 }
@@ -121,9 +123,14 @@
   --tone-grn-hi: #C3F1CE; --tone-grn-lo: #6DC38B;
   --bar-white: #ECE4D3; --bar-black: #070605; --bar-edge: #9C9381;
   --scrim: rgba(0, 0, 0, .6);
-  --panel: #221F18; --panel-2: #2D281F; --panel-edge: #5C5546; --panel-rule: #4F493C;
-  --plate: #F6F0E2; --plate-ink: #1B1814; --plate-ink-2: #4A433A; --plate-spot: #B3311D; --plate-gain: #2C5B41;
-  --area-worth: #2E6CA3; --area-spend: #985D15; --area-plan: #7C529E; --area-read: #1F7771; --area-ref: #655F57;
-  --area-worth-t: #93C3EC; --area-spend-t: #F0BE6A; --area-plan-t: #D3ADE8; --area-read-t: #86D2CA; --area-ref-t: #CFC7B7;
+  --panel: #1E1B17; --panel-2: #2A261F; --panel-edge: #3D372C; --panel-rule: #3F392E;
+  --panel-lift: inset 0 1px 0 rgba(255, 246, 224, .05), 0 10px 30px -18px rgba(0, 0, 0, .9);
+  --plate: #F6F0E2; --plate-2: #E3D8C1; --plate-ink: #1B1814; --plate-ink-2: #4A433A; --plate-spot: #A82C19; --plate-gain: #2C5B41;
+  --bar-ink: #FBF5E8; --bar-ink-2: #DDD3C0;
+  --area-worth: #50442d; --area-worth-2: #211e18; --area-worth-line: #d8ba7e; --area-worth-t: #dcc18b; --area-worth-glow: #1E1B17;
+  --area-spend: #564031; --area-spend-2: #231d19; --area-spend-line: #cd976f; --area-spend-t: #ddac87; --area-spend-glow: #1E1B17;
+  --area-plan: #474637; --area-plan-2: #1e1e1a; --area-plan-line: #a3a179; --area-plan-t: #bcba95; --area-plan-glow: #1E1B17;
+  --area-read: #474542; --area-read-2: #1e1e1d; --area-read-line: #c1bdb5; --area-read-t: #c7c4bc; --area-read-glow: #1E1B17;
+  --area-ref: #474543; --area-ref-2: #1e1e1d; --area-ref-line: #898680; --area-ref-t: #bab7b1; --area-ref-glow: #1E1B17;
   color-scheme: dark;
 }
