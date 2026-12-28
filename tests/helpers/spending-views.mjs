@@ -66,6 +66,14 @@ store.undo();
 out.paid.undone = asked();
 out.paid.total = total();
 
+// a tick of an earlier month: off the checklist, and taken back from the line it counts in
+const { byHandMonth } = await load('model/byhand.js');
+store.update((s) => { const one = s.recurring.find((rec) => rec.id === shop.id); one.since = '2026-05-01'; one.anchor = '2026-05-18'; tickByHand(s, one.id, '2026-05-18', true, now - 3600000); });
+const listed = () => byHandMonth(store.state, today, now).rows.some((row) => row.entry.id === shop.id && row.day === '2026-05-18');
+out.earlier = { button: flowsPage('finance', false).includes('data-action="flows.unpaid" data-id="' + shop.id + '" data-day="2026-05-18"'), listed: listed(), total: total() };
+act('flows.unpaid', { data: { id: shop.id, day: '2026-05-18' } });
+Object.assign(out.earlier, { less: out.earlier.total - total(), back: listed() });
+
 act('flows.ex-plan', { data: { cat: 'groceries' } });
 out.form = flowsPage('finance', false);
 act('flows.ex-plan-save', { el: el(), values: { category: 'groceries', amount: '0', every: 'weekly', from: today } });

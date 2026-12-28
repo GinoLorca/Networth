@@ -289,6 +289,7 @@ test('the page: the question, one tap and its Undo; a plan typed, or taken from 
     assert.doesNotMatch(bare, /\$\d/, 'cover mode covers every amount');
   }
   assert.deepEqual(out.paid, { before: true, after: false, undone: true, total: out.paid.total, less: 38000 });
+  assert.deepEqual(out.earlier, { button: true, listed: false, total: out.earlier.total, less: 42000, back: true }, 'an earlier month\'s tick is taken back from its line, and the payment is on the checklist again');
   assert.match(out.form, /name="every"/);
   assert.match(out.form, /data-action="flows\.ex-plan-use"/);
   assert.deepEqual(out.plan, { cents: 9000, every: 'biweekly', toast: true, shown: true, cleared: null });

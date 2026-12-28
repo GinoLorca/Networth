@@ -16,7 +16,8 @@
  * `by=days` with the page's period `p`.
  *
  * Actions: flows.scope (By month, 30, 90 or 365 days; views/flows.js) · flows.kind (a line to Fixed or to Flexible) ·
- *          flows.ex-plan* (the form of a plan) · flows.paid (how a ticked payment was paid) · flows.paid-ask (ask it again)
+ *          flows.ex-plan* (the form of a plan) · flows.paid (how a ticked payment was paid) · flows.paid-ask (ask it again) ·
+ *          flows.unpaid (its tick taken back)
  */
 
 import { html, attrs } from '../ui/dom.js';
@@ -28,6 +29,7 @@ import { fmtPlain } from '../model/money.js';
 import { CATEGORIES, categoryLabel, klassLabel, klassOf } from '../model/schema.js';
 import { KLASS_ORDER, PERIODS, UNFILED } from '../model/flows.js';
 import { goalCents } from '../model/inlets.js';
+import { tickByHand } from '../model/byhand.js';
 import { paidByHand } from '../model/handpaid.js';
 import { EVERY, paidSaid, planFor, setKind, setPaid, setPlan } from '../model/spending.js';
 import { BUNDLES, dayExpenses, groupOfRow, monthExpenses, usualEvery, usualOf } from '../model/expenses.js';
@@ -119,7 +121,7 @@ function row(ctx, m, one) {
       ${planLine(ctx, m, one)}
     </summary>
     <div class="exp-open">
-      ${ticked.length ? html`<ul class="rows rows-plain exp-ticked">${ticked.map((tx) => html`<li class="row" data-key="${tx.id}"><span class="row-label">${tx.merchant}<em class="row-note">${say('exp.ticked.on', ctx.words, { date: fmtDate(tx.day, 'dowshort') })}</em>${one.key === UNFILED ? html`<button class="btn-link" type="button" data-action="app.sheet" data-sheet="recurring" data-id="${tx.recurringId}">${sayHtml('exp.ticked.file', ctx.words)}</button>` : ''}</span>${money(tx.amount, { est: true, cls: 'row-value' })}</li>`)}</ul>` : ''}
+      ${ticked.length ? html`<ul class="rows rows-plain exp-ticked">${ticked.map((tx) => html`<li class="row" data-key="${tx.id}"><span class="row-label">${tx.merchant}<em class="row-note">${say('exp.ticked.on', ctx.words, { due: fmtDate(tx.due, 'short'), date: fmtDate(tx.day, 'dowshort') })}</em>${one.key === UNFILED ? html`<button class="btn-link" type="button" data-action="app.sheet" data-sheet="recurring" data-id="${tx.recurringId}">${sayHtml('exp.ticked.file', ctx.words)}</button> ` : ''}<button class="btn-link" type="button" data-action="flows.unpaid" data-id="${tx.recurringId}" data-day="${tx.due}">${sayHtml('exp.ticked.undo', ctx.words)}</button></span>${money(tx.amount, { est: true, cls: 'row-value' })}</li>`)}</ul>` : ''}
       ${seen.length ? html`${recentList(ctx, seen.map((tx) => ({
         tx, account: accounts.get(tx.accountId) || null, isNew: false, provisional: tx.source === 'manual' && tx.inBalance !== true,
       })), { cls: 'exp-list', label: say('exp.row.list', ctx.words, { name, month }) })}
@@ -475,6 +477,13 @@ export const expenseActions = {
     if (store.ui.exAsk) store.setUi({ exAsk: null });
     change(ctx, phrase('exp.undo.paid', ctx.words), say('exp.toast.paid', ctx.words, { name: entry.name }),
       (s) => setPaid(s, data.id, data.day, data.how, paidSaid(s, data.id, data.day).cents || entry.amount, nowMs()));
+  },
+  /** The tick taken back, of any month (the checklist shows an earlier month's payment only while it is unpaid). */
+  'flows.unpaid': ({ data }) => {
+    const ctx = context();
+    const entry = ctx && data ? ctx.state.recurring.find((one) => one && one.id === data.id && one.byHand === true) : null;
+    if (!entry || !data.day) return;
+    change(ctx, phrase('exp.undo.unpaid', ctx.words), say('exp.toast.unpaid', ctx.words, { name: entry.name, date: fmtDate(data.day, 'short') }), (s) => tickByHand(s, data.id, data.day, false, nowMs()));
   },
   /** Ask again how a payment was paid. Nothing changes until it is answered. */
   'flows.paid-ask': ({ data }) => {
