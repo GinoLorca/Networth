@@ -42,6 +42,8 @@ const sumOf = (rows, pick) => rows.reduce((n, row) => n + pick(row), 0);
 const groupOf = (account) => ACCOUNT_TYPES[account.kind].group;
 const nameOf = (account) => (KIND[account.kind] || ACCOUNT_TYPES[account.kind].label) + ' ' + account.letter;
 const whatOf = (code) => WHAT[code] || CATEGORIES[code].label;
+/** Some banks send 0 for what is available beside a balance that is there: that is no figure, so it is not given as one. */
+const availableOf = (account) => (account.available === 0 && account.cents > 0 ? null : account.available);
 const plural = (n, one, many = one + 's') => n + ' ' + (n === 1 ? one : many);
 
 /* ------------------------------------------------------------------------------------------ reading ahead */
@@ -117,7 +119,7 @@ export function briefText(b) {
   say('## Can the bills be covered?', '', '**Cash on hand: ' + money(b.cash.cents) + '**', '');
   if (cash.length) {
     say(...table(['Account', 'Balance', 'Of it pending', 'Bank says available', 'As of', 'Counts toward the reserve'], cash.map((a) => [
-      nameOf(a), money(a.cents), a.pending === 0 ? 'none' : signed(a.pending), some(a.available, money), some(a.asOf, time), a.reserve ? 'yes' : 'no'])));
+      nameOf(a), money(a.cents), a.pending === 0 ? 'none' : signed(a.pending), some(availableOf(a), money), some(a.asOf, time), a.reserve ? 'yes' : 'no'])));
     for (const [i, a] of b.accounts.entries()) {
       if (groupOf(a) !== 'cash') continue;
       const mine = b.due.filter((d) => d.from === i && !d.overdue && (b.pay.next === null || d.day <= b.pay.next));
@@ -135,7 +137,11 @@ export function briefText(b) {
   for (const u of b.undated) {
     say('- **' + nameOf(b.accounts[u.account]) + '** has ' + (u.cents === null ? 'no payment' : 'a payment of ' + money(u.cents) + ' and no due day') + ' on record, so it is in no projection here. Once paid, every later day is lower by that amount.');
   }
-  if (b.undated.length) say('');
+  // a loan payment the bank feed taught the app, beside a loan typed in with its own payment: perhaps one and the same
+  const typed = b.due.find((d) => d.what === 'loan_payment' && d.to !== null);
+  const learned = typed && b.due.find((d) => (d.what === 'debt_service' || d.what === 'loan') && d.to === null);
+  if (learned) say('- **Perhaps counted twice:** ' + whatOf(typed.what).toLowerCase() + ' of ' + money(typed.cents) + ' on ' + nameOf(b.accounts[typed.to]) + ', and ' + whatOf(learned.what).toLowerCase() + ' of ' + (learned.varies ? 'about ' : '') + money(learned.cents) + ', may be the same payment. Both are counted here. Ask the owner.');
+  if (b.undated.length || learned) say('');
 
   say('**Expected pay, not received yet:** ' + (b.pay.days.length
     ? b.pay.days.map(date).join(', ') + '. ' + (b.pay.low === null ? 'The amount is unknown, so none is counted.' : 'Each is counted as ' + money(b.pay.low)
@@ -184,7 +190,7 @@ export function briefText(b) {
     ['Money in, the period before', ...b.flows.map((f) => some(f.inBefore, money))],
     ['Spending, the period before', ...b.flows.map((f) => some(f.outBefore, money))],
     ['Change in the cash accounts', ...b.flows.map((f) => some(f.cash, signed))],
-    ['Paid to cards and loans', ...b.flows.map((f) => money(f.paid))],
+    ['Paid on debts', ...b.flows.map((f) => money(f.paid))],
     ['Sent to other people or outside accounts', ...b.flows.map((f) => money(f.sent))],
     ['Moved between own accounts', ...b.flows.map((f) => money(f.moved))],
     ['Interest and fees, inside spending', ...b.flows.map((f) => money(f.fees))],
@@ -283,7 +289,7 @@ export function briefText(b) {
 const KLASS = { game: 'extra', want: 'extra', need: 'essential', book: 'bill', oneoff: 'one-off' };
 const CHANGE_LINES = [
   ['earned', 'Pay and other income'], ['bills', 'Bills'], ['spent', 'Everyday and one-off spending'], ['market', 'Investment prices'],
-  ['reval', 'Values changed by hand'], ['other', 'Everything else'], ['today', 'Today so far'],
+  ['reval', 'Values changed by hand'], ['other', 'Paid on debts, sent out and everything else'], ['today', 'Today so far'],
 ];
 
 function questionOf(b, ahead, late) {
