@@ -369,6 +369,25 @@ test('the screens: the month says what another device read, the line says what i
   for (const page of Object.values(pages)) assert.doesNotMatch(page, /undefined|NaN|\[object|\{(amount|month|months|days)\}/);
 });
 
+test('an account with nothing in a finished month (savings, a brokerage, one linked today) stops no page once the devices share', async () => {
+  const idle = { extId: 'ACT-SAV-1', connId: 'CON-1', institution: 'Example Bank', name: 'Savings' };
+  const today = { extId: 'ACT-NEW-2', connId: 'CON-4', institution: 'Fourth Bank', name: 'New Checking' };
+  const lists = [[CHECKING, checking], [CARD, card], [idle, []], [today, [row(-450, '2026-12-26', 'QUARRY CAFE 0042')]]];
+  const full = device('full', lists);
+  const late = device('late', [lists[0], lists[2], lists[3]]);
+  await settle([full, late], store());
+  for (const one of [full, late]) assert.ok(elect(one.state, '2026-12-27').months instanceof Map);
+  same([full, late]);
+  assert.equal(month(late, '2026-11').elsewhere, true);
+  // and a device that holds no purchase at all, beside the others' months
+  const empty = device('empty', [[idle, []]]);
+  seedFlows(empty.state, NOW);
+  empty.state.share.months = full.state.share.months;
+  empty.state.share.flows = full.state.share.flows;
+  assert.ok(elect(empty.state, '2026-12-27').months instanceof Map);
+  assert.ok(monthExpenses(empty.state, NOW));
+});
+
 /* --------------------------------------------------------------- random play */
 
 function dice(seed) {

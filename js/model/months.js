@@ -328,6 +328,7 @@ export function elect(state, today) {
       for (const [name, count] of mine) if (name.startsWith(key + '|')) at(held, me).set(name.slice(-7), count);
     }
     const devices = [...held.keys()].sort();
+    if (!devices.length) continue; // an account with no purchase in a finished month, here or anywhere (a brokerage, savings)
     const all = (by, name) => [...held.get(by).values()].reduce((sum, one) => sum + one[name], 0);
     const base = devices.reduce((a, b) => (all(b, 'd') > all(a, 'd') || (all(b, 'd') === all(a, 'd') && all(b, 'n') < all(a, 'n')) ? b : a));
     for (const ym of new Set(devices.flatMap((by) => [...held.get(by).keys()]))) {

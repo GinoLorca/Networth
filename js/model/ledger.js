@@ -467,7 +467,11 @@ function makeCore(state, nowMs, opts) {
   core.position = once(() => buildPosition(core));
   core.emptied = once(() => emptiedStreams(doc));
   // the finished months another device holds more of; none for a ledger that reads this device alone (monthnote.js)
-  core.away = once(() => (opts && opts.alone ? null : elect(doc, today)));
+  // what the other devices sent never keeps a page from being drawn: if it cannot be read, this device's own rows count
+  core.away = once(() => {
+    if (opts && opts.alone) return null;
+    try { return elect(doc, today); } catch (err) { console.error('[months] not read', err); return null; }
+  });
   core.paid = once(() => paidByHand(doc, today, rollover, null, core.away()));
   return core;
 }
