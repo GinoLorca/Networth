@@ -20,7 +20,10 @@
 .exp-table { margin-top: var(--s-4); }
 .exp-line { display: grid; grid-template-columns: minmax(0, 1fr) 5.25rem 6rem; align-items: baseline; column-gap: var(--s-2); }
 .exp-line .exp-day, .exp-line .exp-month { text-align: right; white-space: nowrap; }
-.exp-line .fig { font-size: 1rem; line-height: 1.2; }
+/* a figure keeps its size until it would be wider than its column (--col); --n is the number of characters in it */
+.exp-line .fig { font-size: min(var(--fs, 1rem), calc(var(--col) / (var(--n, 8) * .49))); line-height: 1.2; }
+.exp-line .exp-day { --col: 5.25rem; }
+.exp-line .exp-month { --col: 6rem; }
 .exp-day.is-none { color: var(--ink-3); }
 .exp-cols { padding-bottom: 6px; border-bottom: var(--rule-heavy); align-items: center; }
 .exp-pick { display: flex; align-items: center; justify-content: flex-end; margin-right: -8px; letter-spacing: .06em; white-space: nowrap; }
@@ -28,11 +31,22 @@
 .exp-step:first-child::after { content: ""; position: absolute; inset: 0 0 0 -24px; }
 .exp-step svg { width: 14px; height: 14px; }
 .exp-head { padding: 14px 0 6px; border-bottom: var(--rule); }
-.exp-head .fig { font-size: 1.125rem; }
+.exp-head .fig { --fs: 1.125rem; }
 .exp-row { border-bottom: var(--rule-hair); }
 .exp-row > summary { min-height: var(--tap); padding: 10px 0; cursor: pointer; list-style: none; }
 .exp-row > summary::-webkit-details-marker { display: none; }
 .exp-row > summary:focus-visible { outline: 2px solid var(--spot); outline-offset: 2px; }
+/* a narrow phone: a heading has a line to itself, above its two figures, and names keep their words whole */
+@media (max-width: 389px) {
+  .exp-head { display: flex; flex-wrap: wrap; justify-content: flex-end; row-gap: 3px; }
+  .exp-head > .lab { flex: 0 0 100%; }
+  .exp-head > .fig { flex: none; width: var(--col); }
+}
+@media (max-width: 359px) {
+  .exp-line { grid-template-columns: minmax(0, 1fr) 4.5rem 5.25rem; column-gap: 6px; }
+  .exp-line .exp-day { --col: 4.5rem; }
+  .exp-line .exp-month { --col: 5.25rem; }
+}
 .exp-name { min-width: 0; font-size: var(--t-body); line-height: 1.3; overflow-wrap: anywhere; }
 .exp-name::before { content: "+ "; color: var(--ink-3); font-family: var(--f-figure); }
 .exp-name .row-note { padding-left: .8em; }
@@ -41,7 +55,7 @@
 .board-recent.exp-list { columns: 1; margin-top: 0; }
 .exp-under { margin-top: var(--s-2); }
 .exp-total { margin-top: var(--s-4); padding: 9px 0 8px; border-top: var(--rule-heavy); border-bottom: var(--rule); }
-.exp-total .fig { font-size: 1.125rem; }
+.exp-total .fig { --fs: 1.125rem; }
 
 /* ------------------------------------------------------------- beside them */
 
@@ -62,6 +76,8 @@
   .exp-mark .btn { width: auto; min-width: 16rem; }
   .exp-sum .tally { max-width: 44rem; }
   .exp-line { grid-template-columns: minmax(0, 1fr) 7.5rem 8rem; }
+  .exp-line .exp-day { --col: 7.5rem; }
+  .exp-line .exp-month { --col: 8rem; }
   .exp-board { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--s-7); align-items: start; }
 }
 @media (min-width: 1100px) {

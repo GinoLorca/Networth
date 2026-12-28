@@ -55,7 +55,7 @@ function rowName(key, words) {
 
 /** The two figures of a line: the day's and the month's. A day with nothing reads as a dash, a month as $0.00. */
 function figures(day, dayEst, cents, est) {
-  return html`${day === 0 ? html`<span class="fig exp-day is-none">—</span>` : money(day, { est: dayEst, cls: 'exp-day' })}${money(cents, { est, cls: 'exp-month' })}`;
+  return html`${day === 0 ? html`<span class="fig exp-day is-none">—</span>` : money(day, { est: dayEst, cls: 'exp-day', fit: true })}${money(cents, { est, cls: 'exp-month', fit: true })}`;
 }
 
 function row(ctx, m, one, targets) {

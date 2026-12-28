@@ -108,11 +108,11 @@ label.an-set { cursor: text; }
 .an-ret { margin-top: var(--s-2); border-top: var(--rule); }
 .an-ret-row { padding: 10px 0 11px; border-bottom: var(--rule-hair); }
 .an-ret-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px var(--s-3); margin-bottom: 6px; }
-.an-ret-kept { display: inline-flex; align-items: baseline; gap: 7px; margin-left: auto; white-space: nowrap; }
+.an-ret-kept { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 7px; margin-left: auto; white-space: nowrap; }
 .an-ret-kept .fig { font-size: var(--t-fig); line-height: 1.1; }
-.an-ret-parts { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; column-gap: var(--s-2); margin-top: 6px; }
+.an-ret-parts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px var(--s-2); margin-top: 6px; }
 .an-ret-parts > span { display: flex; flex-direction: column; min-width: 0; }
-.an-ret-parts > span:last-child { text-align: right; align-items: flex-end; }
+.an-ret-parts > span:last-child { margin-left: auto; text-align: right; align-items: flex-end; }
 .an-ret-parts .fig { font-size: 1.03125rem; line-height: 1.2; white-space: nowrap; }
 
 /* ---------------------------------------------------------------- scenario */

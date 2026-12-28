@@ -65,7 +65,8 @@ export function stoppedSince(pay, today) {
 export function money(cents, opts = {}) {
   const text = opts.signed ? fmtSigned(cents, { decimals: opts.decimals ?? 2 }) : fmt(cents, { decimals: opts.decimals ?? 2 });
   const cls = cx('fig', opts.size && 'fig-' + opts.size, opts.est && 'est', opts.tint && tone(cents), opts.tint && opts.rim && 'rim', opts.cls);
-  return html`<span class="${cls}">${opts.est ? html`<span class="approx">≈</span>` : ''}${text}</span>`;
+  const size = opts.fit ? attrs({ style: '--n:' + (text.length + (opts.est ? 1 : 0)) }) : '';   // for css that fits the type to a column
+  return html`<span class="${cls}"${size}>${opts.est ? html`<span class="approx">≈</span>` : ''}${text}</span>`;
 }
 
 /** "2 at $1,200.00 each": what one of `n` is worth when all of them come to `total`. The amount is covered in cover mode. */

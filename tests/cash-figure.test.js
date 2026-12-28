@@ -32,5 +32,5 @@ test('every size of the cash figure goes through the one that is held to the col
   const css = ['components.css', 'views/board.css'].map((file) => readFileSync(new URL('../css/' + file, import.meta.url), 'utf8')).join('\n');
   const rules = [...css.matchAll(/[^{}\n]*\.clock-cash[^{},]*\{([^}]*)\}/g)].map((m) => m[1]).filter((body) => /font-size:/.test(body));
   assert.equal(rules.length, 1);
-  assert.match(rules[0], /font-size: min\(var\(--cash\), 100cqw \/ var\(--cash-ems/);
+  assert.match(rules[0], /font-size: min\(var\(--cash\), 94cqw \/ var\(--cash-ems/);
 });
