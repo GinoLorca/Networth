@@ -261,6 +261,8 @@ export function makeLedger(state, nowMs) {
     monthTable: (ym) => monthTableOf(core, ym),
     edge: () => edgeOf(core),
     clock: () => clockOf(core),
+    /** The bills still to be charged through `toDay`, on every account: the Book's own and the payments the owner sends (billsDue). */
+    billsDue: (toDay) => billsDue(core, toDay),
     payStreams: () => payStreamsOf(core),
     /** The regular pay that stopped last, with the day of its last payday, and whether other pay arrives since (stoppedPayOf); null when none ever did. */
     stoppedPay: () => stoppedPayOf(core),
@@ -2146,6 +2148,41 @@ function dueWithin(core, days) {
 }
 
 /**
+ * The Book's occurrences from today through `toDay` that no charge has met, with every one already past its day: dueWithin's
+ * rules for bills, on a card as well as in cash, and without the card minimums (a card payment pays for what was already
+ * spent). The caller leaves out the lines that are no spending (book.idleLines).
+ * @returns {{ id: string, name: string, day: string, amount: number, category: string, overdue: boolean, byHand: boolean }[]}
+ */
+function billsDue(core, toDay) {
+  const out = [];
+  if (!isYmd(toDay) || toDay < core.today) return out;
+  const entries = new Map(listOf(core.doc.recurring).filter(isObject).map((entry) => [entry.id, entry]));
+  const add = (entry, day, amount, overdue) => out.push({
+    id: entry.id, name: nameOf(entry), day, amount: Math.round(amount), category: entry.category || 'other', overdue, byHand: isByHand(entry),
+  });
+  for (const row of upcoming(core.doc, core.today, diffDays(core.today, toDay) + 1)) {
+    const entry = entries.get(row.id);
+    if (!entry || (!isByHand(entry) && (!onRecord(core, row.accountId) || isCharged(core, row, entry)))) continue;
+    add(entry, row.day, row.amount, false);
+  }
+  for (const entry of entries.values()) {
+    if (isByHand(entry)) {
+      if (hasCadence(entry) && positive(entry.amount)) for (const item of byHandUnpaid(core.doc, entry, core.today)) add(entry, item.day, entry.amount, true);
+      continue;
+    }
+    const late = entry.byHand === true ? null : overdueOf(core, entry, onRecord);
+    if (late) add(entry, late.day, late.amount, true);
+  }
+  return out.sort(inDueOrder);
+}
+
+/** Whether a line's account counts: any the owner did not leave out, or none known. */
+function onRecord(core, accountId) {
+  const holder = accountId == null ? null : core.accounts().get(accountId);
+  return !holder || !holder.hidden;
+}
+
+/**
  * By day. Within a day the ordinary items come first, in the order they were found, then the payments
  * the owner sends by name, then by id: a total order, so that every device lists them alike.
  */
@@ -2162,11 +2199,11 @@ function inDueOrder(a, b) {
  * minus the early days: still owed, so it stays due — until it posts or the entry lapses, 1.5 periods
  * after its last outflow (or its anchor when none was ever seen). The linked outflow is a charge, or
  * the payment or transfer that settles the entry (a Book transfer to a card), so a card payment in the
- * Book that did not post is overdue exactly like the rent.
+ * Book that did not post is overdue exactly like the rent. `counts` says which accounts are asked about (cash, for the clock).
  */
-function overdueOf(core, entry) {
+function overdueOf(core, entry, counts = drawsOnCash) {
   if (!entry.active || !hasCadence(entry) || !isYmd(entry.anchor) || !positive(entry.amount)) return null;
-  if (!drawsOnCash(core, entry.accountId)) return null;
+  if (!counts(core, entry.accountId)) return null;
   const settled = core.index().settled.get(entry.id) || [];
   const day = lastOccurrence(entry, addDays(core.today, -1));
   const n = day === null ? null : core.cal.num(day);

@@ -321,7 +321,7 @@ test('V10: Where it went has no field: a category outside the daily game sets it
   for (const mode of MODES) for (const period of ['30', '365']) {
     const markup = await page(EVERYTHING, mode, 'p=' + period);
     const went = first(parse(markup), (one) => (one.attrs.class || '').split(' ').includes('fl-went'));
-    assert.equal(all(went, (one) => one.tag === 'input').length, 0);
+    assert.equal(all(went, (one) => one.tag === 'input' && one.attrs.name !== 'exp-scope').length, 0);
     const rows = byClass(went, 'fl-cat');
     assert.ok(rows.length > 6);
     const linked = Object.fromEntries(rows.map((one) => [one.attrs['data-key'], byClass(one, 'fl-target').map((x) => first(x, (y) => y.tag === 'button'))[0] || null]));

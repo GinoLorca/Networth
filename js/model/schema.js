@@ -104,6 +104,8 @@ export const CATEGORIES = {
   tolls_parking: { label: 'Tolls & parking', klass: 'need' },
   fuel_auto: { label: 'Fuel & car', klass: 'need' },
   health: { label: 'Health', klass: 'need' },
+  // the laundromat, wash and fold, the dry cleaner (newcats.js: how it travels)
+  laundry: { label: 'Laundry', klass: 'need' },
   household: { label: 'Household', klass: 'need' },
   personal_care: { label: 'Personal care', klass: 'need' },
   supplies: { label: 'Work supplies', klass: 'need' },

@@ -950,11 +950,13 @@ export function confirmGap(move, tx) {
 /**
  * What the owner said about the move belongs to the bank row that replaces it. A night out is said of one purchase: the
  * bank's row reads as any meal at that place, so it takes the category for itself alone (a lock, which the owner's other
- * devices take up from there: corrections.js), unless the owner has filed that row already.
+ * devices take up from there: corrections.js), unless the owner has filed that row already. So does a category the owner
+ * picked by name on the purchase sheet (a lock on the move).
  */
 function inheritOwnerMarks(state, tx, move) {
-  if (move.category === 'social' && tx.category !== 'social' && tx.recurringId == null && !(Array.isArray(tx.locks) && tx.locks.includes('category'))) {
-    learnRule(state, tx.id, { category: 'social' }, { onlyThis: true });
+  const said = move.category === 'social' || (Array.isArray(move.locks) && move.locks.includes('category') && move.category !== 'other');
+  if (said && tx.category !== move.category && tx.recurringId == null && !(Array.isArray(tx.locks) && tx.locks.includes('category'))) {
+    learnRule(state, tx.id, { category: move.category }, { onlyThis: true });
   }
   if (move.planned === true) tx.planned = true;
   if (move.note && !tx.note) tx.note = move.note;
@@ -1233,7 +1235,8 @@ function accountIdOf(state, accountId) {
  * without a category the merchant's usual one is used.
  * @param {object} state
  * @param {{ amount: number, merchant: string, mkey?: string, category?: string, day: string,
- *           accountId?: string|null, planned?: boolean, note?: string }} move
+ *           accountId?: string|null, planned?: boolean, note?: string, picked?: boolean }} move  `picked`: the owner chose the
+ *           category by name, so the bank row that confirms the move takes it
  * @param {number} nowMs
  * @returns {object|null} the created Tx; null (and nothing recorded) when the amount is not a number above zero
  */
@@ -1248,6 +1251,7 @@ export function addProvisional(state, move, nowMs) {
     accountId: accountIdOf(state, move.accountId),
     planned: move.planned === true,
     note: textOf(move.note, MAX_NOTE),
+    locks: move.picked === true && fields.category === move.category ? ['category'] : [],
   });
   state.txs.push(tx);
   return tx;

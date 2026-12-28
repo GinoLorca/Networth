@@ -243,7 +243,7 @@ const SPEND_CASES = [
   ['PLANET FIT ANNUAL FEE 866-123-4567', 'health', 'need'],
   ['THE HOME DEPOT #1234 BROOKLYN NY', 'household', 'need'],
   ['IKEA BROOKLYN NY', 'household', 'need'],
-  ['CSC SERVICEWORKS 877-264-6622', 'household', 'need'],
+  ['CSC SERVICEWORKS 877-264-6622', 'laundry', 'need'],
   ['MANHATTAN MINI STORAGE NEW YORK NY', 'housing', 'book'],
   ['BILT RENT PAYMENT', 'housing', 'book'],
   ['Withdrawal from ACME REALTY MGMT LLC RENT', 'housing', 'book'],

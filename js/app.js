@@ -98,6 +98,11 @@ const NAV = ['board', 'scoresheet', 'material', 'book', 'analysis'];
 const CELL_HREF = { analysis: '#/flows' };
 const CELL_FACES = { analysis: ['analysis', 'flows'], material: ['material', 'investments'] };
 
+/** What a cell is called: its page's title, but the Analysis cell opens on the expenses and says so. */
+function cellTitle(id, words) {
+  return id === 'analysis' ? phrase('nav.analysis', words) : pageTitle(id, words);
+}
+
 function cellHref(id) {
   return CELL_HREF[id] || '#/' + id;
 }
@@ -653,7 +658,7 @@ function masthead(ctx, viewId) {
     </div>
     <div class="mast-nav">
       <nav class="mast-links" aria-label="Sections">
-        ${NAV.map((id) => html`<a href="${cellHref(id)}" ${cellCurrent(id, viewId) ? html`aria-current="page"` : ''}>${pageTitle(id, ctx.words)}</a>`)}
+        ${NAV.map((id) => html`<a href="${cellHref(id)}" ${cellCurrent(id, viewId) ? html`aria-current="page"` : ''}>${cellTitle(id, ctx.words)}</a>`)}
         <a href="#/settings" ${viewId === 'settings' ? html`aria-current="page"` : ''}>Settings</a>
       </nav>
       <div class="mast-tools">
@@ -672,7 +677,7 @@ function tabLabel(text) {
 }
 
 function tabbar(viewId, words) {
-  const link = (id) => html`<a href="${cellHref(id)}" ${cellCurrent(id, viewId) ? html`aria-current="page"` : ''}>${tabLabel(pageTitle(id, words))}</a>`;
+  const link = (id) => html`<a href="${cellHref(id)}" ${cellCurrent(id, viewId) ? html`aria-current="page"` : ''}>${tabLabel(cellTitle(id, words))}</a>`;
   return html`<nav class="tabbar" aria-label="Sections">
     ${link('board')}${link('scoresheet')}
     <button class="tabbar-move" type="button" data-action="app.move"><span class="plus">+</span> ${phrase('app.move', words)}</button>
