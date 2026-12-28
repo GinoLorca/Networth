@@ -49,6 +49,7 @@ import { depositQueue } from '../model/inlets.js';
 import { sayHtml } from '../ui/say.js';
 import { accountLabel } from '../model/schema.js';
 import { WORTH_GROUPS, showView, worthGroup } from '../model/worthview.js';
+import { boardExpenses } from './expenses.js';
 import { money, inlineMoney, keptLine, statusLine, roundTitle, colourOf, crosstable, movesList, notableMoves, worstGlyph, spentUnposted, recentList, toneStyle, flowLookups, payFlowClass, unbankedWords, rungNumber, stoppedSince } from './parts.js';
 
 const TEN_MINUTES_MS = 10 * 60 * 1000;
@@ -1223,6 +1224,7 @@ function wideBoard(ctx, v) {
       <section class="col col-8 hero" aria-labelledby="b-nw">${heroMain(ctx, v)}${accountBand(ctx, 'board-acct')}${heroMore(ctx, v)}</section>
       <section class="col col-4 clock" aria-labelledby="b-clock">${clockMain(ctx, v)}<div class="clock-reserve">${reserveBlock(ctx)}</div>${v.pay ? html`<section class="board-pay-col" data-area="plan" aria-labelledby="b-pay">${payBlock(ctx, v)}</section>` : ''}</section>
     </div>
+    <section class="band board-exp" aria-labelledby="b-exp">${boardExpenses(ctx)}</section>
     <div class="cols">
       <section class="col col-6" aria-labelledby="b-today" data-area="spend">${v.matchOn ? todayBlock(ctx, v) : prematchBlock(ctx, v)}</section>
       <section class="col col-6" aria-labelledby="b-pos" data-area="read">${positionBlock(ctx)}</section>
@@ -1253,6 +1255,7 @@ function narrowBoard(ctx, v) {
     <h1 class="vh">${sayHtml('board.title', ctx.words, { date: fmtDate(ctx.today, 'long') })}</h1>
     <section class="band hero board-top" aria-labelledby="b-nw">${heroMain(ctx, v)}</section>
     ${accountBand(ctx, 'band board-acct')}
+    <section class="band board-exp" aria-labelledby="b-exp">${boardExpenses(ctx)}</section>
     <section class="band clock board-top" aria-labelledby="b-clock">${clockMain(ctx, v)}</section>
     ${v.pay ? html`<section class="band board-pay-band" aria-labelledby="b-pay" data-area="plan">${payBlock(ctx, v)}</section>` : ''}
     <section class="band" aria-labelledby="b-today" data-area="spend">${v.matchOn ? todayBlock(ctx, v) : prematchBlock(ctx, v)}</section>

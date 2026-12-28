@@ -15,7 +15,7 @@
  */
 
 /** Each newer category and the one an older build files it under. Both are of one class, so a day scores the same. */
-export const STAND_IN = Object.freeze({ social: 'entertainment' });
+export const STAND_IN = Object.freeze({ social: 'entertainment', laundry: 'household' });
 
 export const SECTION = 'newCategories';
 const MAX_CELLS = 4000;

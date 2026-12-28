@@ -1,5 +1,6 @@
 // node tests/helpers/render-plan.mjs <chess|finance> [cover] [view=board|analysis|book] [sheet=<a Book line's name>] [p=90|365]
 //   [form[=<category>]] [amount=<as typed in the form>] [only=<a state's name>]…
+// (Expenses over the days, as "Where it went"; tests/expenses.test.js reads it by month)
 // Renders the page (views/flows.js, or the view named) of every state of plan-states.mjs under node and prints
 // { name: markup } as JSON: the brief's 12 states, then the ones beside them. `sheet` renders that line's sheet instead. `form` opens the target's form (on Gifts); `only`, the
 // states named and no other. The few globals a browser has are stubbed here, in a process of its own.
@@ -39,7 +40,7 @@ for (const [name, make] of Object.entries({ ...STATES, ...MORE })) {
     if (form) store.setUi({ flTarget: { cat: form.slice(5) || 'gifts', ...(typed ? { amount: typed.slice(7) } : {}) } });
     const ctx = {
       state: store.state, ui: store.ui, now, words, wordsForced: true, today: dates.gameDay(now, store.state.settings.rolloverHour),
-      route: { view: named, segs: [], params: period ? { p: period } : {}, sheet: null }, d: makeDerived(store.state, now, { words }), demo: true,
+      route: { view: named, segs: [], params: { by: 'days', ...(period ? { p: period } : {}) }, sheet: null }, d: makeDerived(store.state, now, { words }), demo: true,
       sync: { state: 'off' }, share: { available: false, on: false, state: 'off' }, inbox: {}, income: {}, wide: true,
     };
     runtime.setContext(ctx);

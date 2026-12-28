@@ -17,6 +17,7 @@
  *   move.chip      one of the usual stops: fills amount, place and category
  *   move.input     amount or place typed (data-input): keeps the draft, so the read-out follows
  *   move.category  one of the four stop categories, a night out, or "something else"
+ *   move.other     "something else" named: any other category, which the bank's row takes when it comes
  *   move.play      record a tapped-in move (merge.addProvisional), close, "Recorded." with Undo
  *   move.adjourn   seal the move for ten minutes
  *   move.decline   record a declined purchase (merge.addDecline), then ask "Instead:"
@@ -31,7 +32,7 @@ import { context, toast, rerender } from '../runtime.js';
 import { closeSheet, onRoute } from '../router.js';
 import { toCents, fmt, fmtPlain } from '../model/money.js';
 import { nowMs, fmtDate, fmtTime, fmtMonth, monthOf } from '../model/dates.js';
-import { CATEGORIES, categoryLabel } from '../model/schema.js';
+import { CATEGORIES, categoryLabel, klassLabel } from '../model/schema.js';
 import { classify } from '../model/classify.js';
 import { addProvisional, addDecline, removeManual } from '../model/merge.js';
 import { previewMove, reviewRounds } from '../model/annotate.js';
@@ -99,12 +100,14 @@ function reading(state, source, usual) {
   const merchant = String(source.merchant || '').trim();
   const guess = guessCategory(state, merchant);
   let category;
-  if (source.category && source.category !== ELSE && hasChip(source.category)) category = source.category;
+  if (source.category && source.category !== ELSE && Object.hasOwn(CATEGORIES, source.category)) category = source.category;
   else if (source.category === ELSE) category = guess && !hasChip(guess) ? guess : 'other';
   else if (guess) category = guess;
   else if (cents != null && cents >= LARGE_CENTS) category = 'other';
   else category = usual.length && isStop(usual[0].category) ? usual[0].category : FALLBACK_STOP;
-  return { amount: cents != null && cents > 0 ? cents : null, merchant, mkey: source.mkey || '', category };
+  // a category chosen by name from the whole list: the bank's row takes it when it comes (merge.inheritOwnerMarks)
+  const picked = !!source.category && source.category === category && category !== 'other' && !hasChip(category);
+  return { amount: cents != null && cents > 0 ? cents : null, merchant, mkey: source.mkey || '', category, picked };
 }
 
 function inMatch(ctx, round) {
@@ -300,6 +303,10 @@ function editView(ctx, draft) {
       <button class="chip" type="button" data-key="${OUT}" data-action="move.category" data-category="${OUT}" aria-pressed="${pressed === OUT ? 'true' : 'false'}">Going out</button>
       <button class="chip" type="button" data-key="else" data-action="move.category" data-category="${ELSE}" aria-pressed="${pressed === ELSE ? 'true' : 'false'}">Something else</button>
     </div>
+    ${pressed === ELSE ? html`<label class="field">
+      <span class="field-label lab">${sayHtml('move.other', ctx.words)}</span>
+      <span class="select"><select name="category" data-change="move.other">${otherOptions(ctx, move.category)}</select></span>
+    </label>` : ''}
     ${move.amount === null ? standing(ctx, round) : consequence(ctx, round, move)}
     <div class="sheet-actions">
       <button class="btn" type="button" data-action="move.play">${sayHtml('move.play', ctx.words)}</button>
@@ -307,6 +314,13 @@ function editView(ctx, draft) {
       <button class="btn btn-solid" type="button" data-action="move.decline">${sayHtml('move.decline', ctx.words)}</button>
     </div>
   </div>`;
+}
+
+/** Every category without a chip of its own, by class; the first says that it is not known yet. */
+function otherOptions(ctx, chosen) {
+  const option = (key, text) => html`<option value="${key}" ${chosen === key ? html`selected` : ''}>${text}</option>`;
+  return html`${option('other', phrase('move.other.none', ctx.words))}${['need', 'want', 'oneoff', 'book'].map((klass) => html`<optgroup label="${klassLabel(klass, ctx.words)}">
+    ${Object.keys(CATEGORIES).filter((key) => CATEGORIES[key].klass === klass && key !== 'other' && !hasChip(key)).map((key) => option(key, CATEGORIES[key].label))}</optgroup>`)}`;
 }
 
 function clockText(ms) {
@@ -500,6 +514,12 @@ export const actions = {
     if (data.category === ELSE || hasChip(data.category)) patchDraft({ category: data.category });
   },
 
+  /** "Something else", named: a category from the whole list. */
+  'move.other': ({ ev, el }) => {
+    const value = (el && el.value) || (ev && ev.target ? ev.target.value : '');
+    if (Object.hasOwn(CATEGORIES, value)) patchDraft({ category: value === 'other' ? ELSE : value });
+  },
+
   'move.play': ({ el }) => {
     const ctx = context();
     const { move, sealed } = current(ctx);
@@ -511,7 +531,7 @@ export const actions = {
     closeThen(() => {
       let tx = null;
       store.update((s) => {
-        tx = addProvisional(s, { amount: move.amount, merchant: move.merchant, mkey: move.mkey || undefined, category: move.category, day }, nowMs());
+        tx = addProvisional(s, { amount: move.amount, merchant: move.merchant, mkey: move.mkey || undefined, category: move.category, day, picked: move.picked }, nowMs());
       });
       store.setUi({ move: null, adjourn: null });
       if (tx) recorded(tx.id);

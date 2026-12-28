@@ -2,14 +2,15 @@
  * Imbalances (Chess words) / Cash flow (Finance words): money in and out, the first face of the Analysis cell.
  * The second face is today's Analysis (views/analysis.js); a two-option switch at the top of both moves between them.
  *
- * Sections, top to bottom (one column; from 1100px two, the queue and where it went beside the leaks and the bills):
- *   the face switch · the head and the period (30, 90 or 365 days, each against the window of the same length before),
- *                   and the contents line: Out, In, Plan
+ * Sections, top to bottom (one column; from 1100px two, in and out and the queue beside the leaks and the bills):
+ *   the face switch · the head and the contents line: Out, In, Plan
+ *   expenses        by calendar month, with one day beside it (views/expenses.js), or over the page's period: by class, then
+ *                   category, each with its share and change; a category opens its merchants and, outside the daily game,
+ *                   the way to its target in the plan; top merchants; the cash caption
+ *   the period      30, 90 or 365 days, each against the window of the same length before
  *   in and out      the split bar, money out and money in with their changes, paydays like with like, "Filed by you"
  *   the queue       the moves to file (model/flows.js moveQueue): one line that opens in place under 720px; from
  *                   720px three items and "+ All n". One tap files (the transaction sheet's own save sequence).
- *   where it went   by class, then category, each with its share and change; a category opens its merchants and, outside
- *                   the daily game, the way to its target in the plan; top merchants; the cash caption
  *   leaks           fees and interest, the daily game, small and often, doubled, price rises, still charging after a
  *                   cut; never added up
  *   the Book's bills  the lines that are not subscriptions, by cost a month, and "Open the Book"
@@ -49,6 +50,7 @@ import { depositQueue, figOne, isWalletRefund, lookOf, moneyInBySource, suggesti
 import { devSection, inList, inSection, paydayCount } from './inflows.js';
 import { flowPlan } from '../model/flowplan.js';
 import { contentsLine, planSection, targetLink } from './flowplan.js';
+import { expensesHead, monthSection, overDays } from './expenses.js';
 
 /** Items of the queue shown before "+ All n" (from 720px; under it, once opened). */
 const QUEUE_FIRST = 3;
@@ -94,12 +96,20 @@ export function faceSwitch(current, words) {
 
 /* -------------------------------------------------------------- the head */
 
-function head(ctx, days, w) {
+function head(ctx) {
   return html`<section class="band fl-top" aria-labelledby="fl-h">
     <div class="sec-head sec-head-wrap">
       <h1 class="lab" id="fl-h"><b>${sayHtml('page.flows', ctx.words)}</b><i class="sep"></i>${sayHtml('flows.note', ctx.words)}</h1>
       <span class="lab">${say('flows.to', ctx.words, { date: fmtDate(ctx.today, 'short') })}</span>
     </div>
+    ${contentsLine(ctx)}
+    ${noticeOf(ctx)}
+  </section>`;
+}
+
+/** The period of everything under Expenses. */
+function periodBand(ctx, days, w) {
+  return html`<section class="band fl-when" aria-labelledby="fl-period-lab">
     <div class="fl-period">
       <span class="lab" id="fl-period-lab">${sayHtml('flows.period', ctx.words)}</span>
       <div class="seg seg-fig" role="radiogroup" aria-label="${say('flows.period.aria', ctx.words)}" data-change="flows.period">
@@ -107,8 +117,6 @@ function head(ctx, days, w) {
       </div>
       <span class="cap">${sayHtml('flows.period.days', ctx.words)}</span>
     </div>
-    ${contentsLine(ctx)}
-    ${noticeOf(ctx)}
     ${w.comparable ? '' : html`<p class="cap fl-short">${w.firstDay
       ? html`${say(ctx.share && ctx.share.on ? 'flows.short' : 'flows.short.own', ctx.words, { date: fmtDate(w.firstDay, 'medium'), days })}${w.covered < days ? ' ' + say('flows.short.part', ctx.words, { days, covered: w.covered }) : ''}`
       : say('flows.short.none', ctx.words)}</p>`}
@@ -274,10 +282,7 @@ function categoryRow(ctx, row, held) {
 
 function wentSection(ctx, went, days, plan) {
   const targets = new Map(plan.targets.map((one) => [one.category, one]));
-  const head = html`<div class="sec-head">
-      <h2 class="lab" id="fl-went-h" tabindex="-1"><b>${sayHtml('flows.went', ctx.words)}</b><i class="sep"></i>${sayHtml('flows.went.note', ctx.words)}</h2>
-      <span class="lab">${say('flows.io.last', ctx.words, { days })}</span>
-    </div>`;
+  const head = expensesHead(ctx, days);
   if (!went.groups.length) {
     return html`<section class="band fl-went" aria-labelledby="fl-went-h" data-area="spend">${head}<p class="cap">${sayHtml('flows.went.none', ctx.words, { days })}</p></section>`;
   }
@@ -288,7 +293,7 @@ function wentSection(ctx, went, days, plan) {
           <span class="lab"><b>${group.klass === UNFILED ? sayHtml('flows.went.unfiled', ctx.words) : group.klass === STRAY ? sayHtml('flows.went.other', ctx.words) : klassLabel(group.klass, ctx.words)}</b></span>
           <span class="${cx('fig fl-cat-amt', group.est && 'est')}">${group.est ? html`<span class="approx">≈</span>` : ''}${fmt(group.amount)}</span>
           <span class="fl-chg">${group.klass === UNFILED
-            ? html`<button class="btn-link" type="button" data-action="flows.queue" data-open="1">${sayHtml('flows.went.file', ctx.words)} ↑</button>`
+            ? html`<button class="btn-link" type="button" data-action="flows.queue" data-open="1">${sayHtml('flows.went.file', ctx.words)} ↓</button>`
             : group.change != null ? amt(group.change, { signed: true, est: group.est }) : ''}</span>
         </p>
         ${group.rows.map((row) => categoryRow(ctx, row, targets.get(row.category) || null))}
@@ -405,7 +410,6 @@ export function render(ctx) {
   const look = lookOf(ctx.state);
   const io = inAndOut(ctx.state, ctx.now, days, opts);
   const q = moveQueue(ctx.state, ctx.now, opts);
-  const went = whereItWent(ctx.state, ctx.now, days, opts);
   const l = leaks(ctx.state, ctx.now, days, opts);
   const subs = repertoire(ctx.state, ctx.now, opts);
   const bills = bookBills(ctx.state, ctx.today, { listed: subs.listed });
@@ -423,9 +427,11 @@ export function render(ctx) {
   }
   return html`<div class="fl">
     ${faceSwitch('flows', ctx.words)}
-    ${head(ctx, days, io.window)}
+    ${head(ctx)}
+    ${overDays(ctx) ? wentSection(ctx, whereItWent(ctx.state, ctx.now, days, opts), days, plan) : monthSection(ctx, days, plan)}
+    ${periodBand(ctx, days, io.window)}
     <div class="cols fl-cols">
-      <div class="col col-7">${inOutSection(ctx, io, days)}${queueSection(ctx, q, dq)}${wentSection(ctx, went, days, plan)}</div>
+      <div class="col col-7">${inOutSection(ctx, io, days)}${queueSection(ctx, q, dq)}</div>
       <div class="col col-5">${leaksSection(ctx, l, days)}${billsSection(ctx, bills)}${subsSection(ctx, subs)}${inSection(ctx, sec, offers, fig, dq.items.length)}${devSection(ctx, sec)}</div>
     </div>
     ${planSection(ctx, plan, offers)}
@@ -653,7 +659,14 @@ export const actions = {
     const days = periodOf(value);
     setParams({ p: days === 30 ? null : String(days) });
   },
-  /** Under 720px the queue is one line that opens in place; "File ↑" in Where it went opens it too. */
+  /** Expenses by calendar month, or over the last 30, 90 or 365 days (then the page's own period). */
+  'flows.scope': ({ ev }) => {
+    const value = ev && ev.target ? ev.target.value : null;
+    if (value === 'month') { setParams({ by: null }); return; }
+    const days = periodOf(value);
+    setParams({ by: 'days', day: null, p: days === 30 ? null : String(days) });
+  },
+  /** Under 720px the queue is one line that opens in place; "File ↓" in Expenses opens it too. */
   'flows.queue': ({ data }) => {
     const ui = store.ui.flQueue || {};
     const open = data && data.open === '1' ? true : !ui.open;
