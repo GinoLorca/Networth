@@ -338,15 +338,16 @@ export async function readIncomeText(owner, key, name, doFetch) {
 
 /**
  * A file of the nightly wrap (push/<device or vapid>.json or wrap/<device or sent>.json) or of the glance (3.12:
- * glance/<device or on>.json), and nothing else.
+ * glance/<device or on>.json) or of the brief (3.13: brief/<device or on>.json), and nothing else.
  */
-const REPO_FILE = /^(push|wrap|glance)\/[A-Za-z0-9_-]{1,40}\.json$/;
+const REPO_FILE = /^(push|wrap|glance|brief)\/[A-Za-z0-9_-]{1,40}\.json$/;
 const REPO_MESSAGE = 'Networth: nightly wrap';
 const GLANCE_MESSAGE = 'Networth: glance';
+const BRIEF_MESSAGE = 'Networth: brief';
 
 /** The commit message of a write or removal of one of these files. */
 function messageOf(path) {
-  return path.startsWith('glance/') ? GLANCE_MESSAGE : REPO_MESSAGE;
+  return path.startsWith('glance/') ? GLANCE_MESSAGE : path.startsWith('brief/') ? BRIEF_MESSAGE : REPO_MESSAGE;
 }
 /** A write GitHub refused because another device wrote meanwhile starts again from the read, at most this many more times. */
 const REPO_RETRIES = 3;
