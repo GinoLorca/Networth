@@ -7,14 +7,14 @@
  *   params.type          the type chosen (new) or being tried (existing) — the form follows the type, so a
  *                        change of the type select re-opens the sheet with it; nothing is saved until Save
  *
- * What the owner may set
+ * What the owner may set (an asset, from the bank or by hand, also takes the mark that says whether it earns: model/earning.js)
  *   bank account    nickname · type (sets typeLocked) · everyday · reserve · hidden ·
  *                   card or loan: APR, limit, minimum payment, due day, and "reported as a positive number"
  *                   (flip + flipLocked; the stored balance is re-signed at once)
  *   manual account  type · name · the figure (owned or owed; a debt is stored negative) · from a statement or
  *                   an estimate · how many there are (slow assets: the figure typed is for one, the record holds the total,
  *                   model/quantity.js) · what a fast sale would bring, as an amount or a share (slow assets) · loan terms (APR, monthly payment, due day,
- *                   assume it is paid on schedule) · a note. A new figure, or a new count, replaces the
+ *                   assume it is paid on schedule) · a note · whether it earns for them. A new figure, or a new count, replaces the
  *                   history entry of the same day or adds one. Removing offers undo.
  *
  * Actions
@@ -26,6 +26,7 @@
  *                    "leave it out" of a bank account changed, or a manual debt was added or edited (the Book
  *                    ties loan payments to the loan)
  *   account.twice    a thing typed on two devices (asked on Material): keep one of the two, or count both; offer undo
+ *   account.earns    an asset's mark (tapped on Material): earns, does not, or taken off when it is tapped again; offer undo
  *   account.remove   remove a manual account (and references to it), close, offer undo
  *   account.count    Cash in hand (3.7): the owner's count, made like a change from outside (never undone), close
  *   account.uncount  Cash in hand: remove the latest count, on every device; the count before it rules again
@@ -51,6 +52,7 @@ import { sayHtml } from '../ui/say.js';
 import { phrase, say } from '../model/words.js';
 import { isTypedList } from '../model/stocks.js';
 import { answerAside, asideThings, dropAccount } from '../model/things.js';
+import { EARNS, canEarn, earnsOf, keepEarns, setEarns } from '../model/earning.js';
 import { amountOf, follow, settle, shareText } from '../model/quicksale.js';
 import { QTY_MAX, countOf, eachOf, isEven, parseCount, totalOf } from '../model/quantity.js';
 
@@ -223,6 +225,26 @@ function typeField(types, current, help, words) {
   </label>`;
 }
 
+/** Whether an asset earns for the owner: their mark, or none yet. '' for a kind that is not marked. */
+function earnsField(ctx, account, type) {
+  if (!canEarn(type)) return '';
+  const mark = (account && earnsOf(ctx.state, account)) || '';
+  const opt = (value, label) => html`<label class="seg-opt"><input type="radio" name="earns" value="${value}" ${attrs({ checked: mark === value })}><span>${label}</span></label>`;
+  return html`<fieldset class="field">
+    <legend class="field-label lab">Does it earn for you?</legend>
+    <div class="seg acct-seg acct-earns" role="radiogroup" aria-label="Does it earn for you?">
+      ${opt('yes', 'Yes')}${opt('no', 'No')}${opt('', 'Not marked')}
+    </div>
+    <span class="field-help cap">It earns when you work with it to make money, or when it pays you by itself. The mark changes no figure.</span>
+  </fieldset>`;
+}
+
+/** The mark a form was saved with; undefined when the form had no such field, and the mark stays as it is. */
+function earnsTyped(values, type) {
+  if (values.earns === undefined || !canEarn(type)) return undefined;
+  return EARNS.includes(values.earns) ? values.earns : null;
+}
+
 function option(name, label, checked, help) {
   return html`<div class="acct-opt">
     <label class="switch switch-block">
@@ -362,6 +384,7 @@ function manualForm(ctx, account, type) {
       ${debt || type === 'investment' || type === 'receivable'
         ? field('institution', debt ? 'Lender' : type === 'receivable' ? 'Owed by' : 'Held at', { value: account ? account.institution : '', maxlength: 60, help: 'Optional. Printed under the name.' })
         : ''}
+      ${earnsField(ctx, account, type)}
     </div>
 
     ${debt ? html`<div class="acct-set">
@@ -559,6 +582,7 @@ function bankForm(ctx, account, type) {
       ${typeField(BANK_TYPES, type, wasType
         ? say('account.readAs', ctx.words, { type: accountTypeLabel(account.type, ctx.words) })
         : phrase('account.readName', ctx.words), ctx.words)}
+      ${earnsField(ctx, account, type)}
     </div>
 
     <div class="acct-set">
@@ -749,6 +773,7 @@ function saveManual(ctx, account, values) {
   const name = text(values.name).slice(0, 60);
   const today = ctx.today;
   const now = ctx.now;
+  const earns = earnsTyped(values, type);
   const terms = {
     institution: text(values.institution).slice(0, 60),
     quickSale: isSlow(type) ? sold.share : null,
@@ -768,6 +793,7 @@ function saveManual(ctx, account, values) {
     const undoLabel = shown + ' added';
     store.update((s) => {
       s.accounts.push(created);
+      if (earns) setEarns(s, created, earns, now);
       if (debt) refresh(s, now); // a loan payment in the Book may now be tied to this loan
     }, { undo: undoLabel });
     clearErrors();
@@ -791,6 +817,7 @@ function saveManual(ctx, account, values) {
     a.name = name;
     a.basis = basis;
     Object.assign(a, terms);
+    if (earns !== undefined) setEarns(s, a, earns, now);
     if (total != null) {
       // a note left exactly as it stood belongs to the earlier figure: the new one starts without it
       const earlier = latestEntry(a, today);
@@ -826,6 +853,7 @@ function saveBank(ctx, account, values) {
   const now = ctx.now;
   const undoLabel = accountLabel(account, ctx.words) + ' edited';
   const flip = debtSide && values.flip != null;
+  const earns = earnsTyped(values, type);
   store.update((s) => {
     const a = findAccount(s, id);
     if (!a) return;
@@ -850,6 +878,7 @@ function saveBank(ctx, account, values) {
     a.dueDay = debtSide ? out.due : null;
     a.limit = group === 'card' && out.limit ? out.limit : null;
     a.minPayment = group === 'card' && out.min ? out.min : null;
+    if (earns !== undefined) setEarns(s, a, earns, now);
     if (redetect) refresh(s, now);
   }, { undo: undoLabel });
   clearErrors();
@@ -979,6 +1008,18 @@ export const actions = {
     focusCountField(); // the link is gone: the count field is the next place to act
   },
 
+  /** The mark of one asset, tapped on Material: tapping the one it holds takes it off. One undo step. */
+  'account.earns': ({ data }) => {
+    const ctx = context();
+    const account = ctx ? findAccount(ctx.state, data.id) : null;
+    if (!account || !canEarn(account.type) || !EARNS.includes(data.earns)) return;
+    const next = earnsOf(ctx.state, account) === data.earns ? null : data.earns;
+    const name = accountLabel(account, ctx.words);
+    const undoLabel = name + ' marked';
+    store.update((s) => { setEarns(s, findAccount(s, data.id), next, nowMs()); }, { undo: undoLabel });
+    toast(name + (next === 'yes' ? ': earns for you.' : next === 'no' ? ': doesn’t earn.' : ': not marked.'), { action: 'Undo', onAction: () => undoIf(undoLabel) });
+  },
+
   'account.remove': ({ data }) => {
     const ctx = context();
     const account = ctx ? findAccount(ctx.state, data.id) : null;
@@ -1006,6 +1047,7 @@ export const actions = {
     const name = accountLabel(keep === pair.own.id ? pair.own : pair.other, ctx.words);
     const undoLabel = name + (keep ? ' counted once' : ' counted twice');
     store.update((s) => {
+      if (keep) keepEarns(s, keep === pair.own.id ? pair.own : pair.other, keep === pair.own.id ? pair.other : pair.own, nowMs());
       if (answerAside(s, data.id, keep)) refresh(s, nowMs());
     }, { undo: undoLabel });
     toast(keep ? name + ' is one thing: it counts once, on every device.' : name + ': both count now, on every device.', { action: 'Undo', onAction: () => undoIf(undoLabel) });

@@ -5,6 +5,7 @@
  *   head         net worth at the bank and smoothed, side by side, over the assets | liabilities split bar
  *   statement    assets by how fast they turn into money (now · in days · slow) beside liabilities
  *                (cards · loans · other · bills used, not yet charged); every row opens the account sheet
+ *   what earns   the assets by the owner's mark (model/earning.js): earns, does not, not marked yet; each is marked here
  *   reckoning    how the two net-worth figures are reached, the quick-sale figure, "add what the bank cannot see"
  *   card cycle   the months chart, the table of months, interest per day, the largest charges this month
  *   the record   net worth over the whole record, the owner's revaluations marked
@@ -13,7 +14,7 @@
  * owner estimated or Networth computed (an amortised loan, accrued pay, accrued bills) is italic with ≈.
  * Balances are signed in the owner's favour in the document; what is owed prints as a positive amount
  * under Liabilities. This view has no actions of its own: rows and buttons use app.sheet, and the question about a thing
- * typed on two devices (model/things.js) uses account.twice.
+ * typed on two devices (model/things.js) uses account.twice, and an asset's mark account.earns.
  */
 
 import { html, cx, oneLine } from '../ui/dom.js';
@@ -23,8 +24,9 @@ import { ACCOUNT_TYPES, accountLabel, isGone } from '../model/schema.js';
 import { largestCharges, firstTransactionDay } from '../model/cards.js';
 import { CASH_ROLE, cashAccountOf, isIdleCash } from '../model/income.js';
 import { emptiedStreams } from '../model/ledger.js';
-import { isAside } from '../model/stocks.js';
+import { isAside, isTypedList } from '../model/stocks.js';
 import { asideThings } from '../model/things.js';
+import { canEarn, earningSplit, earnsOf } from '../model/earning.js';
 import { countOf } from '../model/quantity.js';
 import { bankWhere, cashLineWords, cashNoteWords, countedWords, isCountedCash, recordEstimate, recordLead } from './income-words.js';
 import { behindWords } from './bank-age.js';
@@ -314,7 +316,7 @@ function accountRow(ctx, account, opts = {}) {
   const label = accountLabel(account, ctx.words);
   return html`<li data-key="${account.id}">
     <button class="row" type="button" data-action="app.sheet" data-sheet="account" data-id="${account.id}">
-      <span class="row-label">${label} <em class="row-note">${dotted(opts.notes || [])}</em></span>
+      <span class="row-label">${label}${opts.mark ? html` <span class="earn-tag" data-earns="${opts.mark}">${opts.mark === 'yes' ? 'Earns' : 'Doesn’t earn'}</span>` : ''} <em class="row-note">${dotted(opts.notes || [])}</em></span>
       ${money(shown, { est, cls: 'row-value' })}
     </button>
   </li>`;
@@ -360,7 +362,7 @@ function assetRow(ctx, account) {
       notes.push(say('material.noQuickSale', ctx.words));
     }
   }
-  return accountRow(ctx, account, { notes });
+  return accountRow(ctx, account, { notes, mark: canEarn(account.type) ? earnsOf(ctx.state, account) : null });
 }
 
 function cardRow(ctx, account) {
@@ -580,6 +582,63 @@ function reckoning(ctx, m) {
       ${m.hidden.length ? html`<p class="cap mat-left">Left out of everything: ${m.hidden.map((a, i) => html`${i ? ', ' : ''}<button class="mat-inline" type="button" data-action="app.sheet" data-sheet="account" data-id="${a.id}">${accountLabel(a, ctx.words)}</button>`)}.</p>` : ''}
     </section>
   </div>`;
+}
+
+/* ------------------------------------------------------------- what earns */
+
+/**
+ * One asset under its mark: the name opens its sheet, where the mark can be changed. While it is not marked, two buttons under
+ * it do it in one tap; the typed list of stocks keeps them, as its sheet has no such field.
+ */
+function earningRow(ctx, { account, cents }, mark) {
+  const name = accountLabel(account, ctx.words);
+  const opt = (value, label) => html`<button class="seg-opt" type="button" data-action="account.earns" data-id="${account.id}" data-earns="${value}" aria-pressed="${mark === value ? 'true' : 'false'}">${label}</button>`;
+  return html`<li data-key="${'earns:' + account.id}">
+    <button class="row" type="button" data-action="app.sheet" data-sheet="account" data-id="${account.id}">
+      <span class="row-label">${name}</span>
+      ${money(cents, { est: isEstimate(ctx, account), cls: 'row-value' })}
+    </button>
+    ${mark === null || isTypedList(account) ? html`<div class="seg earn-mark" role="group" aria-label="${'Does ' + name + ' earn for you?'}">${opt('yes', 'Earns')}${opt('no', 'Doesn’t earn')}</div>` : ''}
+  </li>`;
+}
+
+/** The assets of one mark: a line with what they come to, over the assets themselves, which it folds away. */
+function earningGroup(ctx, title, note, list, mark) {
+  const est = list.rows.some((one) => isEstimate(ctx, one.account));
+  if (!list.rows.length) return html`<p class="row earn-none" data-key="${'earning:' + (mark || 'none')}"><span class="row-label"><b>${title}</b></span><span class="row-value cap">none so far</span></p>`;
+  return html`<details class="mat-more earn-part" data-key="${'earning:' + (mark || 'none')}" open>
+    <summary class="row">
+      <span class="row-label"><b>${title}</b> <em class="row-note">${countLower(list.rows.length, 'asset', 'assets')}${note}</em></span>
+      ${money(list.cents, { est, cls: 'row-value' })}
+    </summary>
+    <ul class="rows rows-plain mat-more-rows">${list.rows.map((one) => earningRow(ctx, one, mark))}</ul>
+  </details>`;
+}
+
+/** The assets above by the owner's mark: what earns for them, what does not, and what they have not said yet. It changes no figure. */
+function earning(ctx) {
+  const split = earningSplit(ctx.state, ctx.d.accounts('asset'), ctx.d.valueOf);
+  if (!split.count) return '';
+  const { yes, no, none } = split;
+  const marked = yes.rows.length + no.rows.length > 0;
+  const guess = (list) => list.rows.some((one) => isEstimate(ctx, one.account));
+  const part = (cents, cls) => (cents > 0 ? html`<i class="${cls}" style="${'flex-grow:' + (cents / split.total).toFixed(4)}"></i>` : '');
+  return html`<section class="band mat-earning">
+    <div class="sec-head">
+      <h2 class="lab"><b>What earns for you</b><i class="sep"></i>and what doesn’t</h2>
+    </div>
+    <div class="earn">
+      <div class="earn-side">
+        ${marked ? html`<p class="earn-said">${inlineMoney(yes.cents, { est: guess(yes) })} of the ${inlineMoney(split.total, { est: guess(yes) || guess(no) || guess(none) })} in these assets earns for you<span data-fig>${split.total > 0 ? ' (' + fmtPct(yes.cents / split.total, 0) + ')' : ''}</span>.</p>
+        ${split.total > 0 ? html`<div class="earn-bar" aria-hidden="true">${part(yes.cents, 'is-yes')}${part(no.cents, 'is-no')}${part(none.cents, 'is-none')}</div>` : ''}` : ''}
+        <p class="cap">An asset earns when you work with it to make money, or when it pays you by itself. The mark says what earns, not how much, and never changes net worth. Cash and money owed to you are left out.${marked ? ' Open an asset to change its mark.' : ''}</p>
+      </div>
+      <div class="earn-parts">
+        ${none.rows.length ? earningGroup(ctx, 'Not marked yet', ': tap Earns or Doesn’t earn for each', none, null) : ''}
+        ${marked ? html`${earningGroup(ctx, 'Earns for you', '', yes, 'yes')}${earningGroup(ctx, 'Doesn’t earn', '', no, 'no')}` : ''}
+      </div>
+    </div>
+  </section>`;
 }
 
 /** Whether what is typed in here reaches the owner's other devices, as a last sentence; '' on a page that cannot share. */
@@ -815,6 +874,7 @@ export function render(ctx) {
       ${assetsColumn(ctx, m)}
       ${liabilitiesColumn(ctx, m)}
     </div>
+    ${earning(ctx)}
     ${reckoning(ctx, m)}
     ${cardCycle(ctx, m, 1)}
     ${record(ctx, m, m.cards.length ? 2 : 1)}
