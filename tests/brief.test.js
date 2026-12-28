@@ -389,3 +389,9 @@ test('the longest record fits what the job takes', () => {
   const written = JSON.stringify(exportBrief(sample(), NOW, DEVICE));
   assert.ok(written.length < 60000, String(written.length));
 });
+
+test('the text warns where a month cannot be compared, and where a rent paid by hand is missing', () => {
+  assert.match(briefText(brief()), /Do not take a difference between two months for a change of habits/);
+  assert.match(briefText(brief()), /Rent is not under necessities this month/);
+  assert.ok(!/Rent is not under/.test(briefText(exportBrief(sample(), NOW, DEVICE))), 'the sample has its rent at the bank');
+});

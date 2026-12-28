@@ -317,6 +317,7 @@ const centsIn = (month, key) => month.groups.find((group) => group.key === key).
 
 /** The months of the category table, the one under way first; the table of months holds them all. */
 const TABLE_MONTHS = 6;
+const HOUSING = new Set(['studio', 'home', 'housing']);
 
 function expensesText(b) {
   const x = b.expenses;
@@ -331,6 +332,11 @@ function expensesText(b) {
   if (x.unposted !== 0) lines.push('- ' + money(x.unposted) + ' of the month is not posted yet and can still change.');
   if (now.cash > 0) lines.push('- ' + money(now.cash) + ' of the month is cash taken out. The bank cannot see what it bought.');
   if (now.back > 0) lines.push('- ' + money(now.back) + ' came back in refunds for earlier purchases and is not taken off these totals.');
+  if (last) lines.push('- Spending from an account that is not linked now is not here, so an earlier month can read lower than it was. Do not take a difference between two months for a change of habits without asking the owner.');
+  // the bills paid by hand are found in the due list; their bank entries, when the app matched them, stand under these two
+  if (b.due.some((d) => HOUSING.has(d.what)) && !now.groups.some((g) => g.rows.some((row) => row.key === 'housing'))) {
+    lines.push('- **Rent is not under necessities this month:** a bill the owner pays by hand and ticks off counts there only once the app finds the bank\'s own entry for it. It may be under cash taken out or no category yet, or have been paid from elsewhere. Ask before adding it on.');
+  }
   lines.push('', '**By category**', '');
   const keys = (group) => [...new Set(shown.flatMap((m) => m.groups.find((g) => g.key === group).rows.map((row) => row.key)))];
   const find = (m, group, key) => m.groups.find((g) => g.key === group).rows.find((row) => row.key === key);
@@ -398,7 +404,7 @@ function budgetText(b) {
   return ['## The daily budget', '', 'Convenience spending only: ' + CONVENIENCE + '. It is set against the owner\'s own past average, the baseline.', '',
     '- **Baseline:** ' + money(t.work) + ' on a workday, ' + money(t.off) + ' on a day off, tracked since ' + dated(t.since) + '. Under budget is at or below ' + money(t.winWork) + ' and ' + money(t.winOff) + '.',
     '- **This month:** ' + t.halves / 2 + ' points of ' + t.played + ' days scored, ' + plural(t.clean, 'day') + ' with no convenience spending, ' + money(t.spent) + ' spent, ' + signed(t.kept) + ' against the baseline.',
-    '- **Since tracking began:** ' + signed(t.total) + ' against the baseline. A comparison, not money in an account.',
+    '- **Since tracking began:** ' + signed(t.total) + ' against the baseline, where a minus means over it. A comparison, not money in an account.',
     ...(t.work < 500 && t.off < 500 ? ['- The baseline is close to zero, so almost any coffee or deli stop reads as over budget. Judge by the amounts, not the score.'] : []), ''];
 }
 
