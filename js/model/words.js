@@ -907,6 +907,7 @@ export const PHRASES = Object.freeze({
   'settings.share.agreed': { chess: "this device and the shared file held exactly the same", finance: "this device and the shared file held exactly the same" },
   'settings.share.payments': { chess: "in the shared file", finance: "in the shared file" },
   'settings.share.things': { chess: "equipment, loans and other debts, with their amounts", finance: "equipment, loans and other debts, with their amounts" },
+  'settings.shared.earning': { chess: "Which assets you marked as earning, or not, reach your other devices too: a yes or a no each, with an unreadable fingerprint in place of an account the bank reports.", finance: "Which assets you marked as earning, or not, reach your other devices too: a yes or a no each, with an unreadable fingerprint in place of an account the bank reports." },
   /* material.js, sheet-account.js: what the owner typed in reaches the other devices, and one thing typed on two of them */
   'things.shared': { chess: "What you add here reaches your other devices by itself.", finance: "What you add here reaches your other devices by itself." },
   'things.waiting': { chess: "Sharing is not going through right now, so what you add stays here until it does. Settings says why.", finance: "Sharing is not going through right now, so what you add stays here until it does. Settings says why." },
