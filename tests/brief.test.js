@@ -286,3 +286,19 @@ test('old bank balances are said to be old', () => {
   file.dataAt = '2027-03-20T08:00:00.000Z';
   assert.match(briefText(file), /8 days old/);
 });
+
+test('a bank that sends 0 as available beside a balance gives no figure, and an empty account keeps its 0', () => {
+  const b = { ...brief() };
+  const row = (cents, available) => briefText({ ...b, accounts: b.accounts.map((a) => (a.kind === 'checking' ? { ...a, cents, available } : a)) }).split('\n').find((line) => line.startsWith('| Checking'));
+  assert.match(row(90000, 0), /\| unknown \|/);
+  assert.match(row(90000, 85000), /\| \$850\.00 \|/);
+  assert.match(row(0, 0), /\| \$0\.00 \| none \| \$0\.00 \|/);
+});
+
+test('a loan payment read from the bank beside a loan typed in is said to be perhaps the same', () => {
+  const b = brief((s) => { s.accounts.find((a) => a.id === 'ln').dueDay = 14; });
+  const typed = b.due.find((d) => d.what === 'loan_payment');
+  assert.ok(typed && !/counted twice/.test(briefText(b)));
+  const both = { ...b, due: [...b.due, { ...typed, what: 'debt_service', cents: 20000, from: 0, to: null, varies: true }] };
+  assert.match(briefText(both), /\*\*Perhaps counted twice:\*\* loan payment of \$250\.00 on Loan [A-Z], and loan payments of about \$200\.00, may be the same payment/);
+});
