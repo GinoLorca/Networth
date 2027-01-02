@@ -5,6 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -251,7 +252,7 @@ function folder(files) {
   for (const [name, text] of Object.entries(files)) writeFileSync(join(root, 'data', 'brief', name), text);
   return root;
 }
-const run = (root) => spawnSync(process.execPath, [new URL('../night/brief.mjs', import.meta.url).pathname, join(root, 'data'), join(root, 'out')], { encoding: 'utf8' });
+const run = (root) => spawnSync(process.execPath, [fileURLToPath(new URL('../night/brief.mjs', import.meta.url)), join(root, 'data'), join(root, 'out')], { encoding: 'utf8' });
 const ON = '{ "format": "brief-on/1" }';
 
 test('the job writes only with the switch and a sound file, and prints no figure', () => {

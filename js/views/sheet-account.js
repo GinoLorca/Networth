@@ -53,6 +53,7 @@ import { phrase, say } from '../model/words.js';
 import { isTypedList } from '../model/stocks.js';
 import { answerAside, asideThings, dropAccount } from '../model/things.js';
 import { EARNS, canEarn, earnsOf, keepEarns, setEarns } from '../model/earning.js';
+import { setKeep } from '../model/carried.js';
 import { amountOf, follow, settle, shareText } from '../model/quicksale.js';
 import { QTY_MAX, countOf, eachOf, isEven, parseCount, totalOf } from '../model/quantity.js';
 
@@ -245,8 +246,9 @@ function earnsTyped(values, type) {
   return EARNS.includes(values.earns) ? values.earns : null;
 }
 
+/** A switch of the form. Keyed: one that appears or goes while the page is open must not take a tap meant for its neighbor. */
 function option(name, label, checked, help) {
-  return html`<div class="acct-opt">
+  return html`<div class="acct-opt" data-key="${name}">
     <label class="switch switch-block">
       <span class="switch-text">${label}</span>
       <input type="checkbox" role="switch" name="${name}" ${attrs({ checked: !!checked })}>
@@ -503,16 +505,16 @@ function ageOn(ctx, ms) {
 function missedLine(ctx, account) {
   const sync = ctx.state.sync || {};
   if (account.source !== 'bank' || sync.completed !== true || !Number.isFinite(sync.lastOk)) return '';
-  const feed = account.feed;
-  const carried = feed && Number.isFinite(feed.readAt) && feed.readAt + READING_SPAN_MS >= sync.lastOk;
-  if (carried) return '';
-  const when = ageText(ctx, sync.lastOk);
-  const asOf = account.asOf ? ageText(ctx, account.asOf) : '';
   if (hasLeftFeed(account)) {
     return html`<p class="cap acct-feed acct-missed">The bank link no longer carries this account. ${isGone(account)
       ? html`Its last balance stopped counting ${ageOn(ctx, account.gone.at)}; its transactions stay on their days. It counts again by itself if the bank link carries it again.`
       : 'Its last balance goes on counting, as you chose.'}</p>`;
   }
+  const feed = account.feed;
+  const carried = feed && Number.isFinite(feed.readAt) && feed.readAt + READING_SPAN_MS >= sync.lastOk;
+  if (carried) return '';
+  const when = ageText(ctx, sync.lastOk);
+  const asOf = account.asOf ? ageText(ctx, account.asOf) : '';
   return html`<p class="cap acct-feed acct-missed">The last reading of the bank, ${when.startsWith('at ') ? 'today ' + when : when}, did not include this account; ${asOf
     ? 'its balance is the one the bank gave ' + (asOf.startsWith('at ') ? 'today ' + asOf : asOf) + '.' : 'the bank has given it no balance yet.'}</p>`;
 }
@@ -865,7 +867,7 @@ function saveBank(ctx, account, values) {
     a.everyday = (group === 'cash' || group === 'card') && values.everyday != null;
     a.reserve = group === 'cash' && values.reserve != null;
     a.hidden = hidden;
-    a.keep = hasLeftFeed(a) && values.keep != null;
+    setKeep(s, a, values.keep != null, now); // it holds on every device (model/carried.js)
     if (a.flip !== flip) {
       // the stored balance carries the old reading: re-sign it now; the next sync keeps the new one
       const mirrored = a.available != null && a.available === a.balance;

@@ -13,6 +13,7 @@ import { PACE_FROM_DAY, allCardsMonths, cardsNow, firstTransactionDay, historyDa
 import { annualCost, bookTotals, renewals } from './book.js';
 import { reviewRounds } from './annotate.js';
 import { absentUntil } from './merge.js';
+import { isChosen } from './carried.js';
 import { evalName, phrase, say, wordsMode } from './words.js';
 
 /** Evaluation symbols, best to worst, plus 'unclear'. The UI draws each as an SVG glyph. */
@@ -664,19 +665,22 @@ function quietNote(view) {
 
 /**
  * An account the latest readings did not carry, before that is settled (merge.noteAbsence): when its connection is gone
- * too, or its balance had already stopped. Any other absence may be one incomplete answer, and is not spoken of.
+ * too, or its balance had already stopped. Any other absence may be one incomplete answer, and is not spoken of, and nor is
+ * an account the owner chose on another device to go on counting. The time left is the longest it can take, and no day is
+ * named: on a device told by another (model/carried.js) the next reading is enough.
  */
 function leavingNote(view) {
   const leaving = shownBankAccounts(view)
     .filter((account) => !hasLeftFeed(account) && isObject(account.absent) && Number.isFinite(account.absent.first) && (Number.isFinite(account.absent.cut) || (account.everyday && isQuiet(view, account)))
-      && !isReported(view, account));
+      && !isReported(view, account) && !isChosen(view.doc, account));
   if (!leaving.length) return null;
-  const day = leaving.map((account) => dayOfTime(view, absentUntil(account.absent))).reduce((a, b) => (a > b ? a : b));
+  const days = Math.ceil((Math.max(...leaving.map((account) => absentUntil(account.absent))) - view.now) / (24 * HOUR_MS));
   const one = leaving.length === 1;
   return note('leaving', 94, [
     'The bank link did not carry ' + namesOf(leaving.map((account) => nameOfAccount(view, account))) + ' at the last reading.',
-    'If ' + (one ? 'it is' : 'they are') + ' still missing ' + (day > view.today ? 'on ' + fmtDate(day, 'dowshort') : 'at the next one')
-      + ', net worth stops counting ' + (one ? 'it.' : 'them.') + ' You need to do nothing.',
+    'If ' + (days > 0 ? (one ? 'it stays' : 'they stay') + ' missing' : (one ? 'it is' : 'they are') + ' missing at the next one too')
+      + ', net worth stops counting ' + (one ? 'it' : 'them') + (days > 0 ? ' within ' + (days === 1 ? 'a day' : days + ' days') : '')
+      + '. You need to do nothing.',
   ], openSheet('Open the account', 'account', leaving[0].id), ACCOUNT_NOTE_LIMIT);
 }
 

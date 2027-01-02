@@ -9,7 +9,8 @@
  * floor, and the sources and filings of a later pass); and what the owner typed in because no bank can see it (`things`,
  * model/things.js: equipment, loans and other debts, with what each is worth or owed); and which assets the owner said earn
  * for them (`earning`, model/earning.js); and what they say about their expenses (`spending`, model/spending.js); and what each device counted of the finished
- * months, by account and category (`months`, model/months.js). See ARCHITECTURE.md section 3.5.
+ * months, by account and category (`months`, model/months.js); and which bank accounts have left the bank link
+ * (`carried`, model/carried.js). See ARCHITECTURE.md section 3.5.
  *
  * Pure: no clock, no DOM, no network. A round (`roundShared`) is handed the device and the transport.
  * The shared file is untrusted input: `readSharedFile` checks every field `makeByHand` will be given.
@@ -32,6 +33,7 @@ import {
 import { applyEarning, arrivedEarning, boundEarning, earningDiffers, exportEarning, isBlankEarning, mergeEarning, readEarning } from './earning.js';
 import { applySpending, arrivedSpending, boundSpending, exportSpending, isBlankSpending, mergeSpending, readSpending, spendingDiffers } from './spending.js';
 import { applyMonths, arrivedMonths, boundMonths, exportMonths, isBlankMonths, mergeMonths, monthsDiffer, readMonths } from './months.js';
+import { applyCarried, arrivedCarried, boundCarried, carriedDiffers, exportCarried, isBlankCarried, mergeCarried, readCarried } from './carried.js';
 import { fromStandIns, withStandIns } from './newcats.js';
 import { applyFlows, arrivedFlows, boundFlows, exportFlows, floorOf, flowsDiffer, heldRemovals, isBlankFlows, isNotPay, mergeFlows, notPayKeys, readFlows, readFlowsWhole, takeCells, takeFlows } from './flowsection.js';
 
@@ -51,7 +53,7 @@ const MAX_DEPTH = 12;
 const TOMB_KEEP_MS = 400 * 86400000;
 /** How many times a round starts again when another device wrote the file meanwhile. */
 const RESTARTS = 3;
-const KNOWN = new Set(['v', 'app', 'savedAt', 'byHand', 'income', 'corrections', 'flowRules', 'prefs', 'game', 'flows', 'things', 'earning', 'spending', 'months']);
+const KNOWN = new Set(['v', 'app', 'savedAt', 'byHand', 'income', 'corrections', 'flowRules', 'prefs', 'game', 'flows', 'things', 'earning', 'spending', 'months', 'carried']);
 /** Removals of payments by hand a written file keeps at most, the newest first (the reader still takes 1,000). */
 export const TOMBS_WRITTEN = 250;
 /** A round's own export: the decisions on money in and out whole, for the merge (exportShared). */
@@ -157,6 +159,12 @@ function fileOf(raw, whole = false) {
     if (!months) return null;
     if (!isBlankMonths(months)) out.months = months;
   }
+  if (raw.carried !== undefined) {
+    // which bank accounts have left the bank link (carried.js): checked like the rest; an empty section is left out
+    const carried = readCarried(raw.carried);
+    if (!carried) return null;
+    if (!isBlankCarried(carried)) out.carried = carried;
+  }
   for (const key of Object.keys(raw)) {
     if (!KNOWN.has(key) && !UNSAFE.has(key)) out[key] = plain(raw[key], 0);
   }
@@ -258,6 +266,9 @@ export function exportShared(state, nowMs, opts = {}) {
   // what each device counted of the finished months: this device's copy (months.js)
   const months = exportMonths(doc);
   if (!isBlankMonths(months)) out.months = months;
+  // which bank accounts have left the bank link: this device's copy, and what its own readings settled (carried.js)
+  const carried = exportCarried(doc);
+  if (!isBlankCarried(carried)) out.carried = carried;
   return out;
 }
 
@@ -310,6 +321,8 @@ export function mergeShared(a, b) {
   if (!isBlankSpending(spending)) out.spending = spending;
   const months = mergeMonths(x.months, y.months);
   if (!isBlankMonths(months)) out.months = months;
+  const carried = mergeCarried(x.carried, y.carried);
+  if (!isBlankCarried(carried)) out.carried = carried;
   for (const key of union(x, y)) {
     if (KNOWN.has(key)) continue;
     const p = own(x, key);
@@ -433,12 +446,14 @@ export function applyShared(state, merged, nowMs) {
   if (ops.some((one) => one.op === 'spending')) applySpending(state, fileOf(merged, true).spending);
   // what each device counted of the finished months: the cells that win (months.js)
   if (ops.some((one) => one.op === 'months')) applyMonths(state, fileOf(merged, true).months);
+  // which bank accounts have left the bank link: the later times, and the accounts follow them (carried.js)
+  if (ops.some((one) => one.op === 'carried')) applyCarried(state, fileOf(merged, true).carried, nowMs);
   if (!Array.isArray(state.recurring)) state.recurring = [];
   if (!isObject(state.share)) state.share = { tombs: {} };
   if (!isObject(state.share.tombs)) state.share.tombs = {};
   const tombs = state.share.tombs;
   for (const { op, id, want } of ops) {
-    if (op === 'income' || op === 'corrections' || op === 'prefs' || op === 'game' || op === 'flows' || op === 'things' || op === 'earning' || op === 'spending' || op === 'months') continue;
+    if (op === 'income' || op === 'corrections' || op === 'prefs' || op === 'game' || op === 'flows' || op === 'things' || op === 'earning' || op === 'spending' || op === 'months' || op === 'carried') continue;
     const at = state.recurring.findIndex((r) => isObject(r) && r.id === id);
     if (op === 'remove') {
       if (at >= 0) state.recurring.splice(at, 1);
@@ -483,6 +498,7 @@ function planOf(state, merged) {
   if (earningDiffers(state, file.earning)) ops.push({ op: 'earning' });
   if (spendingDiffers(state, file.spending)) ops.push({ op: 'spending' });
   if (monthsDiffer(state, file.months)) ops.push({ op: 'months' });
+  if (carriedDiffers(state, file.carried)) ops.push({ op: 'carried' });
   for (const id of Object.keys(file.byHand)) {
     const want = file.byHand[id];
     const have = list.find((r) => isObject(r) && r.id === id);
@@ -577,6 +593,9 @@ export async function roundShared(device, transport, clock) {
       // and what another device counted
       const read = arrivedMonths(local.months, merged.months);
       if (isBlankMonths(read)) delete arrived.months; else arrived.months = read;
+      // and which bank accounts it settled had left the bank link
+      const left = arrivedCarried(local.carried, merged.carried);
+      if (isBlankCarried(left)) delete arrived.carried; else arrived.carried = left;
       const twice = lookalikes(local.things, file.things);
       const all = merged;
       // the earlier copies run detection when corrections arrived, and when what arrived changes which streams are pay in
@@ -600,8 +619,9 @@ export async function roundShared(device, transport, clock) {
           const corrected = applyShared(s, mergeShared(exportShared(s, now, WHOLE), arrived), now).corrected;
           setAsideThings(s, twice, now);
           const moved = !!arrived.flows && floorOf(s) !== floorBefore;
-          // a loan that arrived, changed or went is tied to the payments of the earlier copy too
-          if (corrected || moved || arrived.things || (payBefore !== null && payBefore !== notPayStreams(s))) refresh(s, now);
+          // a loan that arrived, changed or went is tied to the payments of the earlier copy too, and the lines of the
+          // Book on an account that left are heard through the banks that still answer
+          if (corrected || moved || arrived.things || arrived.carried || (payBefore !== null && payBefore !== notPayStreams(s))) refresh(s, now);
         },
       );
       changed = true;
@@ -721,6 +741,7 @@ export function withoutOldTombs(file, nowMs, read) {
   if (file.earning) out.earning = boundEarning(file.earning);
   if (file.spending) out.spending = boundSpending(file.spending);
   if (file.months) out.months = boundMonths(file.months);
+  if (file.carried) out.carried = boundCarried(file.carried);
   return out;
 }
 
@@ -857,7 +878,7 @@ function blank() {
 
 function isBlank(file) {
   return Object.keys(file).every((key) => KNOWN.has(key)) && Object.keys(file.byHand).length === 0 && !file.income && !file.corrections && !file.prefs
-    && !file.game && !file.flows && !file.things && !file.earning && !file.spending && !file.months;
+    && !file.game && !file.flows && !file.things && !file.earning && !file.spending && !file.months && !file.carried;
 }
 
 /** A copy with every object's keys in order, so that equal content prints the same. */

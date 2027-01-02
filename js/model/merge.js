@@ -21,6 +21,7 @@ import { roundCents } from './money.js';
 import { classify, inferAccountType, isBrokerage, learnRule, merchantOf, namesType, normalizeDescription, reclassify } from './classify.js';
 import { rebuildIncome } from './income.js';
 import { settleTyped, takeReading } from './stocks.js';
+import { heardLeft, isChosen } from './carried.js';
 
 /**
  * @typedef {Object} MergeSummary
@@ -370,10 +371,12 @@ export function absentUntil(absent) {
 /**
  * Count the readings that did not carry an account, and settle when the bank link no longer carries it (`account.gone`):
  * from then on it counts nowhere (schema.isGone) until a reading carries it again. Each device decides from its own
- * readings; nothing is shared. A feed speaks of an account's absence only when it is sound:
+ * readings; once another device has settled it (carried.js), one reading without it is enough, and so it is to end an
+ * owner's "Go on counting it" that the account has come back after elsewhere. A feed speaks of an account's absence only
+ * when it is sound:
  *  - it was not limited to certain accounts, and it carried at least one account with a balance;
  *  - every entry in it had an id (an entry that could not be read might be this one), and an account listed with an
- *    unreadable balance is present;
+ *    unreadable balance is present, which starts the count again;
  *  - it reports no problem that names this account or its connection, nor one that names nobody.
  * A feed that is not sound neither counts nor starts the count again. The windows of one reading are one reading, and an
  * account one of them carried is present.
@@ -387,15 +390,29 @@ function noteAbsence(state, feed, carried, ctx) {
   for (const account of state.accounts) {
     if (!isRecord(account) || account.source !== 'bank' || !isRecord(account.ext) || account.ext.src !== ctx.src) continue;
     const { id, conn } = account.ext;
-    if (typeof id !== 'string' || !id || carried.has(id) || listed.has(id) || hasLeftFeed(account)) continue;
+    if (typeof id !== 'string' || !id || carried.has(id)) continue;
+    const gone = hasLeftFeed(account);
+    if (listed.has(id)) { if (!gone) account.absent = null; continue; }
     if (isRecord(account.feed) && account.feed.readAt === ctx.reading) continue;
     if (ctx.isTroubled({ connId: conn, extId: id })) continue;
+    if (gone) {
+      if (account.keep !== true) continue;
+      account.absent = { first: ctx.reading, readings: 1, cut: null, ...account.absent, last: ctx.reading };
+      const over = heardLeft(state, account);
+      if (over) Object.assign(account, { gone: { at: ctx.fetchedAt, since: over.since }, keep: false });
+      continue;
+    }
     const removed = connections.size > 0 && !!conn && !connections.has(conn);
     const kept = isRecord(account.absent) && account.absent.first <= ctx.reading ? account.absent : null;
     if (kept && kept.last === ctx.reading) continue;
     const cut = !removed ? null : kept && Number.isFinite(kept.cut) ? kept.cut : ctx.reading;
     account.absent = { first: kept ? kept.first : ctx.reading, last: ctx.reading, readings: (kept ? kept.readings : 0) + 1, cut };
-    if (account.absent.readings >= ABSENT_READINGS && ctx.reading >= absentUntil(account.absent)) account.gone = { at: ctx.fetchedAt };
+    const heard = heardLeft(state, account);
+    if (heard) Object.assign(account, { gone: { at: ctx.fetchedAt, since: heard.since }, keep: heard.keep });
+    else if (account.absent.readings >= ABSENT_READINGS && ctx.reading >= absentUntil(account.absent)) {
+      account.gone = { at: ctx.fetchedAt };
+      account.keep = isChosen(state, account);
+    }
   }
 }
 

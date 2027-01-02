@@ -289,7 +289,7 @@ function bankSection(ctx) {
 /* ------------------------------------------------- sharing between devices */
 /** What the shared file holds, and the owner's corrections that travel in it (ARCHITECTURE 3.8), in the render's words. */
 const sharedWhat = (ctx) => phrase('settings.shared.what', ctx.words);
-const sharedCorrections = (ctx) => phrase('settings.shared.corrections', ctx.words) + ' ' + phrase('settings.shared.earning', ctx.words);
+const sharedCorrections = (ctx) => ['corrections', 'earning', 'carried'].map((one) => phrase('settings.shared.' + one, ctx.words)).join(' ');
 
 
 function shareForm(ctx) {

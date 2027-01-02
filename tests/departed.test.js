@@ -134,12 +134,36 @@ test('gone: its bank removed at the provider, two sound readings a day apart set
   without(state, NOW + HOUR);
   assert.equal(cardOf(state).gone, null);
   assert.deepEqual(keys(state, NOW + HOUR), ['leaving']);
-  assert.equal(noteOf(state, NOW + HOUR, 'leaving').text, 'The bank link did not carry Rewards Card at the last reading. If it is still missing on Fri, Jun 19, net worth stops counting it. You need to do nothing.');
+  assert.equal(noteOf(state, NOW + HOUR, 'leaving').text, 'The bank link did not carry Rewards Card at the last reading. If it stays missing, net worth stops counting it within a day. You need to do nothing.');
   for (const h of [5, 9, 24]) without(state, NOW + h * HOUR);
   assert.equal(cardOf(state).gone, null, 'readings of one day may repeat one answer');
   assert.equal(makeLedger(state, NOW + 24 * HOUR).position().bank, 50000);
   without(state, NOW + 25 * HOUR);
   assert.deepEqual(cardOf(state).gone, { at: NOW + 25 * HOUR });
+});
+
+test('gone: the note says how long it can take at most, and names no day that can pass with the balance still counted', () => {
+  const state = record();
+  without(state, NOW + HOUR);
+  without(state, NOW + 24 * HOUR);
+  const says = (at) => noteOf(state, at, 'leaving').text;
+  assert.match(says(NOW + 24 * HOUR), /If it stays missing, net worth stops counting it within a day\./, 'the day named has come, and its hour has not');
+  assert.match(says(NOW + 26 * HOUR), /If it is missing at the next one too, net worth stops counting it\./);
+  without(state, NOW + 27 * HOUR);
+  assert.ok(cardOf(state).gone);
+  // its connection still listed, on an everyday account whose balance had stopped: three days
+  const quiet = record();
+  for (const d of [8, 9]) read(quiet, NOW + d * DAY, [checking(NOW + d * DAY), card(NOW)]);
+  without(quiet, NOW + 9.5 * DAY, { connections: ['C1', 'C2'] });
+  const left = (at) => noteOf(quiet, at, 'leaving').text.match(/If it stays missing, net worth stops counting it within (a day|\d days)\./)[1];
+  assert.deepEqual([9.5, 10.6, 12.4].map((d) => left(NOW + d * DAY)), ['3 days', '2 days', 'a day']);
+  // its connection went last, two days after the account: the three days of the first still end it
+  const late = record();
+  without(late, NOW + HOUR, { connections: ['C1', 'C2'] });
+  without(late, NOW + 60 * HOUR);
+  assert.match(noteOf(late, NOW + 60 * HOUR, 'leaving').text, /If it stays missing, net worth stops counting it within a day\./);
+  without(late, NOW + 74 * HOUR);
+  assert.ok(cardOf(late).gone);
 });
 
 test('gone: with its connection still listed, or none listed, three days', () => {
@@ -180,6 +204,9 @@ test('gone: a reading that carries it starts the count again; the windows of one
   assert.equal(cardOf(state).absent, null);
   without(state, NOW + 2.5 * DAY);
   assert.equal(cardOf(state).gone, null);
+  // so does one that lists it with a balance that cannot be read: the bank link carries it
+  without(state, NOW + 2.6 * DAY, { listed: ['A1', 'B1'] });
+  assert.equal(cardOf(state).absent, null);
   // two windows of one reading, days apart by the clock only in this test
   const one = record();
   for (const at of [NOW + DAY, NOW + 3 * DAY]) without(one, at, { reading: NOW + DAY });
@@ -206,7 +233,7 @@ test('gone: a connection missing only at the last of the readings waits its own 
   without(state, NOW + HOUR, { connections: ['C1', 'C2'] });
   without(state, NOW + 26 * HOUR);
   assert.equal(cardOf(state).gone, null);
-  assert.match(noteOf(state, NOW + 26 * HOUR, 'leaving').text, /still missing on Sat, Jun 20,/);
+  assert.match(noteOf(state, NOW + 26 * HOUR, 'leaving').text, /If it stays missing, net worth stops counting it within a day\./);
   without(state, NOW + 51 * HOUR);
   assert.ok(cardOf(state).gone);
 });
@@ -280,7 +307,7 @@ test('gone: two banks removed at once are one note', () => {
   const state = record({ cardAsOf: NOW });
   read(state, NOW + 1, [checking(NOW + 1), card(NOW + 1), entry('S1', 'C3', 'Third Bank', 'Rainy Day Savings', 300000, NOW)]);
   without(state, NOW + HOUR);
-  assert.match(noteOf(state, NOW + HOUR, 'leaving').text, /^The bank link did not carry Rewards Card and Rainy Day Savings at the last reading\. If they are still missing on Fri, Jun 19, net worth stops counting them\./);
+  assert.match(noteOf(state, NOW + HOUR, 'leaving').text, /^The bank link did not carry Rewards Card and Rainy Day Savings at the last reading\. If they stay missing, net worth stops counting them within a day\./);
   without(state, LATER);
   assert.match(noteOf(state, LATER, 'gone').text, /no longer carries 2 accounts, .*Rewards Card −\$500\.00 and Rainy Day Savings \$3,000\.00\. To go on counting one, open its page\.$/);
 });

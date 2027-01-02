@@ -214,8 +214,12 @@ export const STREAM_KINDS = {
  * @property {{ first: number, last: number, readings: number, cut: number|null }|null} absent
  *           bank accounts: the sound readings in a row that did not carry the account (merge.noteAbsence): when the first
  *           and the latest were made (ms), how many, and since which one (ms) every one lacked its connection too, or null
- * @property {{ at: number }|null} gone    bank accounts: the reading (ms) that settled that the bank link no longer carries it
+ * @property {{ at: number, since?: number }|null} gone   bank accounts the bank link no longer carries: when its balance stopped
+ *           counting here (ms), and `since` when that was settled, where the two differ: on another device, or before the
+ *           owner stopped counting it after all (model/carried.js)
  * @property {boolean} keep                the owner goes on counting an account that is gone, at its last balance
+ * @property {number} [chose]              when they last chose that, or took it back, on this device (ms); not there until they do.
+ *           By it an Undo knows whether it takes a choice back (carried.restampCarried)
  * @property {{ at: number, out: boolean }|null} back   bank accounts: the reading (ms) that brought it back after it was gone,
  *           or under a new id while it was left out (`out`)
  * @property {string|null} same            manual accounts: set aside (`hidden`) until the owner says whether it is the same thing as
@@ -527,7 +531,8 @@ export function defaultState(now) {
     /**
      * what travels between the owner's devices: tombs[entryId] = ms a payment the owner sends was removed; and, made by
      * the modules that keep them, the device's copies of the shared sections (corrections, game, flows: the decisions on
-     * money in and out, model/flowsection.js; things: what the owner typed in, model/things.js; with flowsSeeds, the first-run seeds, and flowsNotice / flowsNoticed, the
+     * money in and out, model/flowsection.js; things: what the owner typed in, model/things.js; carried: the bank accounts that
+     * left the bank link, model/carried.js; with flowsSeeds, the first-run seeds, and flowsNotice / flowsNoticed, the
      * seeds another device replaced, to say once)
      */
     share: { tombs: {} },
