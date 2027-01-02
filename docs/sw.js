@@ -1,6 +1,7 @@
 // Networth service worker: lets the app open with no connection.
 // Network first (so a new version arrives the moment there is one), falling back to the last
-// copy that loaded. It only ever handles this site's own files — never the bank feed.
+// copy that loaded: also where the host answers with an error, which would take the place of the app.
+// It only ever handles this site's own files — never the bank feed.
 const CACHE = 'networth-shell-v1';
 
 self.addEventListener('install', () => { self.skipWaiting(); });
@@ -21,15 +22,19 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.endsWith('/version.json')) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
+    // the page is one, whatever its address asks of it: kept under the address alone, so that the copy is the last one
+    const key = req.mode === 'navigate' ? url.origin + url.pathname : req;
+    const kept = async () => (await cache.match(key)) || cache.match(req, { ignoreSearch: true });
+    let fresh;
     try {
-      const fresh = await fetch(req, { cache: 'no-store' });
-      if (fresh && fresh.ok) cache.put(req, fresh.clone());
-      return fresh;
+      fresh = await fetch(req, { cache: 'no-store' });
     } catch (err) {
-      const hit = await cache.match(req, { ignoreSearch: true });
+      const hit = await kept();
       if (hit) return hit;
       throw err;
     }
+    if (fresh.ok) cache.put(key, fresh.clone());
+    return fresh.ok || fresh.type === 'opaqueredirect' ? fresh : (await kept()) || fresh;
   })());
 });
 

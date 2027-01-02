@@ -107,3 +107,65 @@ test('sw.js keeps its name, cache and fetch listener', () => {
   assert.equal(typeof w.handlers.activate, 'function');
   assert.match(SOURCE, /const CACHE = 'networth-shell-v1';/);
 });
+
+/** The worker with a network and a cache of its own: entries by whole address, in the order they were first kept, as a browser has them. */
+function shell(network, stored = {}) {
+  const handlers = {};
+  const kept = new Map(Object.entries(stored));
+  const address = (req) => (typeof req === 'string' ? req : req.url);
+  const bare = (url) => url.split('?')[0];
+  const cache = {
+    put: async (req, res) => { kept.set(address(req), res.body); },
+    match: async (req, { ignoreSearch = false } = {}) => {
+      const found = [...kept].find(([url]) => (ignoreSearch ? bare(url) === bare(address(req)) : url === address(req)));
+      return found && { ok: true, status: 200, body: found[1] };
+    },
+  };
+  const self = { addEventListener: (type, fn) => { handlers[type] = fn; }, skipWaiting: () => {}, location: new URL(SCOPE + 'sw.js'), registration: { scope: SCOPE }, clients: {} };
+  vm.runInNewContext(SOURCE, { self, URL, caches: { open: async () => cache, keys: async () => [] }, fetch: network, console });
+  const ask = async (path, mode = 'navigate') => {
+    let answer = null;
+    handlers.fetch({ request: { method: 'GET', url: SCOPE + path, mode }, respondWith: (p) => { answer = p; } });
+    return answer;
+  };
+  return { ask, kept };
+}
+const answers = (status, body, type = 'basic') => async () => ({ ok: status >= 200 && status < 300, status, type, body, clone() { return this; } });
+const offline = async () => { throw new TypeError('offline'); };
+
+test('sw.js: the newest page comes from the network and is kept; without one, and for an error answer, the last one that loaded', async () => {
+  const fresh = shell(answers(200, 'new page'), { [SCOPE]: 'old page' });
+  assert.equal((await fresh.ask('')).body, 'new page');
+  assert.equal(fresh.kept.get(SCOPE), 'new page');
+  assert.equal((await shell(offline, { [SCOPE]: 'old page' }).ask('')).body, 'old page');
+  for (const status of [404, 500, 503]) {
+    const down = shell(answers(status, 'an error page'), { [SCOPE]: 'old page' });
+    assert.equal((await down.ask('')).body, 'old page');
+    assert.equal(down.kept.get(SCOPE), 'old page');
+  }
+  // with nothing kept the error is passed on, as is a redirect, which the browser follows
+  assert.equal((await shell(answers(404, 'an error page')).ask('')).status, 404);
+  assert.equal((await shell(answers(0, '', 'opaqueredirect'), { [SCOPE]: 'old page' }).ask('')).type, 'opaqueredirect');
+});
+
+test('sw.js: whatever the address asks of the page, the last one that loaded is the one that is kept', async () => {
+  let build = 0;
+  let up = true;
+  const site = shell(async () => { if (!up) throw new TypeError('offline'); build++; return { ok: true, status: 200, body: 'build ' + build, clone() { return this; } }; });
+  for (const path of ['?words=finance', '', '', '?words=chess']) await site.ask(path);
+  up = false;
+  for (const path of ['', '?words=finance', '?words=chess', '?never=opened']) assert.equal((await site.ask(path)).body, 'build 4');
+  // an install whose copies were all kept by the worker before this one, each under its whole address
+  const before = shell(offline, { [SCOPE + '?words=finance']: 'build 1', [SCOPE]: 'build 9' });
+  assert.equal((await before.ask('?words=finance')).body, 'build 9');
+  assert.equal((await shell(offline, { [SCOPE + '?words=finance']: 'build 1' }).ask('')).body, 'build 1');
+});
+
+test('sw.js: the other files are kept under their own address, and the version file is left to the network alone', async () => {
+  const site = shell(answers(200, 'a picture'));
+  for (const mode of ['no-cors', 'navigate']) { // drawn by the page, or opened in a window of its own: never in the page's place
+    await site.ask('icon.svg', mode);
+    assert.deepEqual([...site.kept], [[SCOPE + 'icon.svg', 'a picture']]);
+  }
+  assert.equal(await site.ask('version.json?t=1', 'cors'), null);
+});

@@ -247,9 +247,13 @@ export const store = {
     if (status.dirty) await persist();
   },
 
-  /** Synchronous last-chance copy to localStorage; safe inside pagehide. */
+  /**
+   * Synchronous last-chance copy to localStorage; safe inside pagehide. It is dated now: the next load takes the newer of
+   * the two copies, and with the time of the last save this one, which holds a change more, would lose to it.
+   */
   mirror() {
     if (!doc || status.readonly || !status.dirty) return;
+    doc.meta.savedAt = Date.now();
     const ok = mirrorDoc(doc, { dropStale: storageMode() === 'indexeddb' });
     status.mirror = ok ? null : mirrorProblem();
   },

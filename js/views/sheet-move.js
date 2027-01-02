@@ -82,6 +82,12 @@ function sealedOf(ui, today) {
   return sealed && sealed.day === today ? sealed : null;
 }
 
+/** The sheet keeps, until a reload, what is recorded nowhere: a purchase on hold, or one typed in the last 15 minutes. */
+export function keepsMove(ui, now, today) {
+  const draft = draftOf(ui, now);
+  return !!sealedOf(ui, today) || !!(draft.amount || draft.merchant);
+}
+
 /** The category the classifier gives a place name, when it knows one that is a kind of spending. */
 function guessCategory(state, merchant) {
   if (!merchant) return null;

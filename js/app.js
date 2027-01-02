@@ -26,7 +26,7 @@ import { initSync, syncInfo, autoSync, syncNow } from './sync.js';
 import { initShare, shareInfo, autoShare, shareNow } from './share.js';
 import { autoInbox, inboxInfo } from './inbox.js';
 import { autoIncome, incomeInfo } from './income.js';
-import { autoWrap, deviceId, initWrap, readWrapFiles, wrapInfo } from './wrap.js';
+import { autoWrap, deviceId, initWrap, madeKey, readWrapFiles, wrapInfo } from './wrap.js';
 import { autoBrief, initBrief } from './brief.js';
 import { autoGlance, initGlance } from './glance.js';
 import { restampByHand } from './model/byhand.js';
@@ -43,7 +43,7 @@ import { followIncome, refresh } from './model/detect.js';
 import { mountSheet, showSheet, hideSheet, isSheetOpen } from './ui/sheet.js';
 import { installPull } from './ui/pull.js';
 import { drawAt, initPlace } from './ui/place.js';
-import { initUpdate, checkVersion, reloadTo, reloadNow, pendingBuild, takeRefreshFlag, reachedAttempt } from './update.js';
+import { initUpdate, updateFirst, checkVersion, reloadTo, reloadNow, pendingBuild, takeRefreshFlag, reachedAttempt } from './update.js';
 import { QUOTA } from './model/feed.js';
 import { toast } from './ui/toast.js';
 import './ui/ticker.js';
@@ -61,7 +61,7 @@ import { render as flowsView, actions as flowsActions } from './views/flows.js';
 import { render as settingsView, actions as settingsActions } from './views/settings.js';
 import { render as connectView, actions as connectActions } from './views/connect.js';
 
-import { render as moveSheet, actions as moveActions, label as moveLabel } from './views/sheet-move.js';
+import { render as moveSheet, actions as moveActions, keepsMove, label as moveLabel } from './views/sheet-move.js';
 import { render as planSheet, actions as planActions, label as planLabel } from './views/sheet-plan.js';
 import { render as sweepSheet, actions as sweepActions, label as sweepLabel } from './views/sheet-sweep.js';
 import { render as txSheet, actions as txActions, label as txLabel } from './views/sheet-tx.js';
@@ -242,7 +242,7 @@ async function boot() {
   setInterval(schedule, 30000);
   // a window left open all day is never hidden and shown again: it asks for the other devices' changes by itself
   setInterval(() => { if (document.visibilityState === 'visible') autoShare(); }, SHARE_EVERY_MS);
-  document.addEventListener('visibilitychange', onVisibility);
+  document.addEventListener('visibilitychange', () => { onVisibility().catch(() => {}); });
   window.addEventListener('pagehide', rememberSeen);
 
   render();
@@ -254,7 +254,7 @@ async function boot() {
   autoGlance();
   autoBrief();
   registerWorker();
-  initUpdate({ isIdle, save: async () => { store.mirror(); await store.flush(); }, poke: schedule });
+  initUpdate({ isBusy, isInUse, save: saveNow, poke: schedule });
   // in a browser tab no touch listener is added at all: the page scrolls and bounces exactly as before
   if (standalone()) installPull({ enabled: () => !isSheetOpen() && !currentRoute().sheet, onRefresh: async () => (await refreshAndSay()).short });
   document.addEventListener('keydown', onRefreshKey);
@@ -276,14 +276,31 @@ function onRefreshKey(ev) {
   refreshAndSay();
 }
 
-/** Nothing the owner is doing would be lost or interrupted by a reload. */
-function isIdle() {
-  // the sample game is never saved: a reload would end it, so a newer version waits behind the Reload line
-  if (store.status.readonly) return false;
-  if (refreshing || isSheetOpen() || currentRoute().sheet) return false;
+/** The record as it stands is stored nowhere: its last save failed, or this window cannot store anything. */
+function isUnsaved() {
+  const { readonly, error, mode } = store.status;
+  return !readonly && (!!error || mode === 'memory');
+}
+
+/** Save the record before a reload; it throws when that did not go through. */
+async function saveNow() {
+  store.mirror();
+  await store.flush();
+  if (isUnsaved()) throw new Error('not saved');
+}
+
+/** A reload would lose the record's last change or end the sample game, which is never saved, or cut short what is in flight. */
+function isBusy() {
+  return store.status.readonly || isUnsaved() || !!refreshing || syncInfo().busy || shareInfo().busy || inboxInfo().busy || incomeInfo().busy;
+}
+
+/** The page holds what a reload would lose: an open sheet, a field the owner is in, a purchase not recorded yet, a key shown once. */
+function isInUse() {
+  if (isSheetOpen() || currentRoute().sheet || madeKey()) return true;
+  const now = nowMs();
+  if (keepsMove(store.ui, now, gameDay(now, store.state.settings.rolloverHour))) return true;
   const a = document.activeElement;
-  if (a && a !== document.body && a.matches('input, textarea, select, [contenteditable], [contenteditable] *')) return false;
-  return !syncInfo().busy && !shareInfo().busy && !inboxInfo().busy && !incomeInfo().busy;
+  return !!a && a !== document.body && a.matches('input, textarea, select, [contenteditable], [contenteditable] *');
 }
 
 /** Make the page and the next load's bootstrap agree with the theme saved in the record. */
@@ -303,21 +320,24 @@ function registerWorker() {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
-function onVisibility() {
+async function onVisibility() {
   if (document.visibilityState === 'hidden') {
     rememberSeen();
-  } else {
-    const seen = store.state.meta.lastSeen;
-    if (seen && nowMs() - seen.at > 10 * 60 * 1000) store.setUi({ seen });
-    autoSync();
-    autoShare();
-    autoInbox();
-    autoIncome();
-    autoWrap();
-    autoGlance();
-    autoBrief();
-    schedule();
+    return;
   }
+  const seen = store.state.meta.lastSeen;
+  if (seen && nowMs() - seen.at > 10 * 60 * 1000) store.setUi({ seen });
+  schedule();
+  // a newer version is loaded before anything is read: the new page then does the reading, and this one only where it stays
+  await updateFirst();
+  if (document.visibilityState === 'hidden') return;
+  autoSync();
+  autoShare();
+  autoInbox();
+  autoIncome();
+  autoWrap();
+  autoGlance();
+  autoBrief();
 }
 
 /** Remember where the hero number stood, for "since you last looked". */
@@ -406,8 +426,8 @@ async function runRefresh({ afterReload = false } = {}) {
   if (!afterReload) {
     const v = await checkVersion();
     version = v.status;
-    // the page is going away; the refresh goes on after the reload
-    if (v.status === 'newer' && !store.status.readonly && await reloadTo(v.build, { afterwards: true })) return new Promise(() => {});
+    // the page goes away here and the refresh goes on after the reload; where it stays, or would lose something, it goes on
+    if (v.status === 'newer' && !store.status.readonly && !isUnsaved() && !isInUse()) await reloadTo(v.build, { afterwards: true });
   }
   const lead = version === 'updated' ? 'Networth is updated to its newest version.' : '';
   const say = (line, short) => ({ line: (lead ? lead + (line ? ' ' + line : '') : line), short });
@@ -611,7 +631,7 @@ function syncMark(ctx) {
 /** A save that did not go through is said on every screen, and goes away when a later save succeeds. */
 function unsavedBanner() {
   const status = store.status;
-  if (status.readonly || !(status.error || status.mode === 'memory')) return '';
+  if (!isUnsaved()) return '';
   const reason = String(status.error || 'this window cannot store anything').replace(/\.+$/, '');
   const last = status.savedAt ? html` The last save that went through was at ${fmtTime(status.savedAt)}.` : '';
   return html`<div class="shell-banner is-unsaved" role="alert">
@@ -620,9 +640,9 @@ function unsavedBanner() {
   </div>`;
 }
 
-/** A newer version is deployed but was not loaded (the app was busy, or a reload brought the old page back). */
+/** A newer version is deployed but was not loaded (the app was busy, or a reload brought the old page back). Not offered while it would cost an unsaved change. */
 function updateLine() {
-  if (!pendingBuild()) return '';
+  if (!pendingBuild() || isUnsaved()) return '';
   return html`<div class="shell-banner" role="status">
     <span class="lab"><b>A newer version of Networth</b><i class="sep"></i>ready to load</span>
     <button class="btn-link" type="button" data-action="app.reload">Reload</button>
